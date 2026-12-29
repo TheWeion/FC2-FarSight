@@ -17,5 +17,5 @@ for file; do
   profile=$(sed -n '1s#^// *\([pv]s_[0-9]_[0-9ab]\).*#\1#p' "src/shaders/$name.hlsl")
   [ -n "$profile" ] || { echo "$name.hlsl: its first line names no profile" >&2; exit 1; }
   symbol=k$(echo "$name" | sed -E 's/(^|_)([a-z])/\U\2/g')Shader
-  WINEDLLOVERRIDES=d3dx9_36=n WINEDEBUG=-all wine "$out/compile_shader.exe" "src/shaders/$name.hlsl" "src/shaders/$name.h" "$symbol" "$profile"
+  WINEDLLOVERRIDES="d3dx9_36=n;winemenubuilder.exe=" WINEDEBUG=-all wine "$out/compile_shader.exe" "src/shaders/$name.hlsl" "src/shaders/$name.h" "$symbol" "$profile"
 done
