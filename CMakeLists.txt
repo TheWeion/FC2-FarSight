@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.21)
 # Static CRT (/MT), matching FCSE.exe; must be set before project() to take effect.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-project(NightVision CXX)
+project(NightVision CXX RC)
 
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
   message(FATAL_ERROR "NightVision must be built 32-bit (x86): Far Cry 2 is a 32-bit process.")
@@ -21,6 +21,7 @@ add_library(NightVision SHARED
   src/scope.cpp
   src/screen.cpp
   src/sound.cpp
+  src/sound_data.rc
 )
 target_include_directories(NightVision PRIVATE src external/fcse)
 target_link_libraries(NightVision PRIVATE winmm)

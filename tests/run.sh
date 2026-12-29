@@ -18,5 +18,8 @@ host() {
   i686-w64-mingw32-g++ -std=c++20 -O1 -g -Wall -Wextra -mstackrealign -static -Isrc -Iexternal/fcse $2 -o "build-tests/$1.exe"
 }
 host detect "tests/detect.cpp src/detect.cpp"
+i686-w64-mingw32-windres -I src src/sound_data.rc build-tests/sound_data.o
+host sound "tests/sound.cpp build-tests/sound_data.o -lwinmm"
+wine build-tests/sound.exe
 wine build-tests/detect.exe "$dunia"
 wine build-tests/detect.exe "$dunia" overhaul
