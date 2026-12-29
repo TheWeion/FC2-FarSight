@@ -1,0 +1,208 @@
+"""Packs the baked objects as .fc2model, for jackall-cli to write as the game's files:
+blender -b -P art/export.py -- <work folder> <name>..."""
+import hashlib
+import json
+import os
+import sys
+import zipfile
+import zlib
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.dont_write_bytecode = True
+
+import bpy
+import numpy as np
+from mathutils import Matrix
+
+import devices
+
+ROOT = "graphics\\objects\\nightvision"
+# How far each level is drawn to, in metres, and its share of the triangles, of at most FULL at the nearest.
+LEVELS = ((6, 1.0), (22, 0.38), (60, 0.16))
+FULL = 8000
+STATIC = 0x0BCA
+MODULES = ("module_nv", "module_thermal")
+
+
+def level(obj, triangles):
+    """The object with at most that many triangles, as arrays with one entry to a vertex."""
+    copy = obj.copy()
+    copy.data = obj.data.copy()
+    bpy.context.scene.collection.objects.link(copy)
+    copy.data.calc_loop_triangles()
+    have = len(copy.data.loop_triangles)
+    if have > triangles:
+        thin = copy.modifiers.new("thin", "DECIMATE")
+        thin.ratio = triangles / have
+        thin.use_collapse_triangulate = True
+        copy.modifiers.move(len(copy.modifiers) - 1, 0)
+    copy.modifiers.new("triangles", "TRIANGULATE").keep_custom_normals = True
+    mesh = bpy.data.meshes.new_from_object(copy.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    bpy.data.objects.remove(copy)
+    mesh.calc_tangents(uvmap="UVMap")
+    n = len(mesh.loops)
+    def read(items, name, width):
+        out = np.empty(len(items) * width, np.float32)
+        items.foreach_get(name, out)
+        return out.reshape(-1, width)
+    vertex = np.empty(n, np.int32)
+    mesh.loops.foreach_get("vertex_index", vertex)
+    normal, tangent = read(mesh.loops, "normal", 3), read(mesh.loops, "tangent", 3)
+    binormal = np.cross(normal, tangent) * read(mesh.loops, "bitangent_sign", 1)
+    uv = read(mesh.uv_layers["UVMap"].data, "uv", 2)
+    corners = np.concatenate([read(mesh.vertices, "co", 3)[vertex], uv, normal, tangent, binormal], 1)
+    faces = np.arange(n).reshape(-1, 3)
+    kind = np.empty(len(mesh.polygons), np.int32)
+    mesh.polygons.foreach_get("material_index", kind)
+    # A sliver the file's 16 bits would flatten is worth nothing.
+    p = np.round(corners[:, :3], 5)[faces]
+    solid = np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1) > 1e-10
+    return corners, faces[solid], kind[solid]
+
+
+def cluster(corners, faces, part, index):
+    """One material's share, its equal corners shared."""
+    rounded, first, back = np.unique(np.round(corners[faces.ravel()], 4 + 1), axis=0, return_index=True, return_inverse=True)
+    data = corners[faces.ravel()][first]
+    count = len(data)
+    # The file winds clockwise.
+    triangles = back.reshape(-1, 3)[:, ::-1]
+    def flat(a, digits=6):
+        return [round(float(v), digits) for v in a.ravel()]
+    uv = flat(data[:, 3:5])
+    return dict(buffer=0, part=part, cluster=index, vertex_count=count, positions=flat(data[:, :3]), uvs=uv, uvs1=uv,
+                normals=flat(data[:, 5:8]), tangents=flat(data[:, 8:11]), binormals=flat(data[:, 11:14]),
+                colours=[1.0] * (4 * count), indices=[int(i) for i in triangles.ravel()])
+
+
+def bounds(points):
+    low, high = points.min(0), points.max(0)
+    middle = (low + high) / 2
+    radius = float(np.linalg.norm(points - middle, axis=1).max())
+    return [float(v) for v in middle] + [radius], [float(v) for v in low] + [float(v) for v in high]
+
+
+def document(obj, name, path):
+    parts, lods, triangles = [], [], []
+    materials = [f"{ROOT}\\{name}\\{name}.xbm", f"{ROOT}\\lens.xbm"]
+    obj.data.calc_loop_triangles()
+    full = min(FULL, len(obj.data.loop_triangles))
+    everything = []
+    for number, (distance, share) in enumerate(LEVELS):
+        corners, faces, kind = level(obj, int(full * share))
+        triangles.append(len(faces))
+        geometry = [cluster(corners, faces[kind == k], number, k) for k in (0, 1)]
+        points = corners[faces.ravel(), :3]
+        everything.append(points)
+        sphere, box = bounds(points)
+        parts.append(dict(name=f"BODY_LOD{number}", lod_metric=distance, bounds=sphere + box, placement_node=65535,
+                          clusters=[dict(material_index=k, flags=STATIC, palette=[-1] * 48) for k in (0, 1)]))
+        lods.append(dict(distance=distance, buffer_flags=[STATIC], geometry=geometry))
+    sphere, box = bounds(np.concatenate(everything))
+    return dict(header_word=zlib.crc32(path.encode()), material_word=0, materials=materials, box=box, sphere=sphere,
+                # A metre either way, and a map from -0.02 to 1.02.
+                pos_compress=[0, 1 / 32767], uv_compress=[0.5, 0.52 / 32767],
+                nodes=[dict(name="BODY", parent=4294967295, rotation=[0, 0, 0, 1], translation=[0, 0, 0], scale=[1, 1, 1],
+                            skin_index=-1, extent=sphere[3] ** 2)],
+                bind_matrices=[], parts=parts, lods=lods,
+                chunks=[dict(tag=t, body="") for t in ("LTMR", "EDON", "DIKS", "DNKS", "SDOL", "XOBB", "HPSB", "DOL\0", "PMCP", "PMCU")]
+                ), triangles
+
+
+def material(name, textures, floats, integers):
+    """Generic: diffuse, specular and either a normal map or a cube of sky, as retail's own combinations are."""
+    slots = [slot for slot, _ in textures]
+    return dict(header_word=zlib.crc32(name.encode()), name=name, shader="Generic", preamble="AAAAAAA=", trailing=0,
+                textures=[dict(slot=s, path=p) for s, p in textures],
+                floats=[dict(key=k, value=v) for k, v in floats],
+                integers=[dict(key=k, value=v) for k, v in [
+                    ("AlphaTestEnabled", 0), ("AlphaBlendEnabled", 0), ("RainOccluder", 0), ("Maskable", 0), ("AmbientOcclusion", 1),
+                    ("VertexColorEnabled", 1), ("LogicalMaterialId", integers), ("UVGroupMapChannel0", 0), ("UVGroupMapChannel1", 0),
+                    ("UVGroupMapChannel2", 0), ("UVGroupMapChannel3", 0), *((s + "Priority", 1 + i) for i, s in enumerate(slots))]])
+
+
+def png(pixels):
+    """Through Blender, which has no Pillow: rows top down, RGBA bytes."""
+    import struct
+    h, w = pixels.shape[:2]
+    raw = b"".join(b"\0" + row.tobytes() for row in pixels)
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b"")
+
+
+def texture(path, halve=False, normal=False):
+    image = bpy.data.images.load(path, check_existing=False)
+    image.colorspace_settings.name = "Non-Color"
+    w, h = image.size
+    p = np.empty(w * h * 4, np.float32)
+    image.pixels.foreach_get(p)
+    p = p.reshape(h, w, 4)[::-1]
+    if halve:
+        p = (p[::2, ::2] + p[1::2, ::2] + p[::2, 1::2] + p[1::2, 1::2]) / 4
+    p = (p * 255 + 0.5).astype(np.uint8)
+    p[..., 3] = 255
+    if normal:
+        # The game keeps x in alpha and y in green.
+        p = np.stack([p[..., 1], p[..., 1], p[..., 1], p[..., 0]], -1)
+    return png(p), p.shape[0]
+
+
+WHITE = [1, 1, 1]
+LENS = material("NV_LENS", [("DiffuseTexture1", f"{ROOT}\\lens_d.xbt"), ("SpecularTexture1", f"{ROOT}\\lens_s.xbt"),
+                            ("ReflectionTexture", "graphics\\_textures\\cubemap\\lens_cubemap.xbt")],
+                [("SpecularPower", [60]), ("ReflectionPower", [0.6]), ("DiffuseTiling1", [1, 1]), ("SpecularTiling1", [1, 1]),
+                 ("DiffuseColor1", WHITE), ("DiffuseColorBase", WHITE), ("SpecularColor1", [1.5] * 3), ("SpecularColorBase", [0.3] * 3)], 11)
+
+
+def main(work, names):
+    for name in names:
+        folder = f"{ROOT}\\{name}"
+        bpy.ops.wm.open_mainfile(filepath=f"{work}/{name}.blend")
+        obj = bpy.data.objects[name]
+        shapes = {name: obj}
+        if name in MODULES:
+            # The same, set down on the ground, for lying in the world.
+            low = min(v.co.z for v in obj.data.vertices)
+            y = [v.co.y for v in obj.data.vertices]
+            fallen = obj.copy()
+            fallen.data = obj.data.copy()
+            fallen.data.transform(Matrix.Translation((0, -(min(y) + max(y)) / 2, -low)))
+            bpy.context.scene.collection.objects.link(fallen)
+            shapes[name + "_ground"] = fallen
+        body = material("NV_" + name.upper(), [("DiffuseTexture1", f"{folder}\\{name}_d.xbt"), ("SpecularTexture1", f"{folder}\\{name}_s.xbt"),
+                                               ("NormalTexture1", f"{folder}\\{name}_n.xbt")],
+                        [("SpecularPower", [22]), ("DiffuseTiling1", [1, 1]), ("SpecularTiling1", [1, 1]), ("NormalTiling1", [1, 1]),
+                         ("DiffuseColor1", WHITE), ("DiffuseColorBase", WHITE), ("SpecularColor1", [1.2] * 3), ("SpecularColorBase", [0] * 3)], 11)
+        for number, (stem, shape) in enumerate(shapes.items()):
+            path = f"{folder}\\{stem}.xbg".replace("\\", "/")
+            mesh, triangles = document(shape, name, path)
+            files, entries = {}, []
+
+            def add(game, file, kind, data, **more):
+                files[file] = data
+                entries.append(dict(path=game.replace("\\", "/"), file=file, kind=kind, role="owned", sha256=hashlib.sha256(data).hexdigest(), origin_sha256="", **more))
+            add(path, "model/mesh.json", "mesh", json.dumps(mesh).encode())
+            if number == 0:
+                add(f"{folder}\\{name}.xbm", f"materials/{name}.json", "material", json.dumps(body).encode())
+                add(f"{ROOT}\\lens.xbm", "materials/lens.json", "material", json.dumps(LENS).encode())
+                for game, file, codec, options in ((f"{folder}\\{name}_d.xbt", f"{name}_d", "DXT1", {}),
+                                                   (f"{folder}\\{name}_n.xbt", f"{name}_n", "DXT5", dict(normal=True)),
+                                                   (f"{folder}\\{name}_s.xbt", f"{name}_s", "DXT1", dict(halve=True)),
+                                                   (f"{ROOT}\\lens_d.xbt", "lens_d", "DXT1", {}), (f"{ROOT}\\lens_s.xbt", "lens_s", "DXT1", {})):
+                    data, size = texture(f"{work}/{file}.png", **options)
+                    add(game, f"textures/{file}.png", "texture", data, codec=codec, levels=size.bit_length())
+            manifest = dict(format="fc2model", version=2, requires_reader=2, generator="art/export.py", model=path,
+                            limits=dict(max_cluster_triangles=21845, max_buffer_vertices=65535, max_palette_slots=48, max_uv_sets=2),
+                            entries=entries, clips=[])
+            files["manifest.json"] = json.dumps(manifest, indent=1).encode()
+            with zipfile.ZipFile(f"{work}/{stem}.fc2model", "w", zipfile.ZIP_DEFLATED) as pack:
+                for file, data in files.items():
+                    pack.writestr(file, data)
+            print("PACKED", stem, "triangles", triangles, "vertices", [sum(g["vertex_count"] for g in l["geometry"]) for l in mesh["lods"]],
+                  "box", [round(v, 3) for v in mesh["box"]])
+
+
+if __name__ == "__main__":
+    arguments = sys.argv[sys.argv.index("--") + 1:]
+    main(arguments[0], arguments[1:])

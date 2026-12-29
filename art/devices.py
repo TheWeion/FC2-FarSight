@@ -1,0 +1,544 @@
+"""The nine objects. Dimensions in docs/devices.md where they are known, by eye where not."""
+import math
+
+from mathutils import Matrix, Vector
+
+from kit import TAU, Kit, oval, place, smooth
+
+# Cells of the lens texture.
+GREEN, AMBER, GERMANIUM, INFRARED = range(4)
+
+
+def eyecup(k, x, z=0.0, y=20.0, radius=20.0, flare=0.0, material="rubber", glass=14.0):
+    """A soft cup behind the eyepiece at `y`; `flare` draws its outer side back round the temple."""
+    side = math.copysign(1, x) if x else 1
+    count = 24
+    rows = []
+    # Out along the back, over the lip and in again to the glass.
+    for back, wide, reach in ((0, 0.0, 0), (4, 0.2, 0.05), (5, -1.0, 0.05), (9, 0.4, 0.4), (13, 2.5, 1),
+                              (13.6, 1.2, 1), (8, -2.6, 0.35), (1.5, -4.2, 0)):
+        row = []
+        for i in range(count):
+            a = TAU * i / count
+            pull = (1 + side * math.cos(a)) / 2 * flare * reach
+            r = radius + wide + pull * 0.45
+            row.append((x + r * math.cos(a), y - back - pull * 1.25, z + r * math.sin(a)))
+        rows.append(row)
+    k.loft(rows, material)
+    k.lens(glass, y - 2.4, AMBER, place((x, 0, z)), facing=-1, bulge=0.1)
+
+
+def eyepiece(k, x, z=0.0, front=40.0, radius=20.0, flare=0.0):
+    """The barrel from the housing back to the cup, with its focus ring."""
+    at = place((x, 0, z))
+    k.lathe([(front, radius - 1), (front - 7, radius - 1), (front - 7.6, radius - 2), (front - 9, radius - 2)], "anodised", at)
+    k.lathe([(front - 9, radius + 0.6), (front - 9.8, radius + 1.4), (front - 16.2, radius + 1.4), (front - 17, radius + 0.6)],
+            "polymer", at, ribs=16, depth=1.1)
+    k.lathe([(front - 17, radius - 0.5), (front - 21, radius - 0.5)], "anodised", at)
+    eyecup(k, x, z, front - 19, radius, flare)
+
+
+def objective(k, x, z, y, radius, coating, ring_length=18.0, ribs=20, glass=None, ring_material="polymer", barrel="anodised"):
+    """Neck, ribbed focus ring, bezel and recessed glass, forward from `y`. Returns the front."""
+    at = place((x, 0, z))
+    glass = glass or radius * 0.8
+    k.lathe([(y - 2, radius - 1), (y + 3, radius - 1), (y + 4, radius - 2.5), (y + 6, radius - 2.5)], barrel, at, 28)
+    a, b = y + 6, y + 6 + ring_length
+    k.lathe([(a, radius), (a + 1.2, radius + 1.2), (b - 1.2, radius + 1.2), (b, radius)], ring_material, at, ribs=ribs, depth=1.5)
+    k.lathe([(b, radius - 1), (b + 1, radius - 0.4), (b + 7, radius - 0.4), (b + 8, radius - 1.4), (b + 8, glass + 1.2),
+             (b + 6.8, glass + 0.4), (b + 1, glass)], barrel, at, 28)
+    # The retaining ring's step, then the glass.
+    k.lathe([(b + 2.6, glass), (b + 2.6, glass - 1.4), (b + 1.5, glass - 1.8)], barrel, at, 28)
+    k.lens(glass - 1.7, b + 1.7, coating, at)
+    return b + 8
+
+
+def knob(k, at, axis, radius, height, ribs=10, material="polymer", pointer=True, base=True):
+    frame = place(at, axis)
+    if base:
+        k.lathe([(-1.5, radius + 1.6), (0.9, radius + 1.6), (1.5, radius + 1)], "anodised", frame, 20)
+    k.lathe([(1.5, radius - 0.6), (2.3, radius), (height - 1.4, radius), (height, radius - 1.4)], material, frame, ribs=ribs, depth=1.3)
+    if pointer:
+        k.box((1.4, 0.8, radius * 0.8), (0, height, radius * 0.45), "paint_white", 0, 1, frame)
+
+
+def battery(k, at, axis, radius, length, material="anodised"):
+    """A battery tube with a gripped, coin-slotted cap at its end."""
+    frame = place(at, axis)
+    k.lathe([(-4, radius * 0.6), (-2.4, radius * 0.85), (0, radius), (length, radius), (length + 0.8, radius - 0.8)], material, frame, 24)
+    k.lathe([(length + 0.8, radius + 0.4), (length + 1.8, radius + 1.4), (length + 8.6, radius + 1.4), (length + 10, radius)],
+            "polymer", frame, ribs=14, depth=1.3)
+    k.lathe([(length + 9, radius - 3), (length + 10.6, radius - 3), (length + 11, radius - 3.6)], "anodised", frame, 20)
+    k.box((radius * 1.2, 0.8, 2.2), (0, length + 10.9, 0), "void", 0, 1, frame)
+
+
+def rail(k, at, length, frame=None, slots=5, width=21.2, material="anodised"):
+    """A Picatinny rail along y, its top at `at`."""
+    x, y, z = at
+    frame = (frame or Matrix()) @ Matrix.Translation((x, y, z))
+    h = width / 2
+    k.slab([(-h + 3, -8), (h - 3, -8), (h - 3, -5.6), (h, -2.8), (h - 2.2, 0), (-h + 2.2, 0), (-h, -2.8), (-h + 3, -5.6)],
+           -length / 2, length / 2, material, frame, 0.5, 1)
+    pitch = length / slots
+    for i in range(slots):
+        k.box((width - 2.4, pitch * 0.48, 2.8), (0, (i - (slots - 1) / 2) * pitch, 1.2), material, 0.5, 1, frame)
+
+
+def brow(k, width=104.0, height=34.0, z=66.0, y=8.0, shell="polymer", pad="foam"):
+    """The curved plate on the forehead and the cushion behind it."""
+    def row(depth, w, h, n=9):
+        points = []
+        for turn, top in ((1, 1), (-1, -1)):
+            for i in range(n):
+                x = turn * (-1 + 2 * i / (n - 1)) * w / 2
+                edge = 1 - 0.28 * abs(2 * x / w) ** 3
+                points.append((x, y + depth - 0.0062 * x * x, z + top * h / 2 * edge))
+        return points
+    k.loft([row(0, width, height), row(1.2, width + 2, height + 2), row(4.4, width + 2, height + 2), row(5.6, width, height)], shell)
+    k.loft([row(-9, width - 12, height - 8), row(-7, width - 2, height), row(-1, width - 1, height + 1), row(0.4, width - 4, height - 3)], pad)
+    for x in (-1, 1):
+        k.screw((x * width * 0.3, y + 5.2 - 0.0062 * (width * 0.3) ** 2, z + 8), (x * 0.35, 1, 0), 2.6)
+
+
+def harness(k, low, material="web", z=66.0, y=8.0, width=104.0, strap=20.0, buckles="polymer", top=True, reach=182.0):
+    """The head straps, lying slack behind the device; `low` is the ground's height."""
+    h = width / 2
+    back = low + strap / 2 + 0.6
+    side = [(h - 6, y - 14, z), (h + 16, y - 34, z - 8), (h + 30, y - 78, (z + back) / 2 + 6), (h + 14, y - 136, back + 9),
+            (0, y - reach, back), (-h - 14, y - 136, back + 9), (-h - 30, y - 78, (z + back) / 2 + 6), (-h - 16, y - 34, z - 8),
+            (-h + 6, y - 14, z)]
+    ups = [(0.6, 0.8, 0), (0.95, 0.3, 0.05), (1, 0, 0.1), (0.8, -0.6, 0.12), (0, -1, 0.1), (-0.8, -0.6, 0.12), (-1, 0, 0.1),
+           (-0.95, 0.3, 0.05), (-0.6, 0.8, 0)]
+    k.strap(side, strap, material, ups=ups, steps=4)
+    line, out = smooth([Vector(p) for p in side], 4), smooth([Vector(u) for u in ups], 4)
+    for x, first, step in ((1, 6, 1), (-1, len(line) - 7, -1)):
+        # The loop that takes the strap at the plate, then the slider and the loose end lying on the strap.
+        k.box((3.4, 15, strap + 9), (x * (h - 1), y - 13, z), buckles, 1.0)
+        at = line[first] + out[first].normalized() * 0.8
+        k.buckle(at, strap, line[first + step] - line[first - step], out[first], buckles)
+        loose = [first + step * i for i in range(1, 6)]
+        k.strap([line[i] + out[i].normalized() * (2.2 + 0.5 * n) for n, i in enumerate(loose)], strap - 1, material, 1.8,
+                [out[i] for i in loose], 1)
+    if top:
+        k.strap([(0, y - 5, z + 18), (4, y - 34, z + 31), (9, y - 84, z + 24), (7, y - 136, (z + back) / 2 + 14), (1, y - reach + 3, back + 8)],
+                strap, material, ups=[(0, 0.7, 0.7), (0.02, 0.25, 1), (0.05, -0.3, 1), (0.03, -0.6, 0.8), (0, -1, 0.4)], steps=5)
+        k.buckle((8, y - 70, z + 30), strap, (0.1, -1, -0.1), (0, -0.12, 1), buckles)
+    # The nape pad.
+    pad = []
+    for depth, w, tall in ((-6, 54, 26), (-4.6, 60, 32), (4.6, 60, 32), (6, 54, 26)):
+        pad.append([(x, y - reach + 1.5 + depth + 0.004 * x * x, back + 5.6 + zz) for x, zz in oval(w, tall, 3.4, 16)])
+    k.loft(pad, "foam")
+
+
+def jarm(k, shoe_y, shoe_z, z=66.0, y=13.0, metal="anodised"):
+    """The flip mount: the socket over the device's shoe, its latch and slide, and the hinge on the brow plate."""
+    k.slab([(-19, -6), (19, -6), (19, 3), (14, 8), (-14, 8), (-19, 3)], shoe_y - 17, shoe_y + 17, metal, place((0, 0, shoe_z + 7)), 1.4)
+    k.box((26, 5, 6), (0, shoe_y + 18.5, shoe_z + 6), "polymer", 1.4)
+    for x in (-1, 1):
+        k.box((4, 22, 7), (x * 20.6, shoe_y, shoe_z + 6), "polymer", 1.3)
+        k.screw((x * 11, shoe_y + 10, shoe_z + 14.6), (0, 0, 1), 2.2, kind="hex")
+    # The slide for eye relief, up to the hinge.
+    k.slab([(-10, -4), (10, -4), (10, 4), (-10, 4)], y + 16, shoe_y + 9, metal, place((0, 0, shoe_z + 17)), 1.2)
+    knob(k, (10, shoe_y - 10, shoe_z + 17), (1, 0, 0), 5.4, 8, 8, pointer=False)
+    # Hinge: a barrel across between two lugs on the plate.
+    hinge = (0, y + 13, z + 3)
+    k.lathe([(-16, 6.2), (16, 6.2)], metal, place(hinge, (1, 0, 0)), 20, bevel=0.6)
+    k.sweep([(0, y + 13, z + 3), (0, y + 20, (z + shoe_z + 22) / 2), (0, y + 20, shoe_z + 17)], [(-9, -4), (9, -4), (9, 4), (-9, 4)], metal,
+            [(0, 1, 0.2), (0, 1, 0), (0, 1, 0)])
+    for x in (-1, 1):
+        k.slab([(-10, -9), (2, -11), (8, -5), (8, 5), (2, 11), (-10, 9)], -2.6, 2.6, metal,
+               place((x * 20, y + 6, z + 3), (1, 0, 0)) @ Matrix.Rotation(math.radians(-90), 4, "Y"), 0.9)
+        k.lathe([(0, 4.6), (2.2, 4.6), (3, 3.8)], "steel", place((x * 22.4, y + 13, z + 3), (x, 0, 0)), 14)
+    k.box((48, 5, 27), (0, y + 1.6, z + 2), metal, 1.6)
+    for x in (-1, 1):
+        for up in (-1, 1):
+            k.screw((x * 19.5, y + 4.2, z + 2 + up * 9.6), (0, 1, 0), 1.9, kind="hex")
+
+
+def pvs7(k):
+    """One objective splayed to two eyepieces, the Cyclops face, on the standard head mount."""
+    k.loft([(34, oval(116, 56, 4, 40)), (36, oval(122, 61, 4, 40)), (62, oval(125, 64, 4, 40)), (72, oval(116, 63, 3.4, 40)),
+            (84, oval(90, 60, 2.9, 40)), (95, oval(66, 57, 2.3, 40)), (102, oval(58, 56, 2, 40))], "polymer")
+    k.loft([(27, oval(112, 52, 4, 40)), (29, oval(117, 57, 4, 40)), (33, oval(117, 57, 4, 40)), (34.5, oval(114, 54, 4, 40))], "anodised")
+    k.lathe([(100, 29.6), (103, 29.6), (104.4, 28.4)], "anodised", place(), 32)
+    objective(k, 0, 0, 104, 27.5, GREEN, 21, 24, 21)
+    for x in (-1, 1):
+        eyepiece(k, x * 32, 0, 30, 20, 11)
+        for z in (-1, 1):
+            k.screw((x * 53, 34.4, z * 21), (0, -1, 0), 1.9)
+        # The slider that sets the eyepieces apart.
+        k.box((9, 11, 5), (x * 40, 47, 32), "polymer", 1.2)
+        for i in range(3):
+            k.box((1, 9, 1.4), (x * 40 - 2.4 + i * 2.4, 47, 34.6), "polymer", 0, 1)
+    # Switch on the left shoulder, battery on the right.
+    k.lathe([(-10, 14.5), (3, 14.5), (4, 13.5)], "polymer", place((-43, 77, 2), (-0.32, 1, 0)), 24)
+    knob(k, (-44.6, 82, 2), (-0.32, 1, 0), 10.5, 11, 10)
+    battery(k, (43, 60, 2), (0.16, 1, 0), 14, 25, "polymer")
+    k.cable([(56, 92, 8), (66, 84, 14), (64, 68, 15), (56, 60, 14)], 1.3)
+    # Lamp, light sensor and tie-down.
+    k.lathe([(0, 6.4), (7, 6.4), (8, 5.4), (8, 4.2), (6.2, 4)], "anodised", place((23, 88, -17), (0.12, 1, -0.05)), 16)
+    k.lens(3.9, 6.4, INFRARED, place((23, 88, -17), (0.12, 1, -0.05)), count=12)
+    k.lathe([(0, 4.6), (3.4, 4.6), (4.2, 3.8), (4.2, 3), (3, 2.8)], "anodised", place((-25, 90, -14), (-0.2, 1, -0.05)), 14)
+    k.lens(2.7, 3.1, AMBER, place((-25, 90, -14), (-0.2, 1, -0.05)), count=10)
+    k.slab([(-13, -4), (13, -4), (16, 4), (-16, 4)], 48, 78, "anodised", place((0, 0, 35)), 1.1)
+    k.plate((0, 64, -32.2), (0, 0, -1), (0, 1, 0), (44, 22), 0)
+    k.plate((-62.8, 52, 0), (-1, 0, 0), (0, 0, 1), (22, 11), 1)
+    k.cable([(61, 50, -14), (72, 40, -22), (74, 14, -28), (66, -12, -29), (56, 6, -29), (61, 34, -24), (61.5, 44, -16)], 1.4)
+    jarm(k, 62, 39)
+    brow(k)
+    harness(k, -31)
+
+
+def pvs15(k):
+    """Two slim barrels hung from a bridge with the battery in its nose."""
+    for x in (-33, 33):
+        at = place((x, 0, 0))
+        side = math.copysign(1, x)
+        # Stepped down from the eye to the lens, whose sleeve slides in and out to focus.
+        k.lathe([(40, 23), (41, 24), (82, 24), (84, 22), (84, 20.8), (93, 20.8), (94, 19.8)], "anodised", at, 28)
+        k.lathe([(93, 18.4), (103, 18.4), (104, 17.6)], "steel", at)
+        k.lathe([(103, 18.6), (104, 19.4), (112, 19.4), (113, 18.4), (120, 17.8), (121, 17), (121, 15.4), (115, 14.4)], "anodised", at, 28)
+        k.lens(14.3, 115.2, GREEN, at)
+        k.lathe([(40, 26), (39, 27.4), (29, 27.4), (28, 26)], "polymer", at, ribs=22, depth=1.2)
+        k.lathe([(28, 22), (22, 21)], "anodised", at)
+        eyecup(k, x, 0, 24, 21, 3)
+        # The collar that clasps the barrel, and its pinch screw.
+        k.lathe([(53, 25), (54, 26), (69, 26), (70, 25)], "polymer", at)
+        k.box((9, 15, 9), (x + side * 24, 61.5, -9), "polymer", 1.6)
+        k.screw((x + side * 28.7, 61.5, -9), (side, 0, 0), 2.5, kind="hex")
+        k.cable([(x + side * 20, 46, -14), (x + side * 27, 50, -24), (x + side * 24, 70, -29), (x + side * 18, 88, -12)], 1.0, sides=6)
+        k.screw((x, 47, 23.8), (0, 0, 1), 1.8)
+        # The arm to the bridge.
+        k.slab([(-13, -7), (13, -11), (13, 7), (-13, 9)] if side > 0 else [(-13, -11), (13, -7), (13, 9), (-13, 7)], 53, 70, "polymer",
+               place((side * 20, 0, 17)), 1.8)
+    k.loft([(38, oval(28, 24, 3.4, 28, 0, 19)), (40, oval(33, 29, 3.4, 28, 0, 19)), (74, oval(33, 30, 3.4, 28, 0, 18)),
+            (78, oval(30, 28, 2.6, 28, 0, 18))], "polymer")
+    battery(k, (0, 40, 18), (0, -1, 0), 11.5, 5)
+    knob(k, (0, 77, 17), (0, 1, 0), 10, 11, 10)
+    for x in (-1, 1):
+        k.lathe([(0, 5.4), (4.6, 5.4), (5.4, 4.6)], "steel", place((x * 15.5, 46, 24), (x, 0, 0)), ribs=9, depth=0.8)
+        k.screw((x * 11, 72, 31), (0, 0, 1), 1.8, kind="hex")
+    k.lens(2.6, 0.3, INFRARED, place((11.5, 77, 27.5), (0, 1, 0)), count=10)
+    k.slab([(-13, -4), (13, -4), (16, 4), (-16, 4)], 46, 74, "anodised", place((0, 0, 35)), 1.1)
+    k.plate((-32.9, 61, -26.2), (0, 0, -1), (0, 1, 0), (14, 13), 1)
+    k.plate((33, 76, -24.2), (0, 0, -1), (0, 1, 0), (15, 9), 2)
+    jarm(k, 60, 39)
+    brow(k)
+    harness(k, -28)
+
+
+def pvs5(k):
+    """The full face mask of the Vietnam years: a deep box round both eyes, foam to the skin, two short barrels."""
+    def face(w, h, notch):
+        points = []
+        for x, z in oval(w, h, 3.6, 56):
+            if z < 0:
+                z += notch * math.exp(-(x / 19) ** 2)
+            points.append((x, z))
+        return points
+    k.loft([(43, face(122, 66, 6)), (30, face(134, 74, 26)), (9, face(146, 86, 33)), (8, face(166, 104, 34)), (10, face(170, 108, 34)), (30, face(166, 104, 30)), (40, face(150, 88, 18)), (47, face(142, 80, 8)),
+            (49, face(138, 76, 7))], "olive")
+    # Foam: a fat ring on the mask's rear edge.
+    outer, inner = face(170, 108, 34), face(134, 74, 30)
+    rows = []
+    for depth, blend in ((9.5, 0.0), (0, 0.02), (-7, 0.14), (-10.5, 0.4), (-10, 0.7), (-5, 0.94), (9.5, 1.0)):
+        rows.append([(a[0] + (b[0] - a[0]) * blend, depth - 0.0011 * a[0] ** 2 * (1 if depth < 5 else 0), a[1] + (b[1] - a[1]) * blend)
+                     for a, b in zip(outer, inner)])
+    k.loft(rows, "foam", closed=True)
+    k.slab(oval(132, 62, 4.6, 40), 48, 52.5, "anodised", None, 1.2)
+    for x in (-33, 33):
+        k.lathe([(51, 27), (54, 27), (55.5, 25.5), (57, 24), (78, 24), (80, 22.5), (83, 22.5)], "anodised", place((x, 0, 0)), 32)
+        objective(k, x, 0, 82, 25.5, GREEN, 17, 22, 19.5)
+        eyepiece(k, x, 0, 34, 19, 0)
+        k.lathe([(80, 23), (81, 25.8), (86, 25.8), (87, 23)], "steel", place((x, 0, 0)), 32)
+    for x in (-60, 60):
+        for z in (-22, 22):
+            k.screw((x, 52.2, z), (0, 1, 0), 2.6)
+    # Between the barrels: the lamp above, the switch below.
+    k.lathe([(48, 9), (61, 9), (62, 8), (62, 6), (59, 5.6)], "anodised", place((0, 0, 19)), 18)
+    k.lens(5.5, 59.2, INFRARED, place((0, 0, 19)), count=14)
+    knob(k, (0, 52.5, -17), (0, 1, 0), 8.5, 13, 8)
+    # Battery at the right temple, pressure valve at the left.
+    battery(k, (72, 24, 8), (1, 0.12, 0), 11.5, 13, "olive")
+    k.lathe([(0, 9), (5, 9), (6.4, 7.6)], "polymer", place((-79, 24, 8), (-1, 0.1, 0)), 20)
+    for x in (-1, 1):
+        # Strap lugs at the four corners.
+        for z in (-26, 32):
+            k.box((5, 15, 26), (x * 84, 17, z), "steel", 1.2)
+            k.screw((x * 86.6, 17, z), (x, 0, 0), 2.6)
+    # Straps: upper and lower pairs drawn to a pad at the back.
+    low = -54
+    for z, bend, drop in ((32, 10, -20), (-26, -2, -44)):
+        for x in (-1, 1):
+            k.strap([(x * 87, 24, z), (x * 88.5, 4, z), (x * 96, -44, z * 0.6 + bend * 0.5 - 6), (x * 76, -108, drop + 14), (x * 26, -150, drop + 6)],
+                    22, "web", ups=[(1 * x, 0, 0), (1 * x, 0.05, 0), (1 * x, 0, 0.1), (0.75 * x, -0.65, 0.1), (0.3 * x, -0.95, 0.1)], steps=5)
+            k.buckle((x * 93.2, -22, z * 0.82 + bend * 0.3 - 1.5), 22, (x * 0.13, -1, -0.12), (x, 0.1, 0.03), "steel")
+    k.loft([[(x, -153 + d + 0.005 * x * x, -26 + zz) for x, zz in oval(w, h, 3.2, 24)] for d, w, h in
+            ((-4, 66, 46), (-2.6, 74, 54), (2.6, 74, 54), (4, 66, 46))], "leather")
+    k.strap([(0, 34, 50), (0, 14, 56), (3, -34, 74), (6, -92, 52), (0, -146, 2)], 22, "web",
+            ups=[(0, 0.2, 1), (0, 0.1, 1), (0, 0, 1), (0, -0.6, 0.8), (0, -1, 0.3)], steps=5)
+    k.box((30, 14, 5), (0, 26, 53), "steel", 1.2)
+    k.buckle((3, -30, 74.5), 22, (0.05, -1, -0.05), (0, -0.05, 1), "steel")
+    k.plate((46, 34.6, 49.6), (0, 0.6, 1), (0, 1, -0.6), (36, 13), 0)
+
+
+def pnv57e(k):
+    """The Soviet driver's binocular: a cast hammertone body, lens caps like jam jars, a lamp above and a power box on a cable."""
+    def twin(w, h, waist, n=48):
+        points = []
+        for x, z in oval(w, h, 2.7, n):
+            points.append((x, z * (1 - waist * math.exp(-(x / 15) ** 2))))
+        return points
+    k.loft([(31, twin(120, 60, 0.12)), (33, twin(126, 66, 0.14)), (52, twin(128, 68, 0.16)), (86, twin(126, 64, 0.2)), (90, twin(122, 60, 0.2))], "hammer")
+    k.loft([(24, twin(116, 56, 0.1)), (25.5, twin(121, 61, 0.1)), (30, twin(121, 61, 0.1)), (31.5, twin(118, 58, 0.1))], "hammer")
+    for x in (-33, 33):
+        at = place((x, 0, 0))
+        k.lathe([(88, 29), (91, 29), (92, 28), (97, 28), (98, 27)], "hammer", at, 32)
+        k.lathe([(98, 28), (99, 29.2), (112, 29.2), (113, 28.4)], "bakelite", at, ribs=16, depth=1.6)
+        k.lathe([(113, 27), (119, 27), (120, 26), (120, 23), (114.6, 22)], "alloy", at, 32)
+        k.lens(21.9, 114.8, AMBER, at, bulge=0.24)
+        k.lathe([(25, 21), (18, 21), (17, 20)], "alloy", at, 28)
+        k.lathe([(17, 21.4), (16, 22.4), (10, 22.4), (9, 21.4)], "bakelite", at, ribs=14, depth=1.3)
+        eyecup(k, x, 0, 11, 20.5, 2)
+        side = math.copysign(1, x)
+        for z in (-19, 19):
+            k.screw((x + side * 24, 24.2, z), (0, -1, 0), 2.4)
+        # The clamp by which it hangs from the head frame.
+        k.box((7, 26, 14), (side * 65, 48, 4), "steel", 1.6)
+        knob(k, (side * 68.6, 48, 4), (side, 0, 0), 7.5, 9, 10, "bakelite", pointer=False)
+    # The eyepieces' spreading wheel, in the waist.
+    k.box((22, 24, 9), (0, 58, 30), "hammer", 2)
+    k.lathe([(-7, 11), (-6, 12), (6, 12), (7, 11)], "alloy", place((0, 58, 38), (1, 0, 0)), ribs=20, depth=1)
+    # Lamp with its black glass, on a post from the head frame.
+    lamp = place((0, 24, 98))
+    k.lathe([(-14, 9), (-12, 15), (-4, 23), (4, 27), (22, 28.5)], "hammer", lamp, 32)
+    k.lathe([(22, 29.5), (23, 30.6), (31, 30.6), (32, 29.6), (32, 25.4), (28, 25)], "alloy", lamp, 32)
+    k.lens(24.9, 28.2, INFRARED, lamp, bulge=0.2)
+    for i in range(3):
+        a = math.radians(90 + 120 * i)
+        k.screw((29.9 * math.cos(a), 51, 98 + 29.9 * math.sin(a)), (math.cos(a), 0, math.sin(a)), 2)
+    k.box((12, 8, 20), (0, 28, 65), "steel", 1.4)
+    k.lathe([(-9, 5), (9, 5)], "steel", place((0, 28, 72), (1, 0, 0)), 14, bevel=0.6)
+    # Steel frame: up from the clamps and across the brow.
+    for x in (-1, 1):
+        k.sweep([(x * 65, 46, 8), (x * 65, 34, 34), (x * 56, 18, 58), (x * 30, 16, 66), (0, 17, 67)], [(-6, -1.5), (6, -1.5), (6, 1.5), (-6, 1.5)],
+                "steel", [(x, 0.2, 0), (x, 0.6, 0.1), (x * 0.5, 1, 0.2), (0, 1, 0), (0, 1, 0)], 5)
+    brow(k, 118, 38, 66, 9, "leather", "leather")
+    harness(k, -36, "leather", 66, 9, 118, 24, "steel")
+    # The power unit at the back of the head, and the high tension lead in its metal conduit.
+    y, z = -198, -10
+    k.box((112, 40, 58), (0, y, z), "hammer", 5, 3)
+    k.box((115, 3, 61), (0, y + 4, z), "hammer", 1)
+    k.lathe([(-2, 17), (5, 17), (6, 16)], "hammer", place((-30, y - 20, z + 4), (0, -1, 0)), 24)
+    k.lathe([(5, 14), (6, 15.4), (13, 15.4), (14, 14.4)], "bakelite", place((-30, y - 20, z + 4), (0, -1, 0)), ribs=14, depth=1.3)
+    k.lathe([(0, 7), (3, 7), (3, 4), (5, 4)], "steel", place((34, y - 4, z + 29), (0, 0, 1)), 16)
+    k.lathe([(4, 2), (15, 2.8), (17, 2)], "steel", place((34, y - 4, z + 29), (0.3, 0, 1)), 10)
+    for x in (-1, 1):
+        for up in (-1, 1):
+            k.screw((x * 50, y - 20, z + up * 23), (0, -1, 0), 2.6)
+    k.plate((22, y - 20.1, z), (0, -1, 0), (0, 0, 1), (38, 25), 3)
+    k.lathe([(-2, 8), (10, 8), (11, 6), (16, 5)], "bakelite", place((55, y + 4, z), (1, 0.3, 0)), 16)
+    k.cable([(69, y + 9, z), (92, y + 34, z + 2), (110, -120, 4), (112, -66, 26), (104, -14, 38), (92, 30, 22), (80, 46, 6), (64, 60, -8)], 4, "conduit", 5, 8)
+    k.lathe([(-2, 7), (7, 7), (8, 5.4), (13, 5)], "bakelite", place((60, 62, -10), (1, -0.6, 0.2)), 16)
+
+
+def thermal160(k):
+    """A flat pocket camera never meant for a head: strapped under an angle bracket with tape and a cable tie."""
+    def pod(w, h, z=0.0):
+        return oval(w, h, 2.9, 40, 0, z)
+    k.loft([(30, pod(62, 36)), (32, pod(68, 41)), (50, pod(92, 46)), (74, pod(106, 49)), (98, pod(102, 48)), (116, pod(80, 45)), (124, pod(58, 41)),
+            (126, pod(52, 37))], "charcoal")
+    # Grips moulded round the widest part, and the parting line.
+    for x in (-1, 1):
+        for i in range(6):
+            k.box((5, 3.4, 26 - abs(i - 2.5) * 2), (x * (50.6 - 0.05 * (i * 7 - 14) ** 2), 62 + i * 7, 0), "rubber", 1.4)
+    k.loft([(75, pod(107.4, 50)), (75.6, pod(108, 50.6)), (77.4, pod(108, 50.6)), (78, pod(107.4, 50))], "charcoal")
+    # The screwed-on wide lens.
+    k.lathe([(124, 19.5), (129, 19.5), (130, 18.4)], "anodised", place(), 28)
+    k.lathe([(130, 20.4), (131, 21.4), (140, 21.4), (141, 20.4)], "anodised", place(), ribs=22, depth=1)
+    k.lathe([(140, 20), (147, 20), (148, 19), (148, 17.6), (142.4, 16)], "anodised", place(), 28)
+    k.lens(15.9, 142.6, GERMANIUM, place(), bulge=0.28)
+    eyepiece(k, 0, 0, 34, 18.5, 7)
+    # Buttons at the back of the top.
+    k.slab(oval(44, 15, 3, 24), 0, 1.6, "rubber", place((0, 101, 21.6), (0, -0.16, 1)), 0.7)
+    for x in (-14, 0, 14):
+        k.lathe([(0, 4), (3, 4), (3.8, 3.2)], "rubber", place((x, 101, 22), (0, -0.16, 1)), 14)
+    # Bracket: under the tripod thread, up the left side, over to the mount.
+    k.sweep([(14, 72, -27), (-50, 72, -27), (-59, 72, -18), (-59, 72, 27), (-50, 72, 36), (17, 72, 36)],
+            [(-12, -1.5), (12, -1.5), (12, 1.5), (-12, 1.5)], "alloy", [(0, 0, -1), (-0.3, 0, -1), (-1, 0, -0.3), (-1, 0, 0.3), (-0.3, 0, 1), (0, 0, 1)])
+    k.lathe([(0, 10), (5, 10), (6, 9)], "alloy", place((0, 72, -27), (0, 0, -1)), ribs=16, depth=0.8)
+    for z in (-6, 14):
+        k.screw((-60.4, 72, z), (-1, 0, 0), 2.6, kind="hex")
+    k.box((34, 40, 9), (0, 66, 29.5), "polymer", 1.6)
+    # Tape round it all, twice and crooked, and the cable tie.
+    for y, lean, w, h in ((56.5, 0.07, 101, 50.5), (91, -0.05, 107.6, 51.4)):
+        band = []
+        for depth, grow in ((-11, 0), (-10.6, 0.8), (10.6, 0.8), (11, 0)):
+            band.append([(x, y + depth + lean * z + 0.02 * x, z) for x, z in pod(w + grow, h + grow)])
+        k.loft(band, "tape")
+    for turn, grow in ((0, 0),):
+        band = []
+        for depth in (-2.2, 2.2):
+            band.append([(x, 74 + 34 + depth, z) for x, z in pod(95, 49)])
+        k.loft(band, "polymer")
+    k.box((6, 7, 5), (30, 108, 22), "polymer", 0.8)
+    k.box((2, 3.4, 13), (32, 108, 28), "polymer", 0.4)
+    k.lens(1.4, 0.3, INFRARED, place((22, 101, 21.6), (0, -0.16, 1)), count=8)
+    k.cable([(48, 96, -8), (62, 86, -20), (70, 60, -27), (60, 28, -27), (48, 32, -27), (52, 60, -25), (49, 90, -14)], 1.7)
+    k.slab([(-13, -4), (13, -4), (16, 4), (-16, 4)], 50, 78, "anodised", place((0, 0, 41)), 1.1)
+    jarm(k, 63, 45, 74)
+    brow(k, z=74)
+    harness(k, -33, z=74)
+
+
+def thermal320(k):
+    """The good imager: a machined, finned body in desert paint with a big germanium lens."""
+    eight = [(-26, -34), (26, -34), (38, -22), (38, 20), (25, 33), (-25, 33), (-38, 20), (-38, -22)]
+    inner = [(x * 0.93, z * 0.93) for x, z in eight]
+    k.loft([(32, inner), (36, eight), (108, eight), (112, inner)], "desert", bevel=1.8)
+    k.slab([(x * 0.86, z * 0.86) for x, z in eight], 27, 33, "anodised", None, 1.4)
+    k.slab([(x * 0.95, z * 0.95) for x, z in eight], 110, 116, "anodised", None, 1.6)
+    # Cooling fins round the core.
+    for i in range(7):
+        y = 58 + i * 6
+        k.slab([(x * 1.07, z * 1.05) for x, z in eight], y, y + 2.6, "desert", None, 0.7, 1)
+    objective(k, 0, 0, 115, 33, GERMANIUM, 19, 26, 26.5)
+    k.lathe([(29, 21), (24, 21), (23, 24), (20, 25), (18.6, 22), (16, 22), (14.6, 25.6), (11.6, 26.4), (10.2, 23), (7.6, 23), (6, 27), (0, 29.4),
+             (-0.8, 28.4), (6, 24.6), (12, 19), (17, 18)], "rubber", place(), 28)
+    k.lens(17.9, 16.8, AMBER, place(), facing=-1, bulge=0.1)
+    # Controls on the rear top deck.
+    for x, y in ((-28, 0), (-28, 12)):
+        k.lathe([(0, 4), (2, 4), (2.8, 3.2)], "rubber", place((x, 40 + y, 28.8), (-0.7, 0, 1)), 14)
+    battery(k, (-47, 44, -10), (0, 1, 0), 12.5, 54, "desert")
+    k.box((13, 60, 15), (-37, 74, -10), "desert", 2)
+    side = Matrix.Translation((50, 80, 0)) @ Matrix.Rotation(math.radians(90), 4, "Y")
+    rail(k, (0, 0, 0), 52, side, 5)
+    k.box((8, 52, 14), (39.5, 80, 0), "anodised", 1.0)
+    knob(k, (36, 46, -2), (1, 0, 0), 9, 11, 10)
+    for x in (-1, 1):
+        for z in (-1, 1):
+            k.screw((x * 29, 116, z * 23), (0, 1, 0), 2.1, kind="hex")
+            k.screw((x * 25, 27.2, z * 23), (0, -1, 0), 2.0, kind="hex")
+    k.lathe([(0, 6), (7, 6), (8, 5)], "rubber", place((-20, 30, -20), (-0.3, -1, -0.2)), 14)
+    k.plate((0, 47, -34.1), (0, 0, -1), (0, 1, 0), (40, 18), 0)
+    k.slab([(-13, -4), (13, -4), (16, 4), (-16, 4)], 36, 57, "anodised", place((0, 0, 36)), 1.1)
+    jarm(k, 47, 40)
+    brow(k, shell="polymer")
+    harness(k, -35, "webtan")
+
+
+def psq20(k):
+    """The fusion monocular: the thermal core stacked on the intensifier in one stubby shell, its batteries at the nape."""
+    k.loft([(36, oval(46, 48, 3, 44)), (38, oval(51, 54, 3, 44, 0, 2)), (52, oval(58, 80, 3.2, 44, 0, 14)), (60, oval(60, 88, 3.4, 44, 0, 18)),
+            (86, oval(60, 88, 3.4, 44, 0, 18)), (92, oval(54, 82, 3.4, 44, 0, 18))], "polymer")
+    k.loft([(64, oval(62, 90, 3.4, 44, 0, 18)), (65, oval(63, 91, 3.4, 44, 0, 18)), (70, oval(63, 91, 3.4, 44, 0, 18)), (71, oval(62, 90, 3.4, 44, 0, 18))],
+           "anodised")
+    objective(k, 0, 0, 91, 23, GREEN, 15, 20, 19)
+    # The thermal window above.
+    hot = place((0, 0, 42))
+    k.lathe([(90, 15.6), (96, 15.6), (97, 14.8), (102, 14.8), (103.4, 13.4), (103.4, 12.4), (97, 11.4)], "anodised", hot)
+    k.lens(11.3, 97.4, GERMANIUM, hot, bulge=0.28)
+    k.lathe([(90, 4.4), (94, 4.4), (94.6, 3.8), (94.6, 3)], "anodised", place((22, 0, 30)), 14)
+    k.lens(2.8, 94.8, INFRARED, place((22, 0, 30)), count=10)
+    eyepiece(k, 0, 0, 38, 20, 9)
+    # Mode knob and the smaller brightness one at the right, the plugged port at the left.
+    knob(k, (29.6, 78, 6), (1, 0, 0), 10.5, 11, 10)
+    knob(k, (29.6, 74, 33), (1, 0, 0), 6.6, 8, 8)
+    k.lathe([(0, 7), (3, 7), (4.4, 5.6)], "rubber", place((-29.6, 80, 6), (-1, 0, 0)), 16)
+    k.box((2.4, 5, 17), (-30.6, 80, 14), "rubber", 0.8)
+    for x, z in ((-19, 52), (19, 52), (-21, -15), (21, -15)):
+        k.screw((x, 91.4, z), (0, 1, 0), 1.9, kind="hex")
+    k.plate((-30.2, 78, 34), (-1, 0, 0), (0, 0, 1), (21, 12), 1)
+    k.slab([(-13, -4), (13, -4), (16, 4), (-16, 4)], 48, 76, "anodised", place((0, 0, 64)), 1.1)
+    top = 88
+    jarm(k, 62, 68, top)
+    brow(k, z=top)
+    harness(k, -29, "webtan", z=top, reach=186)
+    # Battery pack behind, and its lead along the strap.
+    k.box((66, 27, 42), (0, -194, -6), "polymer", 4, 3)
+    k.box((68, 9, 44), (0, -199, -6), "polymer", 2.4)
+    k.box((16, 4, 8), (0, -208, 12), "steel", 1.2)
+    k.plate((0, -207.6, -10), (0, -1, 0), (0, 0, 1), (38, 17), 2)
+    k.lathe([(0, 5), (10, 5), (11, 4), (16, 3)], "rubber", place((33, -190, -14), (1, 0.4, 0)), 14)
+    k.cable([(48, -184, -14), (68, -166, -14), (90, -122, 0), (95, -70, 36), (82, -22, 58), (62, 20, 48), (46, 46, 24), (30, 56, 16)], 2.6, steps=5)
+    k.lathe([(-2, 5), (9, 5), (10, 4), (14, 3.2)], "rubber", place((24, 60, 15), (0.9, -0.5, 0.1)), 14)
+
+
+def clamp(k, y, length, z, lever=1):
+    """The rail grabber under a scope module, thrown by a lever."""
+    k.slab([(-17, -9), (-10.4, -9), (-10.4, -4.6), (-7.6, -2), (7.6, -2), (10.4, -4.6), (10.4, -9), (17, -9), (17, 4), (14, 7), (-14, 7), (-17, 4)],
+           y - length / 2, y + length / 2, "anodised", place((0, 0, z)), 0.9, 1)
+    k.lathe([(0, 6), (4, 6), (5, 5)], "steel", place((lever * 17, y, z - 1), (lever, 0, 0)), 16)
+    k.sweep([(lever * 20.4, y, z - 1), (lever * 22, y - 13, z - 1), (lever * 22.8, y - 34, z)], [(-4, -1.8), (4, -1.8), (4, 1.8), (-4, 1.8)], "anodised",
+            [(lever, 0, 0)] * 3, 4)
+
+
+def coupler(k):
+    """The soft end that meets the scope, and the glass in it."""
+    k.lathe([(5, 19), (1, 20), (0, 22), (0, 24), (1.4, 25.4), (9, 25.4), (10, 24), (18, 24)], "rubber", place(), 32)
+    k.lens(18.9, 4.8, AMBER, place(), facing=-1, bulge=0.1)
+
+
+def module_nv(k):
+    """A clip-on night sight: a mirror lens before the scope, its spider in the middle of the glass."""
+    coupler(k)
+    k.lathe([(14, 28), (16, 31), (46, 31), (54, 36), (92, 36), (94, 35)], "anodised", place(), 36)
+    k.loft([(18, oval(58, 40, 5, 36, 0, -21)), (20, oval(62, 44, 5, 36, 0, -21)), (84, oval(62, 44, 5, 36, 0, -21)), (87, oval(58, 40, 5, 36, 0, -21))], "polymer")
+    k.lathe([(94, 37), (95.4, 38.6), (114, 38.6), (115.4, 37)], "polymer", place(), ribs=30, depth=1.7)
+    k.lathe([(115, 36.6), (124, 36.6), (125.4, 35.2), (125.4, 33), (117, 31)], "anodised", place(), 36)
+    k.lens(30.9, 117.2, GREEN, place(), bulge=0.1, count=32)
+    k.lathe([(116, 12), (123.4, 12), (124.4, 11), (124.4, 4), (123.4, 3)], "anodised", place(), 24)
+    knob(k, (-30.6, 38, -20), (-1, 0, 0), 11, 12, 10)
+    battery(k, (28, 62, -20), (1, 0, 0), 12, 8, "polymer")
+    k.cable([(47, 62, -31), (52, 54, -38), (44, 44, -38), (32, 42, -32)], 1.2)
+    rail(k, (0, 66, 43), 40, None, 4)
+    k.box((17, 42, 9), (0, 66, 33), "anodised", 1.2)
+    clamp(k, 50, 52, -52, -1)
+    k.box((28, 46, 8), (0, 50, -44), "anodised", 1.2)
+    for x in (-1, 1):
+        for y in (26, 78):
+            k.screw((x * 31, y, -30), (x, 0, 0), 2.1, kind="hex")
+    k.plate((31.1, 36, -20), (1, 0, 0), (0, 0, 1), (25, 13), 1)
+    k.plate((-31.1, 66, -20), (-1, 0, 0), (0, 0, 1), (28, 14), 2)
+
+
+def module_thermal(k):
+    """A clip-on thermal sight: a finned brick with a germanium eye."""
+    shell = [(-31, -33), (31, -33), (37, -27), (37, 24), (27, 34), (-27, 34), (-37, 24), (-37, -27)]
+    inner = [(x * 0.93, z * 0.93) for x, z in shell]
+    coupler(k)
+    k.loft([(15, inner), (18, shell), (98, shell), (102, inner)], "polymer", bevel=1.8)
+    for i in range(8):
+        y = 48 + i * 6
+        k.slab([(x * 1.06, z * 1.045) for x, z in shell], y, y + 2.6, "anodised", None, 0.7, 1)
+    k.slab([(x * 0.97, z * 0.97) for x, z in shell], 101, 106, "anodised", None, 1.5)
+    objective(k, 0, 0, 105, 31, GERMANIUM, 17, 24, 25)
+    # Keypad on the rear deck, battery at the side.
+    k.slab(oval(44, 22, 4, 28), 0, 2.2, "rubber", place((0, 32, 33.6), (0, 0, 1)), 0.8)
+    for x in (-13, 0, 13):
+        k.lathe([(0, 4.2), (2, 4.2), (2.8, 3.4)], "rubber", place((x, 32, 35.6), (0, 0, 1)), 14)
+        k.box((3.4, 0.6, 0.5), (x, 32, 38.4), "paint_white", 0, 1)
+    battery(k, (46, 26, -10), (0, 1, 0), 12.5, 50, "polymer")
+    k.box((12, 56, 15), (37, 54, -10), "polymer", 2)
+    knob(k, (-37, 32, -4), (-1, 0, 0), 9.5, 11, 10)
+    for x in (-1, 1):
+        for z in (-1, 1):
+            k.screw((x * 28, 106, z * 23), (0, 1, 0), 2.1, kind="hex")
+    clamp(k, 56, 58, -47, -1)
+    k.box((28, 50, 8), (0, 56, -38), "anodised", 1.2)
+    k.plate((-37.2, 32, 15), (-1, 0, 0), (0, 0, 1), (22, 9), 2)
+
+
+# In the order of src/devices.h, then the two modules.
+OBJECTS = {"pnv57e": pnv57e, "pvs5": pvs5, "pvs7": pvs7, "pvs15": pvs15, "thermal160": thermal160, "thermal320": thermal320,
+           "psq20": psq20, "module_nv": module_nv, "module_thermal": module_thermal}
+
+# Each its own wear.
+SEEDS = {name: 1.0 + i for i, name in enumerate(OBJECTS)}
+
+
+def make(name):
+    kit = Kit(name)
+    OBJECTS[name](kit)
+    # The scope modules keep their origin where they meet the scope, on its axis.
+    return kit.build(ground=not name.startswith("module"))
