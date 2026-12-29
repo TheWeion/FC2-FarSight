@@ -11,10 +11,10 @@ What each device should sound like is in [devices.md](devices.md); the pitches t
 
 | File | Heard | Devices |
 |---|---|---|
-| `flipdown_*`, `flipup_*` | The hinge: detent, travel, stop. The stop falls 0.50 s in, for `Controls::kFlip` | gen1: PNV-57E. gen2: PVS-5, Thermal 160. gen3: PVS-7D. metal: PVS-15, Thermal 320, PSQ-20 |
+| `flipdown_*`, `flipup_*` | The hinge: detent, travel, stop. The stop falls 0.50 s in, for `Controls::kFlip` | gen1: PNV-57E. gen2: PVS-5, X200xp. gen3: PVS-7D. metal: PVS-15, Thermal 320, PSQ-20 |
 | `poweron_*`, `poweroff_*` | The switch, and the high-voltage supply's rise or fall; on the thermal sights a rubber button | gen1, gen2, gen3; dual: PVS-15, PSQ-20; thermal |
 | `hum_*` | A loop, for as long as they run | As above |
-| `shutter_*` | One throw of the thermal core's shutter; played twice, 0.45 s apart | coarse: Thermal 160. fine: the others |
+| `shutter_*` | One throw of the thermal core's shutter; played twice, 0.45 s apart | coarse: X200xp. fine: the others |
 | `click_*`, `move_*` | A rubber button; a step in the picker | All |
 | `drop_*` | Goggles dropped on earth | gen1: the two heavy ones. gen3: the others |
 | `fit_1` | A module slid on a rail and locked | All |

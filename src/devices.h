@@ -54,13 +54,13 @@ constexpr uint8_t Has(Mode mode) { return static_cast<uint8_t>(1u << static_cast
 
 // The figures' sources are in docs/devices.md.
 inline constexpr std::array<Spec, kDevices> kSpecs = {{
-    {"nvg gen1", "NightVision.PNV-57E", "PNV-57E", Has(Mode::NightVision), 2, 35, 420, 0.35f, 0.55f, 0.9f, 0.6f, 0.7f, {0.35f, 1.0f, 0.30f}, 0, 0, 0, 0, {25, 0.70f, 8}},
-    {"nvg gen2", "NightVision.PVS-5", "AN/PVS-5", Has(Mode::NightVision), 2, 40, 560, 0.55f, 0.40f, 0.6f, 0.35f, 0.4f, {0.30f, 1.0f, 0.35f}, 0, 0, 0, 0, {4, 0.70f, 6}},
-    {"nvg gen3", "NightVision.PVS-7", "AN/PVS-7D", Has(Mode::NightVision), 1, 40, 900, 0.8f, 0.22f, 0.35f, 0.15f, 0.15f, {0.40f, 1.0f, 0.40f}, 0, 0, 0, 0, {4, 0.70f, 4}},
-    {"nvg gen3 dual", "NightVision.PVS-15", "AN/PVS-15", Has(Mode::NightVision), 2, 40, 1150, 1.0f, 0.12f, 0.2f, 0.08f, 0.05f, {0.45f, 1.0f, 0.45f}, 0, 0, 0, 0, {4, 0.70f, 3}},
-    {"thermal low", "NightVision.Thermal-160", "Thermal 160", Has(Mode::Thermal), 1, 32, 0, 0, 0, 0, 0.1f, 0, {1, 1, 1}, 160, 120, 9, 0.5f, {0, 0, 0}},
-    {"thermal high", "NightVision.Thermal-320", "Thermal 320", Has(Mode::Thermal), 1, 40, 0, 0, 0, 0, 0.05f, 0, {1, 1, 1}, 320, 240, 30, 0.2f, {0, 0, 0}},
-    {"nvg fusion", "NightVision.PSQ-20", "AN/PSQ-20", static_cast<uint8_t>(Has(Mode::NightVision) | Has(Mode::Thermal) | Has(Mode::Fusion)), 1, 38, 1150, 1.0f, 0.10f, 0.18f, 0.05f, 0.04f, {0.45f, 1.0f, 0.45f}, 320, 240, 30, 0.15f, {4, 0.70f, 3}},
+    {"nvg gen1", "NightVision.PNV-57E", "PNV-57E", Has(Mode::NightVision), 2, 35, 450, 0.35f, 0.50f, 0.9f, 0.6f, 0.7f, {0.55f, 1.0f, 0.05f}, 0, 0, 0, 0, {40, 0.70f, 8}},
+    {"nvg gen2", "NightVision.PVS-5", "AN/PVS-5", Has(Mode::NightVision), 2, 40, 600, 0.55f, 0.42f, 0.6f, 0.15f, 0.4f, {0.55f, 1.0f, 0.05f}, 0, 0, 0, 0, {5, 0.70f, 3}},
+    {"nvg gen3", "NightVision.PVS-7", "AN/PVS-7D", Has(Mode::NightVision), 1, 40, 1040, 0.85f, 0.20f, 0.38f, 0.08f, 0.15f, {0.34f, 1.0f, 0.05f}, 0, 0, 0, 0, {5, 0.70f, 6}},
+    {"nvg gen3 dual", "NightVision.PVS-15", "AN/PVS-15", Has(Mode::NightVision), 2, 40, 1180, 1.0f, 0.12f, 0.2f, 0.04f, 0.05f, {0.34f, 1.0f, 0.05f}, 0, 0, 0, 0, {5, 0.70f, 4}},
+    {"thermal low", "NightVision.X200xp", "Thermal X200xp", Has(Mode::Thermal), 1, 32, 0, 0, 0, 0, 0.1f, 0, {1, 1, 1}, 160, 120, 9, 0.5f, {0, 0, 0}},
+    {"thermal high", "NightVision.Renegade-320", "Renegade-320", Has(Mode::Thermal), 1, 50, 0, 0, 0, 0, 0.05f, 0, {1, 1, 1}, 320, 240, 30, 0.22f, {0, 0, 0}},
+    {"nvg fusion", "NightVision.PSQ-20", "AN/PSQ-20", static_cast<uint8_t>(Has(Mode::NightVision) | Has(Mode::Thermal) | Has(Mode::Fusion)), 1, 38, 1120, 1.0f, 0.12f, 0.2f, 0.04f, 0.04f, {0.34f, 1.0f, 0.05f}, 320, 240, 30, 0.15f, {5, 0.70f, 4}},
 }};
 constexpr const Spec& SpecOf(Device device) { return kSpecs[static_cast<size_t>(device)]; }
 
