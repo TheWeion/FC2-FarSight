@@ -1,0 +1,616 @@
+// Holds the shaders to what Windows allows them, which Wine does not. Built for Windows it then draws the goggles
+// over night scenes on a real Direct3D 9 device, through the plugin's own hooks, and saves the pictures:
+// screen.exe <directory> [1920 | 3840 | picture.png ...]: at both widths or that one, or over those pictures instead.
+#include "shaders/light_blur_ps.h"
+#include "shaders/light_eyepiece_ps.h"
+#include "shaders/light_halo_ps.h"
+#include "shaders/light_meter_ps.h"
+#include "shaders/light_ps.h"
+#include "shaders/nvg_tube_ps.h"
+#include "shaders/picker_plate_ps.h"
+#include "shaders/picker_ps.h"
+#include "shaders/thermal_core_ps.h"
+#include "shaders/thermal_fusion_ps.h"
+#include "shaders/thermal_screen_ps.h"
+
+#undef NDEBUG
+#include <cassert>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+
+// Pixel shader 2.a: 512 instructions, 22 temporaries, 32 constants, 16 samplers, 8 texture coordinates, and no
+// flow control but predicates. What it does not know it refuses.
+template <size_t N>
+void HoldToProfile(const char* name, const uint32_t (&code)[N]) {
+    assert(code[0] == 0xFFFF0201);
+    int slots = 0;
+    for (size_t i = 1; i < N;) {
+        const uint32_t op = code[i] & 0xFFFF;
+        if (op == 0xFFFF) {
+            assert(i + 1 == N && slots <= 512);
+            std::printf("%s: %d of 512 instructions\n", name, slots);
+            return;
+        }
+        const size_t length = op == 0xFFFE ? code[i] >> 16 & 0x7FFF : code[i] >> 24 & 0xF;
+        constexpr uint32_t kComment = 0xFFFE, kDeclare = 31, kDefine = 81;
+        if (op != kComment) {
+            // Moves and arithmetic, texkill, tex, exp, frc, log, cmp, dp2add, dsx, dsy, texldd, setp and texldl's kin.
+            const bool known = op <= 24 || op == 31 || (op >= 32 && op <= 37) || op == 46 || op == 65 || op == 66 || op == 15 ||
+                               op == 14 || op == 19 || op == 81 || (op >= 88 && op <= 94);
+            assert(known);
+            if (op != kDeclare && op != kDefine) {
+                // Those that take more than one: lrp, pow, crs, nrm, sincos, dp2add, dsx, dsy and texldd.
+                slots += op == 37 ? 8 : op == 32 || op == 36 || op == 93 ? 3 : op == 18 || op == 33 || op == 90 || op == 91 || op == 92 ? 2 : 1;
+            }
+            const size_t registers = op == kDefine ? 1 : length;
+            for (size_t at = i + 1; at <= i + registers; at++) {
+                if (op == kDeclare && at == i + 1) {
+                    continue;
+                }
+                const uint32_t token = code[at];
+                const uint32_t type = (token >> 28 & 7) | (token >> 8 & 0x18), number = token & 0x7FF;
+                constexpr uint32_t kTemporary = 0, kInput = 1, kConstant = 2, kTexture = 3, kSampler = 10;
+                assert((type != kTemporary || number < 22) && (type != kInput || number < 2) && (type != kConstant || number < 32) &&
+                       (type != kTexture || number < 8) && (type != kSampler || number < 16));
+            }
+        }
+        i += length + 1;
+    }
+    assert(!"no end");
+}
+
+static void CheckShaders() {
+    HoldToProfile("light", kLightPsShader);
+    HoldToProfile("light_blur", kLightBlurPsShader);
+    HoldToProfile("light_eyepiece", kLightEyepiecePsShader);
+    HoldToProfile("light_halo", kLightHaloPsShader);
+    HoldToProfile("light_meter", kLightMeterPsShader);
+    HoldToProfile("nvg_tube", kNvgTubePsShader);
+    HoldToProfile("picker", kPickerPsShader);
+    HoldToProfile("picker_plate", kPickerPlatePsShader);
+    HoldToProfile("thermal_core", kThermalCorePsShader);
+    HoldToProfile("thermal_fusion", kThermalFusionPsShader);
+    HoldToProfile("thermal_screen", kThermalScreenPsShader);
+}
+
+#ifndef _WIN32
+int main() { CheckShaders(); }
+#else
+
+#include "engine.h"
+#include "goggles.h"
+#include "heat.h"
+#include "scope_frame.h"
+#include "screen.h"
+
+#include <d3d9.h>
+
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <string>
+#include <vector>
+
+using namespace NightVision;
+
+namespace {
+    IDirect3DDevice9* g_device = nullptr;
+    IDirect3DTexture9* g_heat = nullptr;
+    bool g_heatKnown = true;
+    int g_passes = 0, g_resets = 0, g_goggles = 0;
+    float g_light = 0.0f;
+    Screen::Lens g_lens;
+    const char* g_prompt = nullptr;
+
+    using EndSceneFn = HRESULT(__fastcall*)(void*, void*);
+    using ResetFn = bool(__fastcall*)(void*, void*);
+    EndSceneFn g_endScene = nullptr;
+    ResetFn g_reset = nullptr;
+    alignas(4) uint8_t g_engineDevice[0x40];
+    D3DPRESENT_PARAMETERS g_present = {};
+
+    HRESULT __fastcall EngineEndScene(void*, void*) { return g_device->EndScene(); }
+    bool __fastcall EngineReset(void*, void*) { return SUCCEEDED(g_device->Reset(&g_present)); }
+
+    // The engine's two functions, by the addresses the plugin asks for.
+    constexpr uintptr_t kResetAt = 0x10422630, kEndSceneAt = 0x10422510;
+    uintptr_t Resolve(FCSE_GameBuild, uint32_t rva) { return 0x10000000 + rva; }
+    uintptr_t FindPattern(const char*, uint32_t* count) {
+        if (count != nullptr) {
+            *count = 1;
+        }
+        return kEndSceneAt;
+    }
+    bool HookFn(void* target, void* detour, void** original) {
+        const auto at = reinterpret_cast<uintptr_t>(target);
+        assert(at == kResetAt || at == kEndSceneAt);
+        if (at == kResetAt) {
+            g_reset = reinterpret_cast<ResetFn>(detour);
+            *original = reinterpret_cast<void*>(&EngineReset);
+        } else {
+            g_endScene = reinterpret_cast<EndSceneFn>(detour);
+            *original = reinterpret_cast<void*>(&EngineEndScene);
+        }
+        return true;
+    }
+    void Log(const char* line) {
+        std::printf("log: %s\n", line);
+        assert(!"the plugin logs only what went wrong");
+    }
+
+    template <class T>
+    void Release(T*& object) {
+        if (object != nullptr) {
+            object->Release();
+            object = nullptr;
+        }
+    }
+
+    // --- the scenes, drawn by hand: colour, and how warm each pixel is ---
+    struct Pixel {
+        float r = 0, g = 0, b = 0, heat = 0;
+    };
+    float Mix(float a, float b, float t) { return a + (b - a) * t; }
+    float Length(float x, float y) { return std::sqrt(x * x + y * y); }
+    float Smooth(float a, float b, float x) {
+        x = std::clamp((x - a) / (b - a), 0.0f, 1.0f);
+        return x * x * (3.0f - 2.0f * x);
+    }
+    float Hash(int x, int y) {
+        uint32_t h = static_cast<uint32_t>(x) * 374761393u + static_cast<uint32_t>(y) * 668265263u;
+        h = (h ^ h >> 13) * 1274126177u;
+        return static_cast<float>((h ^ h >> 16) & 0xFFFF) / 65535.0f;
+    }
+    float Noise(float x, float y) {
+        const int ix = static_cast<int>(x + 4096.0f) - 4096, iy = static_cast<int>(y + 4096.0f) - 4096;
+        const float fx = Smooth(0, 1, x - static_cast<float>(ix)), fy = Smooth(0, 1, y - static_cast<float>(iy));
+        return Mix(Mix(Hash(ix, iy), Hash(ix + 1, iy), fx), Mix(Hash(ix, iy + 1), Hash(ix + 1, iy + 1), fx), fy);
+    }
+    float Fractal(float x, float y) {
+        return 0.5f * Noise(x, y) + 0.25f * Noise(x * 2.1f, y * 2.1f) + 0.15f * Noise(x * 4.3f, y * 4.3f) + 0.1f * Noise(x * 9.1f, y * 9.1f);
+    }
+    // A standing man, his feet at (x, y) and `tall` high: how far inside him a point is.
+    float Man(float px, float py, float x, float y, float tall) {
+        const float u = (px - x) / tall, v = (y - py) / tall;
+        const auto limb = [&](float ax, float ay, float bx, float by, float thick) {
+            const float dx = bx - ax, dy = by - ay;
+            const float t = std::clamp(((u - ax) * dx + (v - ay) * dy) / (dx * dx + dy * dy), 0.0f, 1.0f);
+            return thick - Length(u - ax - dx * t, v - ay - dy * t);
+        };
+        return (std::max)({limb(-0.07f, 0.03f, -0.05f, 0.48f, 0.045f), limb(0.08f, 0.03f, 0.05f, 0.48f, 0.045f),
+                           limb(0.0f, 0.52f, 0.0f, 0.76f, 0.095f), limb(-0.12f, 0.76f, -0.14f, 0.50f, 0.032f),
+                           limb(0.12f, 0.76f, 0.02f, 0.62f, 0.032f), limb(0.0f, 0.91f, 0.0f, 0.93f, 0.06f)});
+    }
+
+    enum Scene { kLandscape, kLamp, kFire, kPerson, kDay };
+    // At a place in screen heights from the middle.
+    Pixel Draw(Scene scene, float x, float y) {
+        const float light = scene == kDay ? 9.0f : 1.0f;
+        const float ridge = 0.02f - 0.10f * Fractal(x * 1.7f + 9.0f, 1.0f);
+        Pixel p;
+        // The sky, lighter low down, with stars.
+        const float low = Smooth(-0.6f, 0.0f, y);
+        p = {0.035f + 0.03f * low, 0.045f + 0.04f * low, 0.075f + 0.055f * low, 0.05f + 0.06f * low};
+        const int sx = static_cast<int>(std::floor(x * 260.0f)), sy = static_cast<int>(std::floor(y * 260.0f));
+        if (scene != kDay && Hash(sx, sy) > 0.9965f) {
+            const float bright = 0.6f * Hash(sx + 7, sy);
+            p.r += bright, p.g += bright, p.b += bright;
+        }
+        float depth = 1.0f;
+        if (y > ridge) {
+            const float grain = Fractal(x * 14.0f, y * 14.0f);
+            p = {0.030f + 0.02f * grain, 0.036f + 0.022f * grain, 0.045f + 0.02f * grain, 0.20f + 0.04f * grain};
+        }
+        const float ground = 0.06f + 0.015f * Noise(x * 3.0f, 4.0f);
+        if (y > ground) {
+            depth = 0.06f / (y - ground + 0.06f);
+            const float scale = 26.0f * depth;
+            const float grain = Fractal(x * scale + 40.0f, 60.0f * depth * 4.0f);
+            const float grass = Noise(x * scale * 7.0f, y * 30.0f);
+            p = {0.045f + 0.06f * grain, 0.055f + 0.07f * grain + 0.03f * grass, 0.045f + 0.035f * grain, 0.24f + 0.10f * grain};
+        }
+        // Trees, a hut and a track's edge.
+        for (const auto& [tx, size] : {std::pair{-0.62f, 0.34f}, std::pair{0.78f, 0.42f}, std::pair{-1.05f, 0.5f}}) {
+            const float trunk = std::fabs(x - tx - 0.012f * std::sin(y * 20.0f));
+            const float crown = Length((x - tx) / 1.5f, y - (0.09f - size)) - 0.15f * size / 0.34f * (0.7f + 0.6f * Fractal(x * 11.0f, y * 11.0f));
+            if ((trunk < 0.010f && y < 0.10f && y > 0.09f - size) || crown < 0.0f) {
+                const float leaf = Noise(x * 90.0f, y * 90.0f);
+                p = crown < 0.0f ? Pixel{0.020f + 0.03f * leaf, 0.040f + 0.055f * leaf, 0.022f + 0.02f * leaf, 0.26f}
+                                 : Pixel{0.035f, 0.032f, 0.03f, 0.27f};
+            }
+        }
+        const float hx = x - 0.36f, wall = 0.15f;
+        if (std::fabs(hx) < wall && y > -0.10f && y < 0.12f) {
+            const float line = std::fmod(std::fabs(hx) * 60.0f, 1.0f) < 0.12f ? 0.7f : 1.0f;
+            p = {0.085f * line, 0.075f * line, 0.065f * line, 0.31f};
+            if (std::fabs(hx + 0.05f) < 0.032f && y > -0.02f) {
+                p = {0.012f, 0.012f, 0.014f, 0.34f};
+            }
+        }
+        if (y < -0.10f && y > -0.10f - 0.09f * (1.0f - std::fabs(hx) / 0.19f)) {
+            const float straw = Noise(x * 120.0f, y * 24.0f);
+            p = {0.06f + 0.05f * straw, 0.055f + 0.045f * straw, 0.04f + 0.03f * straw, 0.22f};
+        }
+        p.r *= light, p.g *= light, p.b *= light;
+
+        // A light at a place: its glow in the air, on what is about it, and itself.
+        const auto shine = [&](float lx, float ly, float size, float reach, float r, float g, float b, float heat) {
+            const float distance = Length(x - lx, y - ly);
+            const float lit = std::exp(-distance / reach);
+            p.r += lit * r * (0.10f + 2.2f * p.r), p.g += lit * g * (0.10f + 2.2f * p.g), p.b += lit * b * (0.10f + 2.2f * p.b);
+            const float core = Smooth(size, size * 0.6f, distance);
+            p = {Mix(p.r, r * 1.2f, core), Mix(p.g, g * 1.2f, core), Mix(p.b, b * 1.2f, core), Mix(p.heat, heat, core)};
+        };
+        if (scene == kLamp) {
+            shine(0.36f, -0.06f, 0.012f, 0.16f, 1.0f, 0.86f, 0.55f, 0.9f);
+            shine(-0.33f, 0.05f, 0.006f, 0.07f, 1.0f, 0.95f, 0.8f, 0.8f);
+        }
+        if (scene == kFire) {
+            shine(-0.12f, 0.19f, 0.001f, 0.24f, 1.0f, 0.5f, 0.18f, 1.0f);
+            const float up = (0.215f - y) / 0.13f;
+            const float wide = 0.05f * (1.0f - up) * (0.6f + 0.8f * Noise(x * 40.0f, y * 30.0f));
+            if (up > 0.0f && up < 1.0f && std::fabs(x + 0.12f + 0.02f * std::sin(y * 60.0f) * up) < wide) {
+                p = {1.0f, 0.75f - 0.45f * up, 0.25f - 0.2f * up, 1.0f};
+            }
+            if (Man(x, y, 0.06f, 0.24f, 0.27f) > 0.0f) {
+                p = {0.26f - 0.9f * (x - 0.02f), 0.14f - 0.5f * (x - 0.02f), 0.07f, 0.88f};
+            }
+        }
+        const auto man = [&](float mx, float my, float tall) {
+            const float in = Man(x, y, mx, my, tall);
+            if (in > 0.0f) {
+                const float v = (my - y) / tall;
+                const float skin = v > 0.86f ? 1.0f : 0.0f;
+                const float fold = 0.7f + 0.6f * Noise(x * 70.0f / tall * 0.4f, y * 50.0f / tall * 0.3f);
+                p = {(0.055f + 0.03f * skin) * fold * light, (0.055f + 0.012f * skin) * fold * light, 0.045f * fold * light,
+                     0.74f + 0.24f * skin + 0.05f * fold - 0.12f * Smooth(0.02f, 0.0f, in)};
+            }
+        };
+        if (scene == kPerson || scene == kDay) {
+            man(-0.08f, 0.34f, 0.46f);
+        }
+        if (scene != kFire) {
+            man(0.13f, 0.13f, 0.12f);
+            man(-0.42f, 0.10f, 0.07f);
+        }
+        return p;
+    }
+
+    struct Images {
+        IDirect3DTexture9* picture = nullptr;
+        IDirect3DTexture9* heat = nullptr;
+    };
+    Images Paint(Scene scene, UINT width, UINT height) {
+        Images images;
+        D3DLOCKED_RECT colour = {}, warmth = {};
+        assert(SUCCEEDED(g_device->CreateTexture(width, height, 1, 0, D3DFMT_X8R8G8B8, D3DPOOL_MANAGED, &images.picture, nullptr)));
+        assert(SUCCEEDED(g_device->CreateTexture(width, height, 1, 0, D3DFMT_X8R8G8B8, D3DPOOL_MANAGED, &images.heat, nullptr)));
+        images.picture->LockRect(0, &colour, nullptr, 0);
+        images.heat->LockRect(0, &warmth, nullptr, 0);
+        for (UINT row = 0; row < height; row++) {
+            auto* out = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(colour.pBits) + row * colour.Pitch);
+            auto* hot = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(warmth.pBits) + row * warmth.Pitch);
+            for (UINT column = 0; column < width; column++) {
+                const float x = (static_cast<float>(column) + 0.5f - 0.5f * static_cast<float>(width)) / static_cast<float>(height);
+                const Pixel p = Draw(scene, x, (static_cast<float>(row) + 0.5f) / static_cast<float>(height) - 0.5f);
+                const auto byte = [](float v) { return static_cast<int>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
+                out[column] = D3DCOLOR_XRGB(byte(p.r), byte(p.g), byte(p.b));
+                hot[column] = D3DCOLOR_XRGB(byte(p.heat), 0, 0);
+            }
+        }
+        images.heat->UnlockRect(0);
+        images.picture->UnlockRect(0);
+        return images;
+    }
+
+    void Quad(float width, float height) {
+        const struct {
+            float x, y, z, rhw, u, v;
+        } quad[4] = {{-0.5f, -0.5f, 0, 1, 0, 0}, {width - 0.5f, -0.5f, 0, 1, 1, 0}, {-0.5f, height - 0.5f, 0, 1, 0, 1},
+                     {width - 0.5f, height - 0.5f, 0, 1, 1, 1}};
+        g_device->SetFVF(D3DFVF_XYZRHW | D3DFVF_TEX1);
+        g_device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(quad[0]));
+    }
+
+    // One frame as the engine ends it: the picture into the back buffer with no depth, then the plugin's hook.
+    void Frame(IDirect3DTexture9* picture) {
+        const float width = static_cast<float>(g_present.BackBufferWidth), height = static_cast<float>(g_present.BackBufferHeight);
+        g_device->BeginScene();
+        g_device->SetPixelShader(nullptr);
+        g_device->SetTexture(0, picture);
+        g_device->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+        g_device->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+        g_device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+        g_device->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+        Quad(width, height);
+        // What it finds on the device it leaves there.
+        const D3DVIEWPORT9 mine = {3, 5, 77, 99, 0.25f, 0.5f};
+        g_device->SetViewport(&mine);
+        g_device->SetRenderState(D3DRS_ZFUNC, D3DCMP_GREATER);
+        assert(SUCCEEDED(g_endScene(g_engineDevice, nullptr)));
+        D3DVIEWPORT9 now = {};
+        g_device->GetViewport(&now);
+        IDirect3DBaseTexture9* bound = nullptr;
+        IDirect3DSurface9 *target = nullptr, *back = nullptr;
+        g_device->GetTexture(0, &bound);
+        g_device->GetRenderTarget(0, &target);
+        g_device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back);
+        assert(std::equal(&mine.X, &mine.X + 4, &now.X) && bound == picture && target == back);
+        Release(bound);
+        Release(target);
+        Release(back);
+        const D3DVIEWPORT9 whole = {0, 0, g_present.BackBufferWidth, g_present.BackBufferHeight, 0.0f, 1.0f};
+        g_device->SetViewport(&whole);
+    }
+
+    uint32_t PixelAt(UINT x, UINT y) {
+        IDirect3DSurface9 *back = nullptr, *read = nullptr;
+        g_device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back);
+        assert(SUCCEEDED(g_device->CreateOffscreenPlainSurface(g_present.BackBufferWidth, g_present.BackBufferHeight,
+                                                               g_present.BackBufferFormat, D3DPOOL_SYSTEMMEM, &read, nullptr)) &&
+               SUCCEEDED(g_device->GetRenderTargetData(back, read)));
+        D3DLOCKED_RECT rows = {};
+        read->LockRect(&rows, nullptr, D3DLOCK_READONLY);
+        const uint32_t pixel = reinterpret_cast<const uint32_t*>(static_cast<uint8_t*>(rows.pBits) + y * rows.Pitch)[x] & 0xFFFFFF;
+        read->UnlockRect();
+        Release(read);
+        Release(back);
+        return pixel;
+    }
+
+    void Save(const std::string& path) {
+        using SaveFn = HRESULT(WINAPI*)(const char*, int, IDirect3DSurface9*, const void*, const RECT*);
+        static const auto save = reinterpret_cast<SaveFn>(
+            reinterpret_cast<void*>(GetProcAddress(LoadLibraryA("d3dx9_36.dll"), "D3DXSaveSurfaceToFileA")));
+        IDirect3DSurface9* back = nullptr;
+        g_device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back);
+        constexpr int kPng = 3;
+        assert(save != nullptr && SUCCEEDED(save(path.c_str(), kPng, back, nullptr, nullptr)));
+        Release(back);
+    }
+
+    float g_seconds = 1.0f;
+    // `seconds` of frames at 60 a second, the look told how far through it is, and the last one saved.
+    void Run(const std::string& path, const Images& images, float seconds, Screen::Look look,
+             const std::function<void(Screen::Look&, float)>& change = {}) {
+        // The pair comes off between two looks, so none starts from another's picture.
+        Screen::Set({});
+        Frame(images.picture);
+        g_heat = g_heatKnown ? images.heat : nullptr;
+        for (float at = 1.0f / 60.0f; at <= seconds; at += 1.0f / 60.0f) {
+            look.seconds = g_seconds += 1.0f / 60.0f;
+            look.on += 1.0f / 60.0f;
+            if (change) {
+                change(look, at);
+            }
+            Screen::Set(look);
+            Frame(images.picture);
+        }
+        Save(path);
+    }
+
+    // Microseconds for one frame, the middle one of 60, less what the scene's own drawing takes.
+    void Time(const char* name, const Images& images, const Screen::Look& worn) {
+        IDirect3DQuery9 *start = nullptr, *stop = nullptr, *rate = nullptr;
+        g_device->CreateQuery(D3DQUERYTYPE_TIMESTAMP, &start);
+        g_device->CreateQuery(D3DQUERYTYPE_TIMESTAMP, &stop);
+        g_device->CreateQuery(D3DQUERYTYPE_TIMESTAMPFREQ, &rate);
+        if (start == nullptr || stop == nullptr || rate == nullptr) {
+            std::printf("%s: this device has no clock\n", name);
+        } else {
+            double spent[2] = {}, ours[2] = {};
+            for (int with = 0; with < 2; with++) {
+                std::vector<double> each, called;
+                Screen::Look look = with ? worn : Screen::Look{};
+                for (int i = 0; i < 60; i++) {
+                    look.seconds = g_seconds += 1.0f / 60.0f;
+                    look.on += 1.0f / 60.0f;
+                    Screen::Set(look);
+                    uint64_t from = 0, to = 0, frequency = 1;
+                    rate->Issue(D3DISSUE_END);
+                    start->Issue(D3DISSUE_END);
+                    LARGE_INTEGER before = {}, after = {}, second = {};
+                    QueryPerformanceFrequency(&second);
+                    QueryPerformanceCounter(&before);
+                    Frame(images.picture);
+                    QueryPerformanceCounter(&after);
+                    called.push_back(1e6 * static_cast<double>(after.QuadPart - before.QuadPart) / static_cast<double>(second.QuadPart));
+                    stop->Issue(D3DISSUE_END);
+                    while (stop->GetData(&to, sizeof(to), D3DGETDATA_FLUSH) == S_FALSE) {
+                    }
+                    start->GetData(&from, sizeof(from), 0);
+                    rate->GetData(&frequency, sizeof(frequency), D3DGETDATA_FLUSH);
+                    each.push_back(1e6 * static_cast<double>(to - from) / static_cast<double>(frequency));
+                }
+                std::nth_element(each.begin(), each.begin() + 30, each.end());
+                std::nth_element(called.begin(), called.begin() + 30, called.end());
+                spent[with] = each[30];
+                ours[with] = called[30];
+            }
+            std::printf("%s: %.0f us of the card's time, %.0f of the processor's\n", name, spent[1] - spent[0], ours[1] - ours[0]);
+        }
+        Release(start);
+        Release(stop);
+        Release(rate);
+    }
+}
+
+// The other modules, as far as the screen calls them.
+void Heat::PassEnded(IDirect3DDevice9* device) { g_passes += device == g_device; }
+void Heat::Reset() { g_resets++; }
+IDirect3DTexture9* Heat::Texture() { return g_heat; }
+Screen::Lens Scope::FrameLens() { return g_lens; }
+const char* Scope::Prompt() { return g_prompt; }
+#ifndef REAL_GOGGLES
+void Goggles::Draw(IDirect3DDevice9*, unsigned width, unsigned, Device, float, float light) {
+    g_goggles += width == g_present.BackBufferWidth;
+    g_light = light;
+}
+void Goggles::Reset() { g_resets++; }
+#endif
+
+int main(int argc, char** argv) {
+    CheckShaders();
+    assert(argc >= 2);
+    const std::string to = std::string(argv[1]) + "/";
+    const unsigned only = argc == 3 ? static_cast<unsigned>(std::atoi(argv[2])) : 0;
+    const int pictures = only != 0 ? 0 : argc - 2;
+
+    static FCSE_PluginAPI api = {};
+    api.apiVersion = FCSE_API_VERSION;
+    api.gameBuild = FCSE_GAME_BUILD_103_UPLAY;
+    api.Log = &Log;
+    api.ResolveFrom = &Resolve;
+    api.FindPattern = &FindPattern;
+    api.Hook = &HookFn;
+    assert(FCSE::Bind(&api) && Screen::Install() && g_endScene != nullptr && g_reset != nullptr);
+
+    IDirect3D9* direct3d = Direct3DCreate9(D3D_SDK_VERSION);
+    const HWND window = CreateWindowA("STATIC", "", WS_POPUP, 0, 0, 64, 64, nullptr, nullptr, nullptr, nullptr);
+    assert(direct3d != nullptr && window != nullptr);
+    g_present.BackBufferWidth = 1920;
+    g_present.BackBufferHeight = 1080;
+    g_present.BackBufferFormat = D3DFMT_A8R8G8B8;
+    g_present.BackBufferCount = 1;
+    g_present.SwapEffect = D3DSWAPEFFECT_DISCARD;
+    g_present.hDeviceWindow = window;
+    g_present.Windowed = TRUE;
+    g_present.PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
+    assert(SUCCEEDED(direct3d->CreateDevice(0, D3DDEVTYPE_HAL, window, D3DCREATE_HARDWARE_VERTEXPROCESSING, &g_present, &g_device)));
+    Field<IDirect3DDevice9*>(g_engineDevice, 0x38) = g_device;
+
+    // All that is made on first use, which is in the middle of play.
+    LARGE_INTEGER before = {}, after = {}, second = {};
+    QueryPerformanceFrequency(&second);
+    Screen::Look first;
+    first.device = Device::Gen1;
+    first.lowered = 0.1f;
+    Screen::Set(first);
+    QueryPerformanceCounter(&before);
+    Frame(nullptr);
+    QueryPerformanceCounter(&after);
+    std::printf("the first frame: %.0f ms\n", 1e3 * static_cast<double>(after.QuadPart - before.QuadPart) / static_cast<double>(second.QuadPart));
+
+    const auto wear = [](Device device, Mode mode = Mode::NightVision, Palette palette = Palette::WhiteHot) {
+        Screen::Look look;
+        look.device = device;
+        look.lowered = 1.0f;
+        look.mode = (SpecOf(device).modes & Has(mode)) != 0 ? mode : Mode::Thermal;
+        look.palette = palette;
+        look.on = 6.5f; // past its warming and its first shutters
+        return look;
+    };
+    const char* const names[kDevices] = {"gen1", "gen2", "gen3", "gen3dual", "thermallow", "thermalhigh", "fusion"};
+    const char* const scenes[] = {"landscape", "lamp", "fire", "person", "day"};
+
+    for (const auto& [width, height] : {std::pair{1920u, 1080u}, std::pair{3840u, 1600u}}) {
+        if (pictures > 0) {
+            break;
+        }
+        if (only != 0 && width != only) {
+            continue;
+        }
+        if (width != g_present.BackBufferWidth) {
+            g_present.BackBufferWidth = width;
+            g_present.BackBufferHeight = height;
+            const int resets = g_resets;
+            // It fails while anything of the plugin's is still held.
+            assert(g_reset(g_engineDevice, nullptr) && g_resets >= resets + 1);
+        }
+        const std::string size = "-" + std::to_string(width);
+        std::vector<Images> images;
+        for (int scene = kLandscape; scene <= (width == 1920 ? kDay : kLamp); scene++) {
+            images.push_back(Paint(static_cast<Scene>(scene), width, height));
+            Run(to + "eye-" + scenes[scene] + size + ".png", images.back(), 0.02f, {});
+            for (size_t i = 0; i < kDevices; i++) {
+                Run(to + names[i] + "-" + scenes[scene] + size + ".png", images.back(), 2.5f, wear(static_cast<Device>(i)));
+            }
+        }
+        const Images& scene = images[kLamp];
+        for (const Device device : {Device::Gen1, Device::Gen3Dual, Device::ThermalHigh}) {
+            const std::string name = to + "swing-" + names[static_cast<size_t>(device)];
+            const auto swing = [&](Screen::Look& look, float at) {
+                look.lowered = (std::min)(at / Controls::kFlip, 1.0f);
+                look.on = (std::max)(at - 0.5f * Controls::kFlip, 0.0f);
+            };
+            for (const auto& [part, seconds] : {std::pair{"-25", 0.25f}, std::pair{"-50", 0.5f}, std::pair{"-75", 0.75f}}) {
+                Run(name + part + size + ".png", scene, seconds * Controls::kFlip + 0.001f, wear(device), swing);
+            }
+            Run(name + "-up50" + size + ".png", scene, 1.0f + 0.5f * Controls::kFlip, wear(device), [&](Screen::Look& look, float at) {
+                look.lowered = (std::min)(1.0f - (at - 1.0f) / Controls::kFlip, 1.0f);
+                look.on = look.lowered >= Screen::kSwitch ? look.on : 0.0f;
+            });
+        }
+        const char* const palettes[] = {"whitehot", "blackhot", "redhot", "ironbow"};
+        for (int i = 0; i < 4; i++) {
+            Run(to + "palette-" + palettes[i] + size + ".png", images[width == 1920 ? kFire : kLamp], 2.0f,
+                wear(Device::ThermalHigh, Mode::Thermal, static_cast<Palette>(i)));
+        }
+        Run(to + "fused" + size + ".png", images[width == 1920 ? kPerson : kLamp], 2.0f, wear(Device::Fusion, Mode::Fusion));
+        for (const Module module : {Module::NightVision, Module::Thermal}) {
+            g_lens = {module, 0.5f * static_cast<float>(width), 0.5f * static_cast<float>(height), 0.175f * static_cast<float>(height)};
+            Run(to + (module == Module::Thermal ? "lens-thermal" : "lens-nvg") + size + ".png", scene, 1.5f, {});
+        }
+        // Round the lens the picture is untouched.
+        Frame(scene.picture);
+        const uint32_t inside = PixelAt(width / 2, height / 2), outside = PixelAt(width / 2, height / 4);
+        g_lens = {};
+        Frame(scene.picture);
+        assert(inside != PixelAt(width / 2, height / 2) && outside == PixelAt(width / 2, height / 4));
+        const uint32_t bare = PixelAt(width / 2, height * 148 / 720);
+        g_prompt = "[4] Night vision module: fitted";
+        Run(to + "prompt" + size + ".png", scene, 0.1f, {});
+        assert(bare != PixelAt(width / 2, height * 148 / 720));
+        g_prompt = nullptr;
+        for (const uint32_t carried : {0x7Fu, 0x44u}) {
+            Screen::Look look;
+            look.picking = true;
+            look.carried = carried;
+            look.pick = Device::Fusion;
+            Run(to + (carried == 0x7Fu ? "picker-all" : "picker-two") + size + ".png", scene, 0.5f, look);
+        }
+        g_heatKnown = false;
+        Run(to + "guess" + size + ".png", images[width == 1920 ? kFire : kLamp], 2.0f, wear(Device::ThermalHigh));
+        g_heatKnown = true;
+        g_heat = scene.heat;
+        std::printf("at %u x %u\n", width, height);
+        Time("night vision, one tube", scene, wear(Device::Gen3));
+        Time("night vision, two tubes", scene, wear(Device::Gen3Dual));
+        Time("thermal", scene, wear(Device::ThermalHigh));
+        Time("fused", scene, wear(Device::Fusion, Mode::Fusion));
+        for (Images& each : images) {
+            Release(each.picture);
+            Release(each.heat);
+        }
+        g_heat = nullptr;
+    }
+
+    // The housing is told how bright the night is.
+#ifndef REAL_GOGGLES
+    assert(pictures > 0 || (g_goggles > 0 && g_light > 0.0f && g_light < 1.0f));
+#endif
+    assert(g_passes > 0);
+
+    // The user's own scenes, stretched to the screen.
+    g_present.BackBufferWidth = 1920;
+    g_present.BackBufferHeight = 1080;
+    assert(g_reset(g_engineDevice, nullptr));
+    using LoadFn = HRESULT(WINAPI*)(IDirect3DDevice9*, const char*, IDirect3DTexture9**);
+    const auto load = reinterpret_cast<LoadFn>(
+        reinterpret_cast<void*>(GetProcAddress(LoadLibraryA("d3dx9_36.dll"), "D3DXCreateTextureFromFileA")));
+    for (int i = 2; i < 2 + pictures; i++) {
+        Images own;
+        assert(load != nullptr && SUCCEEDED(load(g_device, argv[i], &own.picture)));
+        const std::string name = to + "own" + std::to_string(i - 1) + "-";
+        g_heatKnown = false;
+        for (size_t device = 0; device < kDevices; device++) {
+            Run(name + names[device] + ".png", own, 2.5f, wear(static_cast<Device>(device)));
+        }
+        Release(own.heat);
+        Release(own.picture);
+    }
+    std::printf("the pictures are in %s\n", argv[1]);
+}
+#endif

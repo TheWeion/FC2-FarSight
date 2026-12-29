@@ -101,7 +101,7 @@ namespace {
         Detect::Update(tube && g_detection ? SpecOf(g_controls.wearing).emission : Emission{});
         Heat::Want((on && g_controls.mode != Mode::NightVision) || (lens.radius > 0.0f && lens.module == Module::Thermal));
         Screen::Set({g_controls.wearing, g_controls.lowered, g_controls.mode, g_controls.palette, g_controls.picking,
-                     g_controls.pick, carried, lens, g_seconds, kKeyNames[g_dropKey], g_on});
+                     g_controls.pick, carried, g_seconds, kKeyNames[g_dropKey], g_on});
     }
 
     void __fastcall UpdateDetour(void* game, void* unused) {

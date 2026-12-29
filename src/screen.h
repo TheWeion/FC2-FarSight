@@ -21,7 +21,6 @@ struct Look {
     bool picking = false;
     Device pick = kNone;
     uint32_t carried = 0;
-    Lens lens;
     float seconds = 0; // since the game started, for noise and the thermal frame rate
     const char* dropKey = "Backspace"; // its name, for the picker's hint
     float on = 0; // seconds since the worn pair was switched on, 0 while off
