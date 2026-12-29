@@ -10,9 +10,11 @@ native() {
 }
 native logic "tests/logic.cpp src/controls.cpp"
 native detect "tests/detect.cpp"
+native scope "tests/scope.cpp"
 [ -n "${FC2_DUNIA:-}" ] || { echo "FC2_DUNIA is not set to the game's Dunia.dll, so the plugin itself was not run"; exit 0; }
 [ -f "$FC2_DUNIA" ] || { echo "FC2_DUNIA: no such file: $FC2_DUNIA" >&2; exit 1; }
-export WINEDEBUG=-all
+# Without the second, a new Wine prefix rewrites the desktop's own file associations.
+export WINEDEBUG=-all WINEDLLOVERRIDES="winemenubuilder.exe="
 dunia=$(winepath -w "$FC2_DUNIA")
 host() {
   i686-w64-mingw32-g++ -std=c++20 -O1 -g -Wall -Wextra -mstackrealign -static -Isrc -Iexternal/fcse $2 -o "build-tests/$1.exe"
@@ -23,3 +25,5 @@ host sound "tests/sound.cpp build-tests/sound_data.o -lwinmm"
 wine build-tests/sound.exe
 wine build-tests/detect.exe "$dunia"
 wine build-tests/detect.exe "$dunia" overhaul
+host scope "tests/scope.cpp src/scope.cpp src/scope_frame.cpp src/scope_model.cpp"
+wine build-tests/scope.exe "$dunia"

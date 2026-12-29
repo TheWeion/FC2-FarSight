@@ -19,6 +19,8 @@ add_library(NightVision SHARED
   src/heat.cpp
   src/input.cpp
   src/scope.cpp
+  src/scope_frame.cpp
+  src/scope_model.cpp
   src/screen.cpp
   src/sound.cpp
   src/sound_data.rc

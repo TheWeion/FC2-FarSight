@@ -1,0 +1,58 @@
+# Scope modules
+
+With Aiming Overhaul and Weapon Customization both loaded, a bought night vision or thermal module goes on a gun's
+magnifying scope. They are looked for by file name at the first frame, when every plugin is in; without both there is
+nothing to fit. A fitted night vision module is a passive tube and gives nobody away.
+
+## Fitting
+
+Hold reload for Weapon Customization's selector; its keys are 1 to 3, ours is **4**: none, night vision, thermal,
+through what is owned. The selector says it is open on the FCSE channel `AimingOverhaul.Inspect` (a byte, 1 open).
+While it is open it swallows every weapon slot's signal, so 4 changes no gun.
+
+It always opens on a gun with a scope in use: a gun that can use a scope can use its irons too, and two usable sights
+are enough. It does not know the AS50, the crossbow, the dart rifle, the MGL-140 or the Carl Gustaf, so it never opens on
+them and they take no module.
+
+A magnifying scope is told as Aiming Overhaul tells it, from the gun as it is now: the weapon's scope byte (+0x85,
+which Weapon Customization clears on irons and the holographic sight), `AimingOverhaul.ScopeOcularRadius` above 0 and
+no `AimingOverhaul.Holo`. So no table of Weapon Customization's is repeated.
+
+What is fitted is `NightVision.ScopeModule` on the gun's entity: 0 none, 1 night vision, 2 thermal. The save carries
+it. The engine makes a new object of a gun dropped and picked up, so `DropWeapon` and `CPickupWeapon::Pick` hand it on.
+Changing to irons, or losing the module, hides it; the value stays and shows again.
+
+## The lens
+
+Aiming Overhaul works out the lens on the render thread, with its own inertia, lag and eye relief. Rather than work it
+out again, the plugin reads it off the draw: the glass is one `DrawPrimitiveUP`, a square round the lens, with the
+lens's centre and radius (in screen heights off the middle) in pixel shader register 1. The square's corners say the
+same and give the back buffer's size, and both have to agree before it is believed. It is drawn only while the zoomed
+view shows, so raising, lowering and inspecting give no lens.
+
+The draw is found through `IDirect3DDevice9`'s slot 83, hooked the first time a module is fitted; the engine device's
+`Present` ends the frame. `Scope::FrameLens()` is this frame's, for the render thread; `Scope::Lens()` is the last
+finished frame's, for the game thread.
+
+The glass is drawn in the gun's pass, before the picture is finished. The reticle comes later, in Aiming Overhaul's
+own `EndScene` hook at the finished frame. Of two hooks the later installed runs first, so **NightVision has to load
+after Aiming Overhaul** for the reticle to go over the module's picture. FCSE loads what is in `plugins\` itself before
+its folders, and folders in the order the system lists them: ship the plugin as `plugins\nightvision\NightVision.dll`.
+
+With "Scope in the glass" off in Aiming Overhaul there is no glass, and a module shows nothing.
+
+## The model
+
+The module is an entity of its own, made from `NightVision.ScopeModuleNV` or `NightVision.ScopeModuleThermal` in the
+world's entity library and bound to the gun's root bone while the gun is in hand, as Wristwatch binds its watch. No file
+of Weapon Customization's is touched. It is hidden and drawn close to the eye when the gun is, and left out of the
+hierarchy a save or a change of world notes, so that no save holds one.
+
+It sits at the front of the scope, on the ocular's axis. How far ahead that is goes by the ocular's radius, measured on
+Weapon Customization's models: 92.5 mm for the AR-16's scope on all four guns, 267.4 mm for the M1903's, 327.2 mm for
+the Dragunov's. The two models need their origin in the middle of the end that meets the scope, not on the ground.
+
+## Tests
+
+`tests/scope.cpp` runs on this machine for the rules, and under wine with the game's `Dunia.dll` for the rest, the
+engine's functions and the device faked.

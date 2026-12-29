@@ -1,0 +1,525 @@
+// The scope modules. Built for this machine it tests what needs no game; built for Windows and given the
+// Steam build's Dunia.dll it also runs src/scope*.cpp on the game's real image, the engine's own functions faked.
+#include "scope_rules.h"
+
+#undef NDEBUG
+#include <cassert>
+#include <cstdio>
+
+using namespace NightVision;
+
+namespace {
+    // The draw Aiming Overhaul makes for a lens `x`, `y` off the middle and `radius` across, in screen heights.
+    void Glass(float width, float height, float x, float y, float radius, Scope::Corner (&quad)[4], float (&constants)[8]) {
+        const float half = radius * height + 2.0f;
+        const float at[2] = {0.5f * width + x * height, 0.5f * height + y * height};
+        for (int i = 0; i < 4; i++) {
+            const float px = at[0] + (i & 1 ? half : -half);
+            const float py = at[1] + (i & 2 ? half : -half);
+            quad[i] = {px - 0.5f, py - 0.5f, 0, 1, px / width, py / height};
+        }
+        const float told[8] = {0.12f, 0.016f, 0.5f, 0, width / height, x, y, radius};
+        for (int i = 0; i < 8; i++) {
+            constants[i] = told[i];
+        }
+    }
+
+    bool Near(float a, float b) { return std::fabs(a - b) < 0.1f; }
+
+    void TestRules() {
+        using enum Module;
+        // Round what is owned, and a module lost shows nothing but is not in the way of the other.
+        assert(Scope::Step(None, true, true) == NightVision && Scope::Step(NightVision, true, true) == Thermal);
+        assert(Scope::Step(Thermal, true, true) == None);
+        assert(Scope::Step(None, false, true) == Thermal && Scope::Step(Thermal, false, true) == None);
+        assert(Scope::Step(None, true, false) == NightVision && Scope::Step(NightVision, true, false) == None);
+        assert(Scope::Step(None, false, false) == None);
+        assert(Scope::Fitted(1, true, false) == NightVision && Scope::Fitted(1, false, true) == None);
+        assert(Scope::Fitted(2, true, true) == Thermal && Scope::Fitted(2, true, false) == None);
+        assert(Scope::Fitted(0, true, true) == None && Scope::Fitted(7, true, true) == None && Scope::Fitted(-1, true, true) == None);
+
+        for (const auto& [width, height] : {std::pair{1920.0f, 1080.0f}, std::pair{3840.0f, 1600.0f}}) {
+            Scope::Corner quad[4];
+            float constants[8];
+            Scope::Circle lens;
+            // At rest: 35% of the height, in the middle.
+            Glass(width, height, 0, 0, 0.175f, quad, constants);
+            assert(Scope::ReadLens(quad, constants, lens));
+            assert(Near(lens.x, width / 2) && Near(lens.y, height / 2) && Near(lens.radius, 0.175f * height));
+            // Trailing a turn, partly off the screen.
+            Glass(width, height, -0.6f, 0.4f, 0.2f, quad, constants);
+            assert(Scope::ReadLens(quad, constants, lens));
+            assert(Near(lens.x, width / 2 - 0.6f * height) && Near(lens.y, 0.9f * height) && Near(lens.radius, 0.2f * height));
+            // The same square under another shader's constants, and a square the constants do not say.
+            constants[7] = 0.0121f;
+            assert(!Scope::ReadLens(quad, constants, lens));
+            Glass(width, height, 0, 0, 0.175f, quad, constants);
+            constants[5] = 0.1f;
+            assert(!Scope::ReadLens(quad, constants, lens));
+            // The whole screen, as every other mod's pass draws it.
+            const Scope::Corner whole[4] = {{-0.5f, -0.5f, 0, 1, 0, 0}, {width - 0.5f, -0.5f, 0, 1, 1, 0},
+                                            {-0.5f, height - 0.5f, 0, 1, 0, 1}, {width - 0.5f, height - 0.5f, 0, 1, 1, 1}};
+            const float none[8] = {};
+            assert(!Scope::ReadLens(whole, none, lens));
+        }
+        assert(Scope::Length(0.0121f) > 0 && Scope::Length(0.0184f) > Scope::Length(0.0156f) && Scope::Length(0.03f) == 0);
+        std::puts("scope rules: ok");
+    }
+}
+
+#ifndef _WIN32
+int main() { TestRules(); }
+#else
+#include "engine.h"
+#include "gear.h"
+#include "scope.h"
+#include "scope_frame.h"
+#include "sound.h"
+
+#include <d3d9.h>
+#include <windows.h>
+
+#include <cstring>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace {
+    uint8_t* g_base = nullptr;
+    constexpr size_t kCode = 0xDFF000;
+    std::map<uintptr_t, void*> g_originals;
+    FCSE_MessageFn g_inspect = nullptr;
+    int g_owned = 0, g_fits = 0;
+    bool g_key = false;
+
+    void Jump(void* at, void* to) {
+        auto* from = static_cast<uint8_t*>(at);
+        DWORD was;
+        VirtualProtect(from, 5, PAGE_EXECUTE_READWRITE, &was);
+        from[0] = 0xE9;
+        const int32_t offset = static_cast<int32_t>(static_cast<uint8_t*>(to) - from - 5);
+        std::memcpy(from + 1, &offset, 4);
+    }
+    template <class Fn>
+    void Fake(uint32_t rva, Fn* fn) { Jump(g_base + rva, reinterpret_cast<void*>(fn)); }
+
+    uintptr_t ResolveFrom(FCSE_GameBuild, uint32_t rva) { return reinterpret_cast<uintptr_t>(g_base + rva); }
+    uintptr_t FindPattern(const char* pattern, uint32_t*) {
+        std::vector<int> bytes;
+        for (const char* p = pattern; *p != '\0'; p += p[2] == ' ' ? 3 : 2) {
+            bytes.push_back(p[0] == '?' ? -1 : std::stoi(std::string(p, 2), nullptr, 16));
+        }
+        uintptr_t found = 0;
+        for (size_t at = 0x1000; at + bytes.size() < kCode; at++) {
+            size_t i = 0;
+            while (i < bytes.size() && (bytes[i] < 0 || g_base[at + i] == bytes[i])) {
+                i++;
+            }
+            if (i == bytes.size()) {
+                assert(found == 0);
+                found = reinterpret_cast<uintptr_t>(g_base + at);
+            }
+        }
+        return found;
+    }
+    bool HookFn(void* target, void* detour, void** original) {
+        const auto fake = g_originals.find(reinterpret_cast<uintptr_t>(target));
+        assert(fake != g_originals.end());
+        *original = fake->second;
+        Jump(target, detour);
+        return true;
+    }
+    void LogFn(const char* line) { std::printf("  log: %s\n", line); }
+    bool ListenFn(const char* channel, FCSE_MessageFn fn, void*) {
+        assert(std::strcmp(channel, "AimingOverhaul.Inspect") == 0);
+        g_inspect = fn;
+        return true;
+    }
+
+    // Entities, each with its values, its flags, what it is bound to and what is bound to it.
+    struct Thing {
+        alignas(16) uint8_t entity[0x100] = {};
+        uint8_t proxy[0x10] = {};
+        uint8_t binding[0x40] = {};
+        uint8_t* children[4] = {};
+        alignas(4) uint8_t graphic[0x140] = {};
+        uint8_t component[0x100] = {}; // a CWeapon or a CPickupWeapon
+        uint8_t* item[2] = {};
+        std::map<std::string, float> values;
+        Thing() {
+            Field<void*>(proxy, 0xC) = entity;
+            Field<int32_t>(proxy, 8) = 1;
+            Field<void*>(entity, 0x78) = binding;
+            Field<void*>(binding, 0x2C) = children;
+            Field<void*>(component, 8) = proxy;
+            Field<uint32_t>(entity, 0x70) = 0x100;
+        }
+        uint32_t& Count() { return Field<uint32_t>(binding, 0x30); }
+    };
+    Thing g_player, g_rifle, g_other, g_pickup, g_model;
+    std::vector<Thing*> g_all = {&g_player, &g_rifle, &g_other, &g_pickup, &g_model};
+    Thing& Of(const void* entity) {
+        for (Thing* thing : g_all) {
+            if (thing->entity == entity) {
+                return *thing;
+            }
+        }
+        assert(false);
+        return g_player;
+    }
+
+    void* EntityOf(void* component) { return Field<void*>(Field<void*>(component, 8), 0xC); }
+    template <class T>
+    bool Get(void* entity, const char* key, T* value) {
+        const auto& values = Of(entity).values;
+        const auto found = values.find(key);
+        if (found != values.end()) {
+            *value = static_cast<T>(found->second);
+        }
+        return found != values.end();
+    }
+    bool SetIntFn(void* entity, const char* key, int32_t value) {
+        Of(entity).values[key] = static_cast<float>(value);
+        return true;
+    }
+
+    // The player: a terminal, the pawn found by its class, its inventory and the gun in hand.
+    uint8_t g_terminal[0x10], g_implementation[0x10], g_pawn[0x20], g_data[0x600], g_inventory[0x10], g_items[0x10], g_classes[0x20];
+    uint8_t g_entitySystem[0x10];
+    std::vector<uint8_t*> g_itemList;
+    uint8_t* g_inHand = nullptr;
+    uint8_t* __cdecl FakeTerminal() { return g_terminal; }
+    const uint8_t* __cdecl FakeClasses() { return g_classes; }
+    void __fastcall FakeWait(uint8_t* entity) { Of(entity); }
+    uint8_t* __fastcall FakeComponent(uint8_t* entity, void*, const uint32_t* type) {
+        if (*type == 0xCAFE) {
+            return entity == g_player.entity ? g_pawn : nullptr;
+        }
+        assert(*type == FCSE::Crc32("CGraphicComponent"));
+        return Of(entity).graphic;
+    }
+    uint8_t* __fastcall FakeInHand(uint8_t* view, void*) {
+        assert(view == g_data + 0x4F0);
+        return g_inHand;
+    }
+    uint8_t* __fastcall ItemWeapon(uint8_t* item) { return Field<uint8_t*>(item, 4); }
+    void* g_itemTable[6] = {nullptr, nullptr, nullptr, nullptr, nullptr, reinterpret_cast<void*>(&ItemWeapon)};
+    void Give(Thing& gun) {
+        gun.item[0] = reinterpret_cast<uint8_t*>(g_itemTable);
+        gun.item[1] = gun.component;
+        g_itemList.push_back(reinterpret_cast<uint8_t*>(gun.item));
+        Field<void*>(g_items, 0) = g_itemList.data();
+        Field<uint32_t>(g_items, 4) = static_cast<uint32_t>(g_itemList.size());
+    }
+    bool __fastcall FakePick(uint8_t*, void*, uint8_t*, uint32_t) {
+        Give(g_other);
+        return true;
+    }
+    uint8_t* __fastcall FakeDrop(uint8_t*, void*, uint8_t*, int32_t) {
+        assert(g_rifle.Count() == 0); // the module is off before its gun goes
+        return g_pickup.component;
+    }
+
+    // The module's entity.
+    std::string g_spawned;
+    int g_removed = 0;
+    bool g_loaded = true;
+    void __fastcall FakeSpawn(void* system, void*, uint8_t** proxy, const uint8_t* name, const uint32_t* layer) {
+        assert(system == g_entitySystem && *layer == 9 && Field<uint32_t>(name, 0x18) >= 16);
+        g_spawned.assign(Field<const char*>(name, 4), Field<uint32_t>(name, 0x14));
+        g_model.Count() = 0;
+        Field<uint32_t>(g_model.entity, 0x70) = 0x100;
+        Field<int32_t>(g_model.proxy, 8) = 2; // the engine's own and ours
+        Field<void*>(g_model.proxy, 0xC) = g_loaded ? g_model.entity : nullptr;
+        *proxy = g_model.proxy;
+    }
+    void __cdecl FakeLayer(uint32_t* layer) { *layer = 9; }
+    void __fastcall FakeRemove(void* system, void*, uint32_t low, uint32_t) {
+        assert(system == g_entitySystem && low == 77 && (Field<uint32_t>(g_model.entity, 0x70) & 0x400) == 0);
+        ++g_removed;
+    }
+    void __fastcall FakeBind(uint8_t* gun, void*, uint8_t* proxy, const uint32_t* bone, uint32_t, uint32_t) {
+        assert(proxy == g_model.proxy && *bone == 0xB0B0);
+        Thing& parent = Of(gun);
+        parent.children[1] = parent.children[0];
+        parent.children[0] = proxy;
+        ++parent.Count();
+        Field<void*>(g_model.binding, 0x18) = parent.proxy;
+        Field<uint32_t>(g_model.entity, 0x70) |= 0x400;
+        --Field<int32_t>(proxy, 8);
+    }
+    void __fastcall FakeUnbind(uint8_t* gun, void*, uint32_t low, uint32_t) {
+        assert(low == 77);
+        Of(gun).Count() = 0;
+        Field<uint32_t>(g_model.entity, 0x70) &= ~0x400u;
+    }
+    float g_matrix[16];
+    void __fastcall FakeSetMatrix(uint8_t* entity, void*, const float* matrix, void*) {
+        assert(entity == g_model.entity && reinterpret_cast<uintptr_t>(matrix) % 16 == 0);
+        std::memcpy(g_matrix, matrix, sizeof(g_matrix));
+    }
+    void __fastcall FakeSetVisible(uint8_t* entity, void*, uint32_t visible) {
+        Field<uint32_t>(entity, 0x70) = (Field<uint32_t>(entity, 0x70) & ~0x100u) | (visible != 0 ? 0x100 : 0);
+    }
+    void __fastcall FakeDestroy(uint8_t*) { assert(false); }
+    void __cdecl FakeFree(void*) { assert(false); }
+    uint8_t* g_bones[1];
+    uint32_t g_bone[0x28] = {0xB0B0};
+    alignas(4) uint8_t g_skeleton[0x40];
+    uint8_t* __fastcall FakeSkeleton(uint8_t*) { return g_skeleton; }
+    void __fastcall FakeSetNear(uint8_t* graphic, void*, uint32_t mask, uint32_t on) { Field<uint32_t>(graphic, 0x12C) = on ? mask : 0; }
+    void* g_graphicTable[0xA0 / 4];
+    std::vector<uint8_t*> g_noted;
+    void __fastcall FakeBuildFrom(void*, void*, uint8_t* proxy, int, const void*, uint32_t) {
+        Thing& thing = Of(Field<void*>(proxy, 0xC));
+        g_noted.assign(thing.children, thing.children + thing.Count());
+    }
+
+    // The device: the constants bound, and its draw, the slot of which the plugin hooks.
+    float g_constants[8];
+    HRESULT STDMETHODCALLTYPE FakeGetConstants(IDirect3DDevice9*, UINT from, float* to, UINT count) {
+        assert(from == 0 && count == 2);
+        std::memcpy(to, g_constants, sizeof(g_constants));
+        return D3D_OK;
+    }
+    int g_draws = 0;
+    HRESULT STDMETHODCALLTYPE FakeDraw(IDirect3DDevice9*, D3DPRIMITIVETYPE, UINT, const void*, UINT) {
+        ++g_draws;
+        return D3D_OK;
+    }
+    __attribute__((noinline)) HRESULT STDMETHODCALLTYPE DrawEntry(IDirect3DDevice9*, D3DPRIMITIVETYPE, UINT, const void*, UINT) {
+        __asm__ volatile("nop; nop; nop; nop; nop; nop; nop; nop");
+        return E_FAIL;
+    }
+    int g_presented = 0;
+    void __fastcall FakePresent(void*, void*, void*) { ++g_presented; }
+
+    SHORT WINAPI FakeKey(int key) { return key == '4' && g_key ? static_cast<SHORT>(0x8000) : 0; }
+    DWORD WINAPI FakeProcess(HWND, DWORD* process) {
+        *process = GetCurrentProcessId();
+        return 1;
+    }
+
+    void Inspect(bool open) {
+        const uint8_t state = open;
+        g_inspect("WeaponCustomization", &state, 1, nullptr);
+        Scope::Tick();
+    }
+    void Press() {
+        g_key = true;
+        Scope::Tick();
+        Scope::Tick(); // held: once
+        g_key = false;
+        Scope::Tick();
+    }
+    int SavedOn(Thing& thing) {
+        const auto found = thing.values.find("NightVision.ScopeModule");
+        return found != thing.values.end() ? static_cast<int>(found->second) : -1;
+    }
+    void MakeScoped(Thing& gun) {
+        gun.component[0x85] = 1;
+        gun.values = {{"AimingOverhaul.ScopeOcularX", 0.01f}, {"AimingOverhaul.ScopeOcularY", -0.05f},
+                      {"AimingOverhaul.ScopeOcularZ", 0.13f}, {"AimingOverhaul.ScopeOcularRadius", 0.0184f}};
+    }
+    // Stands in for a mod: any library under its file's name, in another case.
+    void LoadAs(const char* library, const char* name) {
+        char system[MAX_PATH], folder[MAX_PATH];
+        GetSystemDirectoryA(system, MAX_PATH);
+        GetTempPathA(MAX_PATH, folder);
+        const std::string copy = std::string(folder) + name;
+        CopyFileA((std::string(system) + library).c_str(), copy.c_str(), FALSE);
+        assert(LoadLibraryExA(copy.c_str(), nullptr, DONT_RESOLVE_DLL_REFERENCES) != nullptr && GetModuleHandleA(name) != nullptr);
+    }
+}
+
+bool Gear::Owns(Module module) { return (g_owned >> static_cast<int>(module) & 1) != 0; }
+void Sound::Play(Cue cue, Device device) {
+    assert(cue == Cue::Fit && device < kNone);
+    ++g_fits;
+}
+
+int main(int argc, char** argv) {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+    TestRules();
+    assert(argc == 2);
+    g_base = reinterpret_cast<uint8_t*>(LoadLibraryExA(argv[1], nullptr, DONT_RESOLVE_DLL_REFERENCES));
+    assert(g_base != nullptr);
+
+    // Each function called or hooked starts where a function does: after padding, a return or a tail jump.
+    for (const uint32_t rva : {0x831870, 0x4DD4F0, 0x4E2CC0, 0x40A80, 0x127DA0, 0x99E90, 0x12DB20, 0x4EAA80, 0x4EA390,
+                               0x580A60, 0x4E11B0, 0x4E01D0, 0x4DF440, 0x4DDB20, 0x29B7F0, 0x228AD0, 0x598C30}) {
+        const uint8_t before = g_base[rva - 1];
+        assert(before == 0xCC || before == 0xC3 || before == 0xE0);
+    }
+    // How many bytes each takes off the stack: the calls and detours have to agree.
+    const auto returns = [](uint32_t rva, uint8_t bytes) {
+        for (uint32_t at = rva; at < rva + 0x800; at++) {
+            if (g_base[at] == 0xC2 && g_base[at + 2] == 0 && (g_base[at + 3] == 0xCC || g_base[at + 3] == 0x8B)) {
+                return g_base[at + 1] == bytes;
+            }
+        }
+        return false;
+    };
+    assert(returns(0x4EAA80, 0xC) && returns(0x4EA390, 8) && returns(0x4E01D0, 8));
+
+    const uintptr_t present = FindPattern(
+        "?? ?? ?? ?? ?? ?? 53 55 56 8B F1 8B 46 78 8B 48 14 8B 41 1C 8B 10 57 50 8B 42 08 FF D0", nullptr);
+    assert(present == reinterpret_cast<uintptr_t>(g_base + 0x424150));
+    g_originals = {{present, reinterpret_cast<void*>(&FakePresent)},
+                   {reinterpret_cast<uintptr_t>(g_base + 0x99E90), reinterpret_cast<void*>(&FakePick)},
+                   {reinterpret_cast<uintptr_t>(g_base + 0x12DB20), reinterpret_cast<void*>(&FakeDrop)},
+                   {reinterpret_cast<uintptr_t>(g_base + 0x598C30), reinterpret_cast<void*>(&FakeBuildFrom)},
+                   {reinterpret_cast<uintptr_t>(&DrawEntry), reinterpret_cast<void*>(&FakeDraw)}};
+    Fake(0x831870, &FakeTerminal);
+    Fake(0x4DD4F0, &FakeWait);
+    Fake(0x4E2CC0, &FakeComponent);
+    Fake(0x40A80, &FakeClasses);
+    Fake(0x127DA0, &FakeInHand);
+    Fake(0x4EAA80, &FakeSpawn);
+    Fake(0x4EA390, &FakeRemove);
+    Fake(0x580A60, &FakeLayer);
+    Fake(0x4E11B0, &FakeBind);
+    Fake(0x4E01D0, &FakeUnbind);
+    Fake(0x4DF440, &FakeSetMatrix);
+    Fake(0x4DDB20, &FakeSetVisible);
+    Fake(0x29B7F0, &FakeDestroy);
+    Fake(0x228AD0, &FakeFree);
+    const HMODULE user = GetModuleHandleA("user32.dll");
+    Jump(reinterpret_cast<void*>(GetProcAddress(user, "GetAsyncKeyState")), reinterpret_cast<void*>(&FakeKey));
+    Jump(reinterpret_cast<void*>(GetProcAddress(user, "GetWindowThreadProcessId")), reinterpret_cast<void*>(&FakeProcess));
+    DWORD was;
+    VirtualProtect(g_base + 0x1644E80, 4, PAGE_READWRITE, &was);
+    Field<void*>(g_base, 0x1644E80) = g_entitySystem;
+    Field<void*>(g_terminal, 4) = g_implementation;
+    Field<void*>(g_implementation, 8) = g_player.proxy;
+    Field<uint32_t>(g_classes, 0x14) = 0xCAFE;
+    Field<void*>(g_pawn, 0x10) = g_data;
+    Field<void*>(g_data, 0x4F4) = g_inventory;
+    Field<void*>(g_inventory, 4) = g_items;
+    g_bones[0] = reinterpret_cast<uint8_t*>(g_bone);
+    Field<void*>(g_skeleton, 0x20) = g_bones[0];
+    Field<int32_t>(g_skeleton, 0x2C) = 1;
+    g_graphicTable[0x78 / 4] = reinterpret_cast<void*>(&FakeSkeleton);
+    g_graphicTable[0x98 / 4] = reinterpret_cast<void*>(&FakeSetNear);
+    for (Thing* thing : g_all) {
+        Field<void*>(thing->graphic, 0) = g_graphicTable;
+    }
+    Field<uint32_t>(g_model.entity, 8) = 77;
+    Field<uint32_t>(g_rifle.graphic, 0x12C) = 1;
+
+    static const FCSE_EntityDataAPI data = {&EntityOf, &Get<int32_t>, &Get<float>, nullptr, &SetIntFn, nullptr, nullptr, nullptr, nullptr};
+    FCSE_PluginAPI api = {};
+    api.apiVersion = FCSE_API_VERSION;
+    api.Log = &LogFn;
+    api.ResolveFrom = &ResolveFrom;
+    api.FindPattern = &FindPattern;
+    api.gameBuild = FCSE_GAME_BUILD_103_UPLAY;
+    api.Hook = &HookFn;
+    api.EntityData = &data;
+    api.Listen = &ListenFn;
+    assert(FCSE::Bind(&api) && Scope::Install());
+    std::puts("scope install: ok");
+
+    LoadAs("\\version.dll", "aimingoverhaul.DLL");
+    LoadAs("\\msimg32.dll", "WEAPONCUSTOMIZATION.dll");
+    MakeScoped(g_rifle);
+    Give(g_rifle);
+    g_inHand = g_rifle.component;
+
+    // Nothing bought: no prompt, and the key does nothing.
+    Inspect(true);
+    Press();
+    assert(Scope::Prompt() == nullptr && SavedOn(g_rifle) == -1 && g_fits == 0);
+
+    // Both bought. The key only counts in the selector, and steps round.
+    g_owned = 0b110;
+    Inspect(false);
+    Press();
+    assert(SavedOn(g_rifle) == -1 && Scope::Prompt() == nullptr);
+    g_key = true; // held as it opens
+    Inspect(true);
+    Scope::Tick();
+    assert(SavedOn(g_rifle) == -1 && std::strstr(Scope::Prompt(), "none") != nullptr);
+    g_key = false;
+    Scope::Tick();
+    Press();
+    assert(SavedOn(g_rifle) == 1 && std::strstr(Scope::Prompt(), "night vision") != nullptr);
+    assert(g_spawned == "NightVision.ScopeModuleNV" && g_rifle.Count() == 1);
+    assert(std::fabs(g_matrix[12] - 0.01f) < 1e-6f && std::fabs(g_matrix[13] - 0.2772f) < 1e-4f && std::fabs(g_matrix[14] - 0.13f) < 0.1f);
+    assert(Field<uint32_t>(g_model.graphic, 0x12C) == 1);
+    Press();
+    assert(SavedOn(g_rifle) == 2 && g_spawned == "NightVision.ScopeModuleThermal" && g_removed == 1 && g_fits == 2);
+    assert(Field<int32_t>(g_model.proxy, 8) == 2 && g_rifle.Count() == 1);
+    std::puts("scope fitting: ok");
+
+    // Hidden with the gun, and left out of a save, whose other children keep their order.
+    Field<uint32_t>(g_rifle.entity, 0x70) &= ~0x100u;
+    Scope::Tick();
+    assert((Field<uint32_t>(g_model.entity, 0x70) & 0x100) == 0);
+    Field<uint32_t>(g_rifle.entity, 0x70) |= 0x100;
+    g_rifle.children[1] = g_other.proxy;
+    g_rifle.Count() = 2;
+    using BuildFn = void(__fastcall*)(void*, void*, uint8_t*, int, const void*, uint32_t);
+    reinterpret_cast<BuildFn>(g_base + 0x598C30)(nullptr, nullptr, g_rifle.proxy, 0, nullptr, 0);
+    assert(g_noted.size() == 1 && g_noted[0] == g_other.proxy);
+    assert(g_rifle.Count() == 2 && g_rifle.children[0] == g_model.proxy && g_rifle.children[1] == g_other.proxy);
+    std::puts("scope save: ok");
+
+    // The lens, from the draw to this frame's picture and then to the game thread's last one.
+    void* table[119] = {};
+    table[83] = reinterpret_cast<void*>(&DrawEntry);
+    table[110] = reinterpret_cast<void*>(&FakeGetConstants);
+    void** device = table;
+    uint8_t engineDevice[0x40] = {};
+    Field<void*>(engineDevice, 0x38) = &device;
+    const auto Present = [&] { reinterpret_cast<void(__fastcall*)(void*, void*, void*)>(g_base + 0x424150)(engineDevice, nullptr, nullptr); };
+    Present();
+    Scope::Corner quad[4];
+    Glass(3840, 1600, 0.05f, -0.02f, 0.175f, quad, g_constants);
+    auto* direct3D = reinterpret_cast<IDirect3DDevice9*>(&device);
+    direct3D->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(quad[0]));
+    assert(g_draws == 1);
+    const Screen::Lens lens = Scope::FrameLens();
+    assert(lens.module == Module::Thermal && Near(lens.x, 2000) && Near(lens.y, 768) && Near(lens.radius, 280));
+    assert(Scope::Lens().radius == 0);
+    Present();
+    assert(Scope::FrameLens().radius == 0 && Near(Scope::Lens().radius, 280));
+    // Lowered: the glass is not drawn.
+    Present();
+    assert(Scope::Lens().radius == 0 && g_presented == 3);
+    direct3D->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(quad[0]));
+
+    // On its irons or a holographic sight the gun has no module's picture, and the scope back brings it back.
+    g_rifle.component[0x85] = 0;
+    Scope::Tick();
+    assert(Scope::FrameLens().radius == 0 && Scope::Prompt() == nullptr && g_removed == 2);
+    Press();
+    assert(SavedOn(g_rifle) == 2);
+    g_rifle.component[0x85] = 1;
+    Scope::Tick();
+    assert(Scope::FrameLens().module == Module::Thermal);
+    // Sold or locked again: nothing, though the gun remembers.
+    g_owned = 0b010;
+    Scope::Tick();
+    assert(Scope::FrameLens().radius == 0 && SavedOn(g_rifle) == 2);
+    g_owned = 0b110;
+    Scope::Tick();
+    std::puts("scope lens: ok");
+
+    // Dropped with its module, and picked up again as another gun.
+    g_rifle.Count() = 1;
+    using DropFn = uint8_t*(__fastcall*)(uint8_t*, void*, uint8_t*, int32_t);
+    reinterpret_cast<DropFn>(g_base + 0x12DB20)(g_inventory, nullptr, g_rifle.component, 0);
+    assert(SavedOn(g_pickup) == 2);
+    MakeScoped(g_other);
+    using PickFn = bool(__fastcall*)(uint8_t*, void*, uint8_t*, uint32_t);
+    const PickFn pick = reinterpret_cast<PickFn>(g_base + 0x99E90);
+    assert(pick(g_pickup.component, nullptr, g_player.proxy, 0) && SavedOn(g_other) == 2);
+    // The world goes, and everything in it.
+    g_inHand = g_other.component;
+    Scope::Tick();
+    Scope::Unload();
+    assert(Scope::FrameLens().radius == 0 && Scope::Prompt() == nullptr);
+    std::puts("scope drop: ok");
+}
+#endif
