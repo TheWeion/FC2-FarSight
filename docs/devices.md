@@ -119,7 +119,7 @@ scale, set from the real ratios beside them.
   PVS-7D: automatic brightness, quick, but the picture still dims round a flare (e); [it cuts out after 70 +-30 s of daylight, and one lamp or muzzle flash
   does not trip it](https://archive.org/download/MManuals/UsArmyTm11-5855-262-10-2NightVisionGoggles2000.pdf). PVS-15: [autogated](https://spartanat.com/en/photo-file-anpvs-15-nachtsichtgerat): detail stays round the light and only its halo shows.
 - In the picture: PVS-7D shows [a red light when the infrared lamp is on](https://archive.org/download/MManuals/UsArmyTm11-5855-262-10-2NightVisionGoggles2000.pdf).
-- PSQ-20: [the thermal field is only 28 degrees, a central part of the 38](https://en.wikipedia.org/wiki/AN/PSQ-20), so its rectangle's diagonal is 0.74 of the circle. The fused heat is
+- PSQ-20: [the thermal field is only 28 degrees, a central part of the 38](https://en.wikipedia.org/wiki/AN/PSQ-20), a rectangle whose diagonal is 0.74 of the circle. In the game it fills the circle: a smaller one cut men off at the waist. The fused heat is
   [bright orange, laid over the tube's green; outline, white hot and black hot](https://www.thefirearmblog.com/blog/2020/10/30/envg-psq-20/).
 
 ### Thermal

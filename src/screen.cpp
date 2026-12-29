@@ -519,14 +519,14 @@ namespace {
         c.phosphor = {spec.phosphor[0], spec.phosphor[1], spec.phosphor[2], 0.35f + 2.5f * spec.bloom * spec.bloom};
         c.palette = {};
         c.palette[static_cast<size_t>(palette) % c.palette.size()] = 1.0f;
-        // The thermal picture is 4 to 3, its corners cut by the round of the eyepiece; beside a tube its lens sees less
-        // than the tube's, 28 degrees of 38 from corner to corner.
+        // The thermal picture is 4 to 3, its corners cut by the round of the eyepiece. Beside a tube it fills the round, so
+        // that both show all there is to see; the real one's sees 28 degrees of the tube's 38.
         const bool fused = (spec.modes & Has(Mode::Fusion)) != 0;
-        const float tall = fused ? 0.6f * 28.0f / 38.0f : 0.76f;
+        const float tall = fused ? 1.005f : 0.76f;
         const float wide = tall * 4.0f / 3.0f;
         c.area = {0.5f + (middleX - wide * radius) / aspect, 0.5f + middleY - tall * radius, 2.0f * wide * radius / aspect,
                   2.0f * tall * radius};
-        c.box = {thermal ? wide * 0.93f : 9.0f, thermal ? tall * 0.93f : 9.0f};
+        c.box = {thermal && !fused ? wide * 0.93f : 9.0f, thermal && !fused ? tall * 0.93f : 9.0f};
         c.middle = {middleX, middleY, radius, 2.0f * radius * (0.014f + 0.022f * spec.bloom)};
     }
 
