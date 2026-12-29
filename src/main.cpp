@@ -1,0 +1,159 @@
+// FC2 Night Vision - night vision and thermal goggles, and modules for scopes. See README.md.
+#include "controls.h"
+#include "detect.h"
+#include "engine.h"
+#include "gear.h"
+#include "heat.h"
+#include "input.h"
+#include "scope.h"
+#include "screen.h"
+#include "sound.h"
+
+#include <windows.h>
+
+#include <algorithm>
+#include <chrono>
+#include <iterator>
+
+namespace {
+    using namespace NightVision;
+    using Event = Controls::Event;
+
+    const char* const kKeyNames[] = {"N", "]", "[", "Backspace", "Delete", "B", "J", "K", "O", "P", "U", "Y", "Z",
+                                     "'", "\\", "Mouse 4", "Mouse 5", "Middle mouse", "Left Alt", "Caps Lock"};
+    constexpr int kKeys[] = {'N', VK_OEM_6, VK_OEM_4, VK_BACK, VK_DELETE, 'B', 'J', 'K', 'O', 'P', 'U', 'Y', 'Z',
+                             VK_OEM_7, VK_OEM_5, VK_XBUTTON1, VK_XBUTTON2, VK_MBUTTON, VK_LMENU, VK_CAPITAL};
+    static_assert(std::size(kKeyNames) == std::size(kKeys));
+    enum : uint32_t { kGoggleKey = 0, kPaletteKey = 1, kDropKey = 3 };
+
+    int g_goggleKey = kKeys[kGoggleKey];
+    int g_paletteKey = kKeys[kPaletteKey];
+    int g_dropKey = kKeys[kDropKey];
+    bool g_detection = true;
+
+    Controls g_controls;
+    Device g_powered = kNone;
+    float g_seconds = 0.0f;
+
+    // CXGame, once a frame and as the world unloads.
+    using GameFn = void(__fastcall*)(void* game, void* unused);
+    FCSE::Relocation<GameFn> g_update{FCSE::Uplay(0x0065AEA0)};
+    FCSE::Relocation<GameFn> g_unloadWorld{FCSE::Uplay(0x00658AF0)};
+    GameFn g_originalUpdate = nullptr;
+    GameFn g_originalUnloadWorld = nullptr;
+
+    void PlayEvent(Event event) {
+        const Device worn = g_controls.wearing != kNone ? g_controls.wearing : g_controls.chosen;
+        switch (event) {
+        case Event::FlipDown: Sound::Play(Sound::Cue::FlipDown, worn); break;
+        case Event::FlipUp: Sound::Play(Sound::Cue::FlipUp, worn); break;
+        case Event::Palette: Sound::Play(Sound::Cue::Click, worn); break;
+        case Event::Open:
+        case Event::Move:
+        case Event::Choose: Sound::Play(Sound::Cue::Move, g_controls.pick); break;
+        case Event::Drop: Sound::Play(Sound::Cue::Drop, g_controls.pick); break;
+        case Event::None: break;
+        }
+    }
+
+    // On once they are before the eyes, off as they leave them.
+    void SetPower(Device device) {
+        if (device == g_powered) {
+            return;
+        }
+        Sound::Play(device != kNone ? Sound::Cue::PowerOn : Sound::Cue::PowerOff, device != kNone ? device : g_powered);
+        Sound::Hum(device);
+        g_powered = device;
+    }
+
+    void Tick(float seconds) {
+        g_seconds += seconds;
+        Gear::Tick();
+        const uint32_t carried = Gear::Carried();
+        const Event event = g_controls.Tick(seconds, Input::Read(g_controls.picking), carried);
+        if (event != Event::Drop || Gear::Drop(g_controls.pick)) {
+            PlayEvent(event);
+        }
+        const bool on = g_controls.wearing != kNone && g_controls.lowered >= 1.0f;
+        SetPower(on ? g_controls.wearing : kNone);
+        Scope::Tick();
+        const Screen::Lens lens = Scope::Lens();
+        // A purely thermal picture has its night vision tube, lamp and all, switched off.
+        const bool tube = on && g_controls.mode != Mode::Thermal;
+        Detect::Update(tube && g_detection ? SpecOf(g_controls.wearing).emission : Emission{});
+        Heat::Want((on && g_controls.mode != Mode::NightVision) || (lens.radius > 0.0f && lens.module == Module::Thermal));
+        Screen::Set({g_controls.wearing, g_controls.lowered, g_controls.mode, g_controls.palette, g_controls.picking,
+                     g_controls.pick, carried, lens, g_seconds});
+    }
+
+    void __fastcall UpdateDetour(void* game, void* unused) {
+        g_originalUpdate(game, unused);
+        using Time = std::chrono::steady_clock;
+        static Time::time_point last = Time::now();
+        const Time::time_point now = Time::now();
+        const float seconds = std::chrono::duration<float>(now - last).count();
+        last = now;
+        Tick((std::min)(seconds, 0.1f));
+    }
+
+    void __fastcall UnloadWorldDetour(void* game, void* unused) {
+        g_controls = {};
+        g_powered = kNone;
+        Sound::Stop();
+        Detect::Unload();
+        Scope::Unload();
+        Gear::Unload();
+        Heat::Want(false);
+        Screen::Set({});
+        g_originalUnloadWorld(game, unused);
+    }
+
+    void OnKey(const FCSE_SettingValue* value, void* key) {
+        *static_cast<int*>(key) = kKeys[value->asChoice];
+        Input::SetKeys(g_goggleKey, g_paletteKey, g_dropKey);
+    }
+    void OnDetection(const FCSE_SettingValue* value, void*) { g_detection = value->asCheckbox; }
+    void OnSound(const FCSE_SettingValue* value, void*) { Sound::SetOn(value->asCheckbox); }
+    void OnUnlock(const FCSE_SettingValue* value, void*) { Gear::SetUnlockAll(value->asCheckbox); }
+}
+
+extern "C" __declspec(dllexport) bool FCSE_Load(const FCSE_PluginAPI* api) {
+    if (api == nullptr || api->apiVersion != FCSE_API_VERSION) {
+        if (api != nullptr) {
+            api->Log("FC2 Night Vision was built against a different FCSE plugin API, not loading");
+        }
+        return false;
+    }
+    if (!FCSE::Bind(api) || !g_update || !g_unloadWorld) {
+        api->Log("FC2 Night Vision does not know this build of the game, not loading");
+        return false;
+    }
+    if (!Hook(g_unloadWorld, &UnloadWorldDetour, &g_originalUnloadWorld)) {
+        return false;
+    }
+    // A hook is live from here, so the plugin has to stay loaded whatever happens next.
+    Input::Install();
+    Gear::Install();
+    Sound::Install();
+    Detect::Install();
+    Heat::Install();
+    Scope::Install();
+    Screen::Install();
+
+    constexpr uint32_t kCount = std::size(kKeyNames);
+    const FCSE_Setting settings[] = {
+        {"Goggles key (hold to choose)", FCSE_CHOICE(kGoggleKey), &OnKey, &g_goggleKey, kKeyNames, kCount, 0, 0, nullptr, 0, 0},
+        {"Thermal mode key", FCSE_CHOICE(kPaletteKey), &OnKey, &g_paletteKey, kKeyNames, kCount, 0, 0, nullptr, 0, 0},
+        {"Drop key (while choosing)", FCSE_CHOICE(kDropKey), &OnKey, &g_dropKey, kKeyNames, kCount, 0, 0, nullptr, 0, 0},
+        {"Enemies notice night vision", FCSE_CHECKBOX(true), &OnDetection, nullptr, nullptr, 0, 0, 0, nullptr, 0, 0},
+        {"Sound effects", FCSE_CHECKBOX(true), &OnSound, nullptr, nullptr, 0, 0, 0, nullptr, 0, 0},
+        {"Debug: unlock everything", FCSE_CHECKBOX(false), &OnUnlock, nullptr, nullptr, 0, 0, 0, nullptr, 0, 0},
+    };
+    api->RegisterSettings("Night Vision", settings, std::size(settings));
+
+    // Last, so nothing starts before the settings are in.
+    if (!Hook(g_update, &UpdateDetour, &g_originalUpdate)) {
+        FCSE::Logf("the game's frame cannot be hooked, so the goggles do nothing");
+    }
+    return true;
+}
