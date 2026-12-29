@@ -1,34 +1,57 @@
 #!/bin/sh
 # Runs the logic tests on this machine and, where FC2_DUNIA names the Steam build's Dunia.dll, the modules on the
-# game's image under wine. Run from anywhere.
+# game's image under wine: no module's test needs another's, so they run side by side. Run from anywhere.
 set -e
 cd "$(dirname "$0")/.."
 mkdir -p build-tests
-native() {
-  g++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined -Isrc $2 -o "build-tests/$1"
-  "build-tests/$1"
+jobs=
+start() { # <name> <command...>: in the background, its output kept until it is done
+  name=$1
+  shift
+  "$@" > "build-tests/$name.log" 2>&1 &
+  jobs="$jobs $name:$!"
 }
-native logic "tests/logic.cpp src/controls.cpp"
-native detect "tests/detect.cpp"
-native scope "tests/scope.cpp"
-native gear "tests/gear.cpp"
+finish() {
+  failed=0
+  for job in $jobs; do
+    result=ok
+    wait "${job#*:}" || { result=FAILED failed=1; }
+    echo "== ${job%:*}: $result"
+    cat "build-tests/${job%:*}.log"
+  done
+  jobs=
+  [ $failed = 0 ]
+}
+native() { # <name> <sources>
+  g++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined -Isrc $2 -o "build-tests/$1" && "build-tests/$1"
+}
+host() { # <name> <sources and libraries> <arguments, one run for each>
+  name=$1 sources=$2
+  shift 2
+  i686-w64-mingw32-g++ -std=c++20 -O1 -g -Wall -Wextra -mstackrealign -static -Isrc -Iexternal/fcse $sources \
+    -o "build-tests/$name.exe" || return 1
+  for arguments; do
+    wine "build-tests/$name.exe" "$dunia" $arguments || return 1
+  done
+}
+
+start logic native logic "tests/logic.cpp src/controls.cpp"
+start detect native detect tests/detect.cpp
+start scope native scope tests/scope.cpp
+start gear native gear tests/gear.cpp
+finish
 [ -n "${FC2_DUNIA:-}" ] || { echo "FC2_DUNIA is not set to the game's Dunia.dll, so the plugin itself was not run"; exit 0; }
 [ -f "$FC2_DUNIA" ] || { echo "FC2_DUNIA: no such file: $FC2_DUNIA" >&2; exit 1; }
 # Without the second, a new Wine prefix rewrites the desktop's own file associations.
 export WINEDEBUG=-all WINEDLLOVERRIDES="winemenubuilder.exe="
 dunia=$(winepath -w "$FC2_DUNIA")
-host() {
-  i686-w64-mingw32-g++ -std=c++20 -O1 -g -Wall -Wextra -mstackrealign -static -Isrc -Iexternal/fcse $2 -o "build-tests/$1.exe"
-}
-host detect "tests/detect.cpp src/detect.cpp"
 i686-w64-mingw32-windres -I src src/sound_data.rc build-tests/sound_data.o
-host sound "tests/sound.cpp build-tests/sound_data.o -lwinmm"
-wine build-tests/sound.exe
-wine build-tests/detect.exe "$dunia"
-wine build-tests/detect.exe "$dunia" overhaul
-host scope "tests/scope.cpp src/scope.cpp src/scope_frame.cpp src/scope_model.cpp"
-wine build-tests/scope.exe "$dunia"
-host heat "tests/heat.cpp -ld3dx9_36 -ld3d9"
-wine build-tests/heat.exe "$dunia" build-tests/heat.png
-host gear "tests/gear.cpp src/gear.cpp"
-wine build-tests/gear.exe "$dunia"
+start detect-game host detect tests/detect.cpp\ src/detect.cpp "" overhaul
+start scope-game host scope "tests/scope.cpp src/scope.cpp src/scope_frame.cpp src/scope_model.cpp" ""
+start gear-game host gear "tests/gear.cpp src/gear.cpp" ""
+start heat-game host heat "tests/heat.cpp -ld3dx9_36 -ld3d9" build-tests/heat.png
+finish
+# On its own: it times how long the game would wait. Its only argument is a file to record to.
+start sound-game sh -c 'i686-w64-mingw32-g++ -std=c++20 -O1 -g -Wall -Wextra -mstackrealign -static -Isrc -Iexternal/fcse \
+  tests/sound.cpp build-tests/sound_data.o -o build-tests/sound.exe -lwinmm && wine build-tests/sound.exe'
+finish
