@@ -6,8 +6,8 @@
 #   feat!: ... / BREAKING CHANGE  a major release   1.0.0 -> 2.0.0
 #   docs, test, ci, chore, ...    no release
 #
-# With no tag yet, the first release is 1.0.0. For a release it builds the zip, tags the commit vX.Y.Z and
-# publishes a GitHub release with the notes. Uploading that zip to Nexus is done by hand.
+# With no tag yet, the first release is 1.0.0. For a release it builds the zips, tags the commit vX.Y.Z and
+# publishes a GitHub release with the notes. Uploading those zips to Nexus is done by hand.
 
 name: Release
 

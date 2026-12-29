@@ -50,7 +50,7 @@ jobs:
       - run: scripts/dist.sh ci
       - uses: actions/upload-artifact@v7
         with:
-          name: FC2-BulletTime
+          name: FC2-NightVision
           path: dist/*.zip
           if-no-files-found: error
           retention-days: 30
