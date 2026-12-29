@@ -1,7 +1,22 @@
 #!/bin/sh
-# Runs the tests that need no game. Run from anywhere.
+# Runs the logic tests on this machine and, where FC2_DUNIA names the Steam build's Dunia.dll, the modules on the
+# game's image under wine. Run from anywhere.
 set -e
 cd "$(dirname "$0")/.."
 mkdir -p build-tests
-g++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined -Isrc tests/logic.cpp src/controls.cpp -o build-tests/logic
-build-tests/logic
+native() {
+  g++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined -Isrc $2 -o "build-tests/$1"
+  "build-tests/$1"
+}
+native logic "tests/logic.cpp src/controls.cpp"
+native detect "tests/detect.cpp"
+[ -n "${FC2_DUNIA:-}" ] || { echo "FC2_DUNIA is not set to the game's Dunia.dll, so the plugin itself was not run"; exit 0; }
+[ -f "$FC2_DUNIA" ] || { echo "FC2_DUNIA: no such file: $FC2_DUNIA" >&2; exit 1; }
+export WINEDEBUG=-all
+dunia=$(winepath -w "$FC2_DUNIA")
+host() {
+  i686-w64-mingw32-g++ -std=c++20 -O1 -g -Wall -Wextra -mstackrealign -static -Isrc -Iexternal/fcse $2 -o "build-tests/$1.exe"
+}
+host detect "tests/detect.cpp src/detect.cpp"
+wine build-tests/detect.exe "$dunia"
+wine build-tests/detect.exe "$dunia" overhaul
