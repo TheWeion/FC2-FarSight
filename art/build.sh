@@ -1,6 +1,6 @@
 #!/bin/sh
 # Makes the models from nothing: meshes, maps, .blend files, the game's files in layer/, the icons and check renders.
-#   BLENDER=blender JACKALL="dotnet jackall-cli.dll" art/build.sh <work folder> [name...]
+#   BLENDER=blender JACKALL="dotnet jackall-cli.dll" [GAME=<install folder>] art/build.sh <work folder> [name...]
 # The renders are left in the work folder. Needs Python with Pillow.
 set -e
 art=$(cd "$(dirname "$0")" && pwd)
@@ -12,7 +12,7 @@ shift
 blend() {
   script=$1; shift
   ${BLENDER:-blender} -b -t 3 --python-exit-code 1 -P "$art/$script" -- "$@" > "$work/log.txt" 2>&1 || { cat "$work/log.txt"; exit 1; }
-  grep "^BAKED\|^PACKED\|^BACK" "$work/log.txt" || true
+  grep "^BAKED\|^PACKED\|^BACK\|^WORN\|^UNDER" "$work/log.txt" || true
 }
 
 python3 -B "$art/plates.py" "$work"
@@ -34,6 +34,22 @@ for f in pack.namelist():
   done
   blend render.py "$work" icon "$name"
 done
+# Worn on the head: fitted to the game's own heads, so it needs GAME, the install folder. Only their measures are used.
+if [ -n "$GAME" ]; then
+  mkdir -p "$work/bodies"
+  for body in andrehyppolite frankbilders hakimechebbi josipidromeno martyalencar paulferenc quarbani warrenclyde xianyongbai; do
+    [ -f "$work/bodies/$body.fc2model" ] || $JACKALL fc2model export -g "$GAME" graphics/actors/buddy_$body/$body.xbg \
+      --rig graphics/characters/_common/pelvis_ref.skeleton -o "$work/bodies/$body.fc2model" > /dev/null
+  done
+  blend worn.py "$work"
+  for name in pnv57e pvs5 pvs7 pvs15 thermal160 thermal320 psq20; do
+    for stem in "${name}_band" "${name}_optic"; do
+      $JACKALL fc2model extract "$work/$stem.fc2model" -o "$root/layer" --all > /dev/null
+      $JACKALL fc2model export "$root/layer/mods/graphics/objects/nightvision/$name/$stem.xbg" -o "$work/back/$stem.fc2model" > /dev/null
+      blend check.py "$work/back" "$work" "$work" "$stem"
+    done
+  done
+fi
 python3 - "$work" "$root/assets/icons" <<'PY'
 import glob, os, sys
 from PIL import Image, ImageFilter

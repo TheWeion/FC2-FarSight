@@ -3,7 +3,7 @@ import math
 
 from mathutils import Matrix, Vector
 
-from kit import TAU, Kit, oval, place, smooth
+from kit import BAND, OPTIC, TAU, Kit, oval, place, smooth
 
 # Cells of the lens texture.
 GREEN, AMBER, GERMANIUM, INFRARED = range(4)
@@ -86,52 +86,73 @@ def rail(k, at, length, frame=None, slots=5, width=21.2, material="anodised"):
 
 def brow(k, width=104.0, height=34.0, z=66.0, y=8.0, shell="polymer", pad="foam"):
     """The curved plate on the forehead and the cushion behind it."""
+    k.part, bend = BAND, 0.0062
+    if k.worn:
+        z, bend = k.worn.brow, k.worn.bend
     def row(depth, w, h, n=9):
         points = []
         for turn, top in ((1, 1), (-1, -1)):
             for i in range(n):
                 x = turn * (-1 + 2 * i / (n - 1)) * w / 2
                 edge = 1 - 0.28 * abs(2 * x / w) ** 3
-                points.append((x, y + depth - 0.0062 * x * x, z + top * h / 2 * edge))
+                points.append((x, y + depth - bend * x * x, z + top * h / 2 * edge))
         return points
     k.loft([row(0, width, height), row(1.2, width + 2, height + 2), row(4.4, width + 2, height + 2), row(5.6, width, height)], shell)
     k.loft([row(-9, width - 12, height - 8), row(-7, width - 2, height), row(-1, width - 1, height + 1), row(0.4, width - 4, height - 3)], pad)
     for x in (-1, 1):
-        k.screw((x * width * 0.3, y + 5.2 - 0.0062 * (width * 0.3) ** 2, z + 8), (x * 0.35, 1, 0), 2.6)
+        k.screw((x * width * 0.3, y + 5.2 - bend * (width * 0.3) ** 2, z + 8), (x * 0.35, 1, 0), 2.6)
+    k.part = OPTIC
 
 
 def harness(k, low, material="web", z=66.0, y=8.0, width=104.0, strap=20.0, buckles="polymer", top=True, reach=182.0):
-    """The head straps, lying slack behind the device; `low` is the ground's height."""
-    h = width / 2
+    """The head straps, lying slack behind the device, or on a head; `low` is the ground's height. Returns what takes
+    things made for the slack straps' far end to where that end is."""
+    k.part, h, steps, z = BAND, width / 2, 4, k.worn.brow if k.worn else z
     back = low + strap / 2 + 0.6
     side = [(h - 6, y - 14, z), (h + 16, y - 34, z - 8), (h + 30, y - 78, (z + back) / 2 + 6), (h + 14, y - 136, back + 9),
             (0, y - reach, back), (-h - 14, y - 136, back + 9), (-h - 30, y - 78, (z + back) / 2 + 6), (-h - 16, y - 34, z - 8),
             (-h + 6, y - 14, z)]
     ups = [(0.6, 0.8, 0), (0.95, 0.3, 0.05), (1, 0, 0.1), (0.8, -0.6, 0.12), (0, -1, 0.1), (-0.8, -0.6, 0.12), (-1, 0, 0.1),
            (-0.95, 0.3, 0.05), (-0.6, 0.8, 0)]
-    k.strap(side, strap, material, ups=ups, steps=4)
-    line, out = smooth([Vector(p) for p in side], 4), smooth([Vector(u) for u in ups], 4)
+    nape = Matrix()
+    if k.worn:
+        side, ups = k.worn.round(33, h - 6, strap, 5.5)
+        steps, nape = 1, Matrix.Translation((0, side[16][1] - y + reach, side[16][2] - back))
+    k.strap(side, strap, material, ups=ups, steps=steps)
+    line, out = smooth([Vector(p) for p in side], steps), smooth([Vector(u) for u in ups], steps)
     for x, first, step in ((1, 6, 1), (-1, len(line) - 7, -1)):
         # The loop that takes the strap at the plate, then the slider and the loose end lying on the strap.
-        k.box((3.4, 15, strap + 9), (x * (h - 1), y - 13, z), buckles, 1.0)
+        k.box((3.4, 15, strap + 9), (x * (h - 1), y - 13 if not k.worn else line[0].y + 1, z), buckles, 1.0)
         at = line[first] + out[first].normalized() * 0.8
         k.buckle(at, strap, line[first + step] - line[first - step], out[first], buckles)
         loose = [first + step * i for i in range(1, 6)]
         k.strap([line[i] + out[i].normalized() * (2.2 + 0.5 * n) for n, i in enumerate(loose)], strap - 1, material, 1.8,
                 [out[i] for i in loose], 1)
-    if top:
+    if top and k.worn:
+        over, up = k.worn.over(21, (0, y - 4, z + 15), (0, line[16].y, line[16].z + 6), strap)
+        k.strap(over, strap, material, ups=up, steps=1)
+        k.buckle(Vector(over[9]) + Vector(up[9]).normalized() * 0.8, strap, Vector(over[10]) - Vector(over[8]), up[9], buckles)
+    elif top:
         k.strap([(0, y - 5, z + 18), (4, y - 34, z + 31), (9, y - 84, z + 24), (7, y - 136, (z + back) / 2 + 14), (1, y - reach + 3, back + 8)],
                 strap, material, ups=[(0, 0.7, 0.7), (0.02, 0.25, 1), (0.05, -0.3, 1), (0.03, -0.6, 0.8), (0, -1, 0.4)], steps=5)
         k.buckle((8, y - 70, z + 30), strap, (0.1, -1, -0.1), (0, -0.12, 1), buckles)
     # The nape pad.
+    k.at = nape
     pad = []
     for depth, w, tall in ((-6, 54, 26), (-4.6, 60, 32), (4.6, 60, 32), (6, 54, 26)):
         pad.append([(x, y - reach + 1.5 + depth + 0.004 * x * x, back + 5.6 + zz) for x, zz in oval(w, tall, 3.4, 16)])
     k.loft(pad, "foam")
+    k.at, k.part = Matrix(), OPTIC
+    return nape
 
 
 def jarm(k, shoe_y, shoe_z, z=66.0, y=13.0, metal="anodised"):
     """The flip mount: the socket over the device's shoe, its latch and slide, and the hinge on the brow plate."""
+    aside = 0
+    if k.worn:
+        z, aside = k.worn.brow, k.worn.aside
+        k.worn.hinge = (0, y + 13, z + 3)
+    k.at = Matrix.Translation((aside, 0, 0))
     k.slab([(-19, -6), (19, -6), (19, 3), (14, 8), (-14, 8), (-19, 3)], shoe_y - 17, shoe_y + 17, metal, place((0, 0, shoe_z + 7)), 1.4)
     k.box((26, 5, 6), (0, shoe_y + 18.5, shoe_z + 6), "polymer", 1.4)
     for x in (-1, 1):
@@ -140,11 +161,13 @@ def jarm(k, shoe_y, shoe_z, z=66.0, y=13.0, metal="anodised"):
     # The slide for eye relief, up to the hinge.
     k.slab([(-10, -4), (10, -4), (10, 4), (-10, 4)], y + 16, shoe_y + 9, metal, place((0, 0, shoe_z + 17)), 1.2)
     knob(k, (10, shoe_y - 10, shoe_z + 17), (1, 0, 0), 5.4, 8, 8, pointer=False)
+    k.at = Matrix()
     # Hinge: a barrel across between two lugs on the plate.
     hinge = (0, y + 13, z + 3)
     k.lathe([(-16, 6.2), (16, 6.2)], metal, place(hinge, (1, 0, 0)), 20, bevel=0.6)
-    k.sweep([(0, y + 13, z + 3), (0, y + 20, (z + shoe_z + 22) / 2), (0, y + 20, shoe_z + 17)], [(-9, -4), (9, -4), (9, 4), (-9, 4)], metal,
+    k.sweep([(0, y + 13, z + 3), (aside / 2, y + 20, (z + shoe_z + 22) / 2), (aside, y + 20, shoe_z + 17)], [(-9, -4), (9, -4), (9, 4), (-9, 4)], metal,
             [(0, 1, 0.2), (0, 1, 0), (0, 1, 0)])
+    k.part = BAND
     for x in (-1, 1):
         k.slab([(-10, -9), (2, -11), (8, -5), (8, 5), (2, 11), (-10, 9)], -2.6, 2.6, metal,
                place((x * 20, y + 6, z + 3), (1, 0, 0)) @ Matrix.Rotation(math.radians(-90), 4, "Y"), 0.9)
@@ -153,6 +176,12 @@ def jarm(k, shoe_y, shoe_z, z=66.0, y=13.0, metal="anodised"):
     for x in (-1, 1):
         for up in (-1, 1):
             k.screw((x * 19.5, y + 4.2, z + 2 + up * 9.6), (0, 1, 0), 1.9, kind="hex")
+    k.part = OPTIC
+
+
+def beside(k):
+    """One eye's device hangs before the right eye when it is worn; lying down it is in the middle."""
+    k.at = Matrix.Translation((k.worn.aside, 0, 0)) if k.worn else Matrix()
 
 
 def pvs7(k):
@@ -242,7 +271,7 @@ def pvs5(k):
     outer, inner = face(170, 108, 34), face(134, 74, 30)
     rows = []
     for depth, blend in ((9.5, 0.0), (0, 0.02), (-7, 0.14), (-10.5, 0.4), (-10, 0.7), (-5, 0.94), (9.5, 1.0)):
-        rows.append([(a[0] + (b[0] - a[0]) * blend, depth - 0.0011 * a[0] ** 2 * (1 if depth < 5 else 0), a[1] + (b[1] - a[1]) * blend)
+        rows.append([(a[0] + (b[0] - a[0]) * blend, depth - (0.005 if k.worn else 0.0011) * a[0] ** 2 * (1 if depth < 5 else 0), a[1] + (b[1] - a[1]) * blend)
                      for a, b in zip(outer, inner)])
     k.loft(rows, "foam", closed=True)
     k.slab(oval(132, 62, 4.6, 40), 48, 52.5, "anodised", None, 1.2)
@@ -267,18 +296,39 @@ def pvs5(k):
             k.box((5, 15, 26), (x * 84, 17, z), "steel", 1.2)
             k.screw((x * 86.6, 17, z), (x, 0, 0), 2.6)
     # Straps: upper and lower pairs drawn to a pad at the back.
+    # Worn, the mask and these are pushed up together about the pad, and the strap over the head stays.
     low = -54
     for z, bend, drop in ((32, 10, -20), (-26, -2, -44)):
         for x in (-1, 1):
+            if k.worn:
+                path, ups = k.worn.side(21, x, (87, 24, z), 22, (40, 4) if z > 0 else (18, -16))
+                k.strap(path, 22, "web", ups=ups, steps=1)
+                k.buckle(Vector(path[7]) + Vector(ups[7]) * 0.8, 22, Vector(path[8]) - Vector(path[6]), ups[7], "steel")
+                continue
             k.strap([(x * 87, 24, z), (x * 88.5, 4, z), (x * 96, -44, z * 0.6 + bend * 0.5 - 6), (x * 76, -108, drop + 14), (x * 26, -150, drop + 6)],
                     22, "web", ups=[(1 * x, 0, 0), (1 * x, 0.05, 0), (1 * x, 0, 0.1), (0.75 * x, -0.65, 0.1), (0.3 * x, -0.95, 0.1)], steps=5)
             k.buckle((x * 93.2, -22, z * 0.82 + bend * 0.3 - 1.5), 22, (x * 0.13, -1, -0.12), (x, 0.1, 0.03), "steel")
+    k.part = BAND
+    if k.worn:
+        k.worn.hinge = (0, *k.worn.back(-6, 54, 3))
+        k.at = Matrix.Translation((0, k.worn.hinge[1] + 153, k.worn.hinge[2] + 26))
     k.loft([[(x, -153 + d + 0.005 * x * x, -26 + zz) for x, zz in oval(w, h, 3.2, 24)] for d, w, h in
             ((-4, 66, 46), (-2.6, 74, 54), (2.6, 74, 54), (4, 66, 46))], "leather")
-    k.strap([(0, 34, 50), (0, 14, 56), (3, -34, 74), (6, -92, 52), (0, -146, 2)], 22, "web",
-            ups=[(0, 0.2, 1), (0, 0.1, 1), (0, 0, 1), (0, -0.6, 0.8), (0, -1, 0.3)], steps=5)
+    k.at = Matrix()
+    if k.worn:
+        over, up = k.worn.over(21, (0, 30, 50), (0, k.worn.hinge[1] - 2, k.worn.hinge[2] + 14), 22)
+        k.strap(over, 22, "web", ups=up, steps=1)
+    else:
+        k.strap([(0, 34, 50), (0, 14, 56), (3, -34, 74), (6, -92, 52), (0, -146, 2)], 22, "web",
+                ups=[(0, 0.2, 1), (0, 0.1, 1), (0, 0, 1), (0, -0.6, 0.8), (0, -1, 0.3)], steps=5)
+    k.part = OPTIC
     k.box((30, 14, 5), (0, 26, 53), "steel", 1.2)
-    k.buckle((3, -30, 74.5), 22, (0.05, -1, -0.05), (0, -0.05, 1), "steel")
+    k.part = BAND
+    if k.worn:
+        k.buckle(Vector(over[9]) + Vector(up[9]).normalized() * 0.8, 22, Vector(over[10]) - Vector(over[8]), up[9], "steel")
+    else:
+        k.buckle((3, -30, 74.5), 22, (0.05, -1, -0.05), (0, -0.05, 1), "steel")
+    k.part = OPTIC
     k.plate((46, 34.6, 49.6), (0, 0.6, 1), (0, 1, -0.6), (36, 13), 0)
 
 
@@ -310,6 +360,8 @@ def pnv57e(k):
     k.box((22, 24, 9), (0, 58, 30), "hammer", 2)
     k.lathe([(-7, 11), (-6, 12), (6, 12), (7, 11)], "alloy", place((0, 58, 38), (1, 0, 0)), ribs=20, depth=1)
     # Lamp with its black glass, on a post from the head frame.
+    # Worn it is at the left temple, out of the binocular's way as that turns up.
+    k.at, k.part = Matrix.Translation(k.worn.temple) if k.worn else Matrix(), BAND
     lamp = place((0, 24, 98))
     k.lathe([(-14, 9), (-12, 15), (-4, 23), (4, 27), (22, 28.5)], "hammer", lamp, 32)
     k.lathe([(22, 29.5), (23, 30.6), (31, 30.6), (32, 29.6), (32, 25.4), (28, 25)], "alloy", lamp, 32)
@@ -319,13 +371,17 @@ def pnv57e(k):
         k.screw((29.9 * math.cos(a), 51, 98 + 29.9 * math.sin(a)), (math.cos(a), 0, math.sin(a)), 2)
     k.box((12, 8, 20), (0, 28, 65), "steel", 1.4)
     k.lathe([(-9, 5), (9, 5)], "steel", place((0, 28, 72), (1, 0, 0)), 14, bevel=0.6)
+    k.at, k.part = Matrix(), OPTIC
     # Steel frame: up from the clamps and across the brow.
     for x in (-1, 1):
         k.sweep([(x * 65, 46, 8), (x * 65, 34, 34), (x * 56, 18, 58), (x * 30, 16, 66), (0, 17, 67)], [(-6, -1.5), (6, -1.5), (6, 1.5), (-6, 1.5)],
                 "steel", [(x, 0.2, 0), (x, 0.6, 0.1), (x * 0.5, 1, 0.2), (0, 1, 0), (0, 1, 0)], 5)
+    if k.worn:
+        k.worn.hinge = (0, 20, 66)
     brow(k, 118, 38, 66, 9, "leather", "leather")
-    harness(k, -36, "leather", 66, 9, 118, 24, "steel")
+    nape = harness(k, -36, "leather", 66, 9, 118, 24, "steel")
     # The power unit at the back of the head, and the high tension lead in its metal conduit.
+    k.at, k.part = nape, BAND
     y, z = -198, -10
     k.box((112, 40, 58), (0, y, z), "hammer", 5, 3)
     k.box((115, 3, 61), (0, y + 4, z), "hammer", 1)
@@ -338,12 +394,17 @@ def pnv57e(k):
             k.screw((x * 50, y - 20, z + up * 23), (0, -1, 0), 2.6)
     k.plate((22, y - 20.1, z), (0, -1, 0), (0, 0, 1), (38, 25), 3)
     k.lathe([(-2, 8), (10, 8), (11, 6), (16, 5)], "bakelite", place((55, y + 4, z), (1, 0.3, 0)), 16)
-    k.cable([(69, y + 9, z), (92, y + 34, z + 2), (110, -120, 4), (112, -66, 26), (104, -14, 38), (92, 30, 22), (80, 46, 6), (64, 60, -8)], 4, "conduit", 5, 8)
+    lead = [(69, y + 9, z), (92, y + 34, z + 2), (110, -120, 4), (112, -66, 26), (104, -14, 38), (92, 30, 22), (80, 46, 6), (64, 60, -8)]
+    k.at = Matrix()
+    # Worn it goes to the frame's hinge, about which the binocular turns.
+    k.cable(*((k.worn.lead(36, nape @ Vector(lead[0]), (60, 0, 62), 4, 24), 4, "conduit", 1) if k.worn else (lead, 4, "conduit", 5)), 8)
+    k.part = OPTIC
     k.lathe([(-2, 7), (7, 7), (8, 5.4), (13, 5)], "bakelite", place((60, 62, -10), (1, -0.6, 0.2)), 16)
 
 
 def thermal160(k):
     """A flat pocket camera never meant for a head: strapped under an angle bracket with tape and a cable tie."""
+    beside(k)
     def pod(w, h, z=0.0):
         return oval(w, h, 2.9, 40, 0, z)
     k.loft([(30, pod(62, 36)), (32, pod(68, 41)), (50, pod(92, 46)), (74, pod(106, 49)), (98, pod(102, 48)), (116, pod(80, 45)), (124, pod(58, 41)),
@@ -393,6 +454,7 @@ def thermal160(k):
 
 def thermal320(k):
     """The good imager: a machined, finned body in desert paint with a big germanium lens."""
+    beside(k)
     eight = [(-26, -34), (26, -34), (38, -22), (38, 20), (25, 33), (-25, 33), (-38, 20), (-38, -22)]
     inner = [(x * 0.93, z * 0.93) for x, z in eight]
     k.loft([(32, inner), (36, eight), (108, eight), (112, inner)], "desert", bevel=1.8)
@@ -429,6 +491,7 @@ def thermal320(k):
 
 def psq20(k):
     """The fusion monocular: the thermal core stacked on the intensifier in one stubby shell, its batteries at the nape."""
+    beside(k)
     k.loft([(36, oval(46, 48, 3, 44)), (38, oval(51, 54, 3, 44, 0, 2)), (52, oval(58, 80, 3.2, 44, 0, 14)), (60, oval(60, 88, 3.4, 44, 0, 18)),
             (86, oval(60, 88, 3.4, 44, 0, 18)), (92, oval(54, 82, 3.4, 44, 0, 18))], "polymer")
     k.loft([(64, oval(62, 90, 3.4, 44, 0, 18)), (65, oval(63, 91, 3.4, 44, 0, 18)), (70, oval(63, 91, 3.4, 44, 0, 18)), (71, oval(62, 90, 3.4, 44, 0, 18))],
@@ -453,14 +516,22 @@ def psq20(k):
     top = 88
     jarm(k, 62, 68, top)
     brow(k, z=top)
-    harness(k, -29, "webtan", z=top, reach=186)
+    nape = harness(k, -29, "webtan", z=top, reach=186)
     # Battery pack behind, and its lead along the strap.
+    k.at, k.part = nape, BAND
     k.box((66, 27, 42), (0, -194, -6), "polymer", 4, 3)
     k.box((68, 9, 44), (0, -199, -6), "polymer", 2.4)
     k.box((16, 4, 8), (0, -208, 12), "steel", 1.2)
     k.plate((0, -207.6, -10), (0, -1, 0), (0, 0, 1), (38, 17), 2)
     k.lathe([(0, 5), (10, 5), (11, 4), (16, 3)], "rubber", place((33, -190, -14), (1, 0.4, 0)), 14)
-    k.cable([(48, -184, -14), (68, -166, -14), (90, -122, 0), (95, -70, 36), (82, -22, 58), (62, 20, 48), (46, 46, 24), (30, 56, 16)], 2.6, steps=5)
+    lead = [(48, -184, -14), (68, -166, -14), (90, -122, 0), (95, -70, 36), (82, -22, 58), (62, 20, 48), (46, 46, 24), (30, 56, 16)]
+    k.at = Matrix()
+    if k.worn:
+        k.cable(k.worn.lead(36, nape @ Vector(lead[0]), (50, 2, 60), 2.6, 20), 2.6, steps=1)
+    else:
+        k.cable(lead, 2.6, steps=5)
+    k.part = OPTIC
+    beside(k)
     k.lathe([(-2, 5), (9, 5), (10, 4), (14, 3.2)], "rubber", place((24, 60, 15), (0.9, -0.5, 0.1)), 14)
 
 

@@ -7,6 +7,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 TAU = 2 * math.pi
+OPTIC, BAND = 0, 1
 
 
 def place(at=(0, 0, 0), axis=(0, 1, 0), turn=0.0):
@@ -40,6 +41,12 @@ class Kit:
         self.grain = self.bm.loops.layers.uv.new("Grain")
         self.fixed = self.bm.faces.layers.int.new("fixed")
         self.at = Matrix()
+        # Worn on a head, art/worn.py's Fit; what turns about the hinge apart from what stays on the head; and each face's
+        # place in the order made, by which the worn pieces find the map of the same pieces lying down.
+        self.worn = None
+        self.part = OPTIC
+        self.parts = self.bm.faces.layers.int.new("part")
+        self.order = self.bm.faces.layers.int.new("order")
 
     def slot(self, material):
         if material not in self.materials:
@@ -72,7 +79,8 @@ class Kit:
         self.bm.faces.ensure_lookup_table()
         index = self.slot(material)
         new = self.bm.faces[before:]
-        for face in new:
+        for number, face in enumerate(new):
+            face[self.parts], face[self.order] = self.part, before + number
             face.material_index = index
             face.smooth = True
         return new

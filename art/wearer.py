@@ -75,7 +75,7 @@ def moved(points, away, angle, up):
 def make(name, work, labels, curve):
     kit = Kit(name)
     keep = devices.brow, devices.harness
-    devices.brow = devices.harness = lambda *a, **k: None
+    devices.brow = devices.harness = lambda *a, **k: Matrix()
     devices.OBJECTS[name](kit)
     devices.brow, devices.harness = keep
     obj = kit.build(ground=False)

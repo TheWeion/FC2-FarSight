@@ -82,21 +82,23 @@ def bounds(points):
     return [float(v) for v in middle] + [radius], [float(v) for v in low] + [float(v) for v in high]
 
 
-def document(obj, name, path):
+def document(obj, name, path, most=FULL):
     parts, lods, triangles = [], [], []
-    materials = [f"{ROOT}\\{name}\\{name}.xbm", f"{ROOT}\\lens.xbm"]
+    # A band has no glass.
+    kinds = sorted({p.material_index for p in obj.data.polygons})
+    materials = [f"{ROOT}\\{name}\\{name}.xbm", f"{ROOT}\\lens.xbm"][:len(kinds)]
     obj.data.calc_loop_triangles()
-    full = min(FULL, len(obj.data.loop_triangles))
+    full = min(most, len(obj.data.loop_triangles))
     everything = []
     for number, (distance, share) in enumerate(LEVELS):
         corners, faces, kind = level(obj, int(full * share))
         triangles.append(len(faces))
-        geometry = [cluster(corners, faces[kind == k], number, k) for k in (0, 1)]
+        geometry = [cluster(corners, faces[kind == k], number, k) for k in kinds]
         points = corners[faces.ravel(), :3]
         everything.append(points)
         sphere, box = bounds(points)
         parts.append(dict(name=f"BODY_LOD{number}", lod_metric=distance, bounds=sphere + box, placement_node=65535,
-                          clusters=[dict(material_index=k, flags=STATIC, palette=[-1] * 48) for k in (0, 1)]))
+                          clusters=[dict(material_index=k, flags=STATIC, palette=[-1] * 48) for k in kinds]))
         lods.append(dict(distance=distance, buffer_flags=[STATIC], geometry=geometry))
     sphere, box = bounds(np.concatenate(everything))
     return dict(header_word=zlib.crc32(path.encode()), material_word=0, materials=materials, box=box, sphere=sphere,
@@ -155,9 +157,43 @@ LENS = material("NV_LENS", [("DiffuseTexture1", f"{ROOT}\\lens_d.xbt"), ("Specul
                  ("DiffuseColor1", WHITE), ("DiffuseColorBase", WHITE), ("SpecularColor1", [1.5] * 3), ("SpecularColorBase", [0.3] * 3)], 11)
 
 
+def write(work, name, stem, shape, most=FULL, maps=True):
+    """One model of a device's folder, and with `maps` the materials and textures they all share."""
+    folder = f"{ROOT}\\{name}"
+    path = f"{folder}\\{stem}.xbg".replace("\\", "/")
+    mesh, triangles = document(shape, name, path, most)
+    files, entries = {}, []
+
+    def add(game, file, kind, data, **more):
+        files[file] = data
+        entries.append(dict(path=game.replace("\\", "/"), file=file, kind=kind, role="owned", sha256=hashlib.sha256(data).hexdigest(), origin_sha256="", **more))
+    add(path, "model/mesh.json", "mesh", json.dumps(mesh).encode())
+    if maps:
+        body = material("NV_" + name.upper(), [("DiffuseTexture1", f"{folder}\\{name}_d.xbt"), ("SpecularTexture1", f"{folder}\\{name}_s.xbt"),
+                                               ("NormalTexture1", f"{folder}\\{name}_n.xbt")],
+                        [("SpecularPower", [22]), ("DiffuseTiling1", [1, 1]), ("SpecularTiling1", [1, 1]), ("NormalTiling1", [1, 1]),
+                         ("DiffuseColor1", WHITE), ("DiffuseColorBase", WHITE), ("SpecularColor1", [1.2] * 3), ("SpecularColorBase", [0] * 3)], 11)
+        add(f"{folder}\\{name}.xbm", f"materials/{name}.json", "material", json.dumps(body).encode())
+        add(f"{ROOT}\\lens.xbm", "materials/lens.json", "material", json.dumps(LENS).encode())
+        for game, file, codec, options in ((f"{folder}\\{name}_d.xbt", f"{name}_d", "DXT1", {}),
+                                           (f"{folder}\\{name}_n.xbt", f"{name}_n", "DXT5", dict(normal=True)),
+                                           (f"{folder}\\{name}_s.xbt", f"{name}_s", "DXT1", dict(halve=True)),
+                                           (f"{ROOT}\\lens_d.xbt", "lens_d", "DXT1", {}), (f"{ROOT}\\lens_s.xbt", "lens_s", "DXT1", {})):
+            data, size = texture(f"{work}/{file}.png", **options)
+            add(game, f"textures/{file}.png", "texture", data, codec=codec, levels=size.bit_length())
+    manifest = dict(format="fc2model", version=2, requires_reader=2, generator="art/export.py", model=path,
+                    limits=dict(max_cluster_triangles=21845, max_buffer_vertices=65535, max_palette_slots=48, max_uv_sets=2),
+                    entries=entries, clips=[])
+    files["manifest.json"] = json.dumps(manifest, indent=1).encode()
+    with zipfile.ZipFile(f"{work}/{stem}.fc2model", "w", zipfile.ZIP_DEFLATED) as pack:
+        for file, data in files.items():
+            pack.writestr(file, data)
+    print("PACKED", stem, "triangles", triangles, "vertices", [sum(g["vertex_count"] for g in l["geometry"]) for l in mesh["lods"]],
+          "box", [round(v, 3) for v in mesh["box"]])
+
+
 def main(work, names):
     for name in names:
-        folder = f"{ROOT}\\{name}"
         bpy.ops.wm.open_mainfile(filepath=f"{work}/{name}.blend")
         obj = bpy.data.objects[name]
         shapes = {name: obj}
@@ -170,37 +206,8 @@ def main(work, names):
             fallen.data.transform(Matrix.Translation((0, -(min(y) + max(y)) / 2, -low)))
             bpy.context.scene.collection.objects.link(fallen)
             shapes[name + "_ground"] = fallen
-        body = material("NV_" + name.upper(), [("DiffuseTexture1", f"{folder}\\{name}_d.xbt"), ("SpecularTexture1", f"{folder}\\{name}_s.xbt"),
-                                               ("NormalTexture1", f"{folder}\\{name}_n.xbt")],
-                        [("SpecularPower", [22]), ("DiffuseTiling1", [1, 1]), ("SpecularTiling1", [1, 1]), ("NormalTiling1", [1, 1]),
-                         ("DiffuseColor1", WHITE), ("DiffuseColorBase", WHITE), ("SpecularColor1", [1.2] * 3), ("SpecularColorBase", [0] * 3)], 11)
-        for number, (stem, shape) in enumerate(shapes.items()):
-            path = f"{folder}\\{stem}.xbg".replace("\\", "/")
-            mesh, triangles = document(shape, name, path)
-            files, entries = {}, []
-
-            def add(game, file, kind, data, **more):
-                files[file] = data
-                entries.append(dict(path=game.replace("\\", "/"), file=file, kind=kind, role="owned", sha256=hashlib.sha256(data).hexdigest(), origin_sha256="", **more))
-            add(path, "model/mesh.json", "mesh", json.dumps(mesh).encode())
-            if number == 0:
-                add(f"{folder}\\{name}.xbm", f"materials/{name}.json", "material", json.dumps(body).encode())
-                add(f"{ROOT}\\lens.xbm", "materials/lens.json", "material", json.dumps(LENS).encode())
-                for game, file, codec, options in ((f"{folder}\\{name}_d.xbt", f"{name}_d", "DXT1", {}),
-                                                   (f"{folder}\\{name}_n.xbt", f"{name}_n", "DXT5", dict(normal=True)),
-                                                   (f"{folder}\\{name}_s.xbt", f"{name}_s", "DXT1", dict(halve=True)),
-                                                   (f"{ROOT}\\lens_d.xbt", "lens_d", "DXT1", {}), (f"{ROOT}\\lens_s.xbt", "lens_s", "DXT1", {})):
-                    data, size = texture(f"{work}/{file}.png", **options)
-                    add(game, f"textures/{file}.png", "texture", data, codec=codec, levels=size.bit_length())
-            manifest = dict(format="fc2model", version=2, requires_reader=2, generator="art/export.py", model=path,
-                            limits=dict(max_cluster_triangles=21845, max_buffer_vertices=65535, max_palette_slots=48, max_uv_sets=2),
-                            entries=entries, clips=[])
-            files["manifest.json"] = json.dumps(manifest, indent=1).encode()
-            with zipfile.ZipFile(f"{work}/{stem}.fc2model", "w", zipfile.ZIP_DEFLATED) as pack:
-                for file, data in files.items():
-                    pack.writestr(file, data)
-            print("PACKED", stem, "triangles", triangles, "vertices", [sum(g["vertex_count"] for g in l["geometry"]) for l in mesh["lods"]],
-                  "box", [round(v, 3) for v in mesh["box"]])
+        for stem, shape in shapes.items():
+            write(work, name, stem, shape, maps=stem == name)
 
 
 if __name__ == "__main__":
