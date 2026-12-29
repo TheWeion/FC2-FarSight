@@ -1,0 +1,22 @@
+// ps_3_0
+// One thing's heat. What it is sets the level, and the finished picture lends it relief: a surface brighter than what
+// is round it is taken for a little warmer, whatever the exposure.
+float4 picture : register(c0); // one over its size, how far round to look in pixels
+float4 warmth : register(c1);  // level, relief
+sampler2D scene : register(s0);
+
+static const float2 kRound[8] = {{1.0, 0.0}, {-1.0, 0.0}, {0.0, 1.0}, {0.0, -1.0},
+                                 {0.5, 0.5}, {-0.5, 0.5}, {0.5, -0.5}, {-0.5, -0.5}};
+
+float Light(float2 uv) { return dot(clamp(tex2Dlod(scene, float4(uv, 0.0, 0.0)).rgb, 0.0, 64.0), float3(0.35, 0.5, 0.15)); }
+
+float4 main(float2 pixel : VPOS) : COLOR
+{
+    float2 uv = (pixel + 0.5) * picture.xy;
+    float mean = 0.0;
+    for (int i = 0; i < 8; i++) {
+        mean += Light(uv + kRound[i] * picture.xy * picture.z) / 8.0;
+    }
+    float relief = clamp(log2((Light(uv) + 0.004) / (mean + 0.004)), -1.5, 1.5);
+    return float4(saturate(warmth.x + warmth.y * relief).xxx, 1.0);
+}

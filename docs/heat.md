@@ -1,0 +1,85 @@
+# The heat picture
+
+`src/heat.cpp` makes a picture the size of the screen that says how warm each pixel of the world is, for the thermal
+goggles and scopes. The finished frame does not hold this, so it is drawn again from the game's own draws.
+
+## How it works
+
+Only while a thermal picture is wanted:
+
+1. **Recognise.** The engine's two draw calls (`0x423AF0`, `0x423A70`) and `SetParameters` (`0x41B130`), which it runs just
+   before each draw, are hooked. The shader manager (`*0x1609834`, `+0x30`) holds the permutation being drawn: its low byte
+   is the shader's number and each bit above is an option. The draw's transform gives its place in the world.
+2. **Keep.** The draws that matter are kept: vertex shader and its constants, vertex textures, streams, indices, culling and
+   viewport. Shadow passes are left out, and so are reflections, whose shape is not the screen's.
+3. **Replay.** At the end of the sky's pass the world's depth is complete. The kept draws are issued again with a flat pixel
+   shader into a surface of our own that has the scene's multisampling and uses **the scene's own depth buffer**, only
+   tested, never written. So whatever hides a man in the picture hides him here, at each sample.
+4. **Flames.** Additive particles come after the sky. Each is drawn a second time at once, red only, into the heat.
+5. The result is resolved into the texture that `Heat::Texture()` returns.
+
+| Kind | Known by | Level, night to day |
+|---|---|---|
+| Sky | nothing in the depth buffer | 0.02 to 0.07 (0.14 in rain) |
+| Ground, buildings, cold objects | anything else | 0.22 to 0.44, warmest at 14:30 |
+| Plants | `aaaleaf`, `mesh_bigleaf`, `mesh_grass`, `realtreetrunk` | 0.25 to 0.34 |
+| Water | `water`, `waterriver` | 0.34 to 0.26 |
+| Bare skin, hides of animals | `mesh_skin`, eyes | 0.94 |
+| Clothing, hair, hats; chickens and birds | skinned `mesh_cloth`, `mesh_hair`, skinned `aaa` | 0.60 to 0.76 |
+| Engine, exhausts | vehicle draws near the `EngineSmoke` and `Exhaust` bones | up to 0.8 and 1 |
+| Barrel | the gun's draws near its muzzle | up to 1 |
+| Fire, flashes, sparks | additive `particle` | their red light |
+
+A little relief comes from the finished picture: a pixel brighter than those round it is taken for slightly warmer.
+
+The game thread keeps short lists of the dead, vehicles that have run and guns that have fired, and hands a copy to the
+render thread under a lock each frame. It does so with the thermal off as well, so that a body killed a minute ago is already
+cooler. The dead lose two thirds of their heat in 200 s; engines warm in 45 s and cool in 300 s; barrels cool in 30 s.
+
+## Why not another way
+
+- **Stencil marks** would share the engine's stencil bits, which its water and lights use, and would have to be read before the
+  engine clears them.
+- **Capsules along the bones, tested against depth** need a readable depth. The engine only has one at some settings, the first
+  person's weapon is missing from it, and it holds one sample for each pixel. Outlines would be sausages.
+- **Known shaders by checksum** would break with every mod that replaces shaders. The permutation does not.
+
+## With other mods
+
+The hooks are at function entries and stack with those of Sky Overhaul, Aiming Overhaul and BulletTime. The scene's size and
+multisampling are read from the surfaces each frame, so a scaled internal resolution needs nothing. Of several views in a frame
+the widest is used. All device state is put back.
+
+## Known limits
+
+- Bodies loaded from a save, or killed by anything other than damage, look alive.
+- An engine is taken to be a third warm when it is first seen running.
+- Only bullet weapons heat up. A chicken or a bird stays warm after death unless its death goes through the animal's damage.
+- A skinned part of a gun that has not been fired, such as a machine gun's feed cover, looks like clothing in others' hands.
+- The Direct3D 10 renderer is not supported. The thermal then guesses from colour.
+- Addresses are looked up for the GOG build too, but only the Steam build's image was tested.
+
+## Tested
+
+`tests/heat.cpp` loads the game's real `Dunia.dll`, checks that a pattern at each address used matches once and there, then feeds
+the module a frame in the engine's order through a real Direct3D 9 device, without and with 4x multisampling, and checks
+the heat at 27 places by day and 5 by night. It compares the device's state before and after every call, and resets the
+device to show that nothing is left over.
+
+## What only the game can show
+
+Each has a line in `bin\fcse.log`, written once:
+
+| Line, after `heat:` | Shows that |
+|---|---|
+| `ready for a WxH picture, format F, multisampling M` | the sky's pass was found and the surfaces fit the scene |
+| `a frame of N skin, N clothing, ...; N know their place, N in first person, ...` | the permutations and transforms read right. No line with skin while a man is in sight refutes the first, `0 know their place` the second |
+| `the first flame or flash is drawn` | fire is an additive particle, after the sky |
+| `the first death, of a soldier` / `an animal` | health is read right |
+| `the first of the dead is drawn, N% as warm as alive` | a body's draws have its entity's place |
+| `the first running vehicle has N of its engine and exhaust bones` | the skeleton is read right |
+| `the first fired gun's muzzle is N m from its origin` | the muzzle is read right: 0.2 to 1.2 |
+| `the first hot spot is drawn, N m ahead` | vehicles' and guns' draws are found by place |
+| `... came from another thread and is left out` | the game thread was assumed wrongly |
+
+The levels themselves, and how bright fire looks at each time of day, need an eye on the game too.

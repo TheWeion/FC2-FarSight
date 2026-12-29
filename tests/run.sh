@@ -27,3 +27,5 @@ wine build-tests/detect.exe "$dunia"
 wine build-tests/detect.exe "$dunia" overhaul
 host scope "tests/scope.cpp src/scope.cpp src/scope_frame.cpp src/scope_model.cpp"
 wine build-tests/scope.exe "$dunia"
+host heat "tests/heat.cpp -ld3dx9_36 -ld3d9"
+wine build-tests/heat.exe "$dunia" build-tests/heat.png

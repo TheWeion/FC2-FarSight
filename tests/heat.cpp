@@ -1,0 +1,779 @@
+// heat.exe <Dunia.dll> [picture.png]: the heat module on the game's real image, fed by a small engine of the test's own
+// that draws a scene through a real Direct3D 9 device as the game's frame does. Steam build only.
+#include <windows.h>
+static ULONGLONG g_ticks = 1000;
+static ULONGLONG TestTicks() { return g_ticks; }
+#define GetTickCount64 TestTicks
+// Its insides are read too, so it is built as part of this.
+#include "../src/heat.cpp"
+
+#include <d3dx9.h>
+
+#undef NDEBUG
+#include <cassert>
+#include <cstdio>
+#include <cstring>
+#include <map>
+#include <set>
+#include <string>
+
+namespace {
+    uint8_t* g_base = nullptr;
+    constexpr size_t kCode = 0xDFF000;
+    std::set<uint32_t> g_asked;
+    std::map<uint32_t, void*> g_detours;
+    std::map<uint32_t, void*> g_fakes;
+    std::string g_log;
+
+    template <class Fn>
+    Fn At(uint32_t rva) { return reinterpret_cast<Fn>(g_base + rva); }
+
+    void Jump(uint32_t rva, void* to) {
+        DWORD was;
+        uint8_t* from = g_base + rva;
+        VirtualProtect(from, 5, PAGE_EXECUTE_READWRITE, &was);
+        from[0] = 0xE9;
+        const int32_t offset = static_cast<int32_t>(static_cast<uint8_t*>(to) - from - 5);
+        std::memcpy(from + 1, &offset, 4);
+    }
+
+    uintptr_t ResolveFrom(FCSE_GameBuild, uint32_t rva) {
+        g_asked.insert(rva);
+        return reinterpret_cast<uintptr_t>(g_base + rva);
+    }
+
+    // How many places in the code match, and the last of them.
+    int Matches(const char* pattern, uint32_t& found) {
+        std::vector<int> bytes;
+        for (const char* p = pattern; *p != '\0'; p += p[2] == ' ' ? 3 : 2) {
+            bytes.push_back(p[0] == '?' ? -1 : std::stoi(std::string(p, 2), nullptr, 16));
+        }
+        int matches = 0;
+        for (size_t at = 0x1000; at + bytes.size() < kCode; at++) {
+            size_t i = 0;
+            while (i < bytes.size() && (bytes[i] < 0 || g_base[at + i] == bytes[i])) {
+                i++;
+            }
+            if (i == bytes.size()) {
+                found = static_cast<uint32_t>(at);
+                matches++;
+            }
+        }
+        return matches;
+    }
+
+    bool HookFn(void* target, void* detour, void** original) {
+        const uint32_t rva = static_cast<uint32_t>(static_cast<uint8_t*>(target) - g_base);
+        g_detours[rva] = detour;
+        *original = g_fakes.at(rva);
+        return true;
+    }
+    void LogFn(const char* line) {
+        std::printf("  log: %s\n", line);
+        g_log += line;
+        g_log += '\n';
+    }
+
+    // Each address is the start of the function meant, and nothing else in the code looks like it.
+    void CheckAddresses() {
+        const struct {
+            uint32_t rva;
+            const char* pattern;
+        } functions[] = {
+            {0x06EE10, "55 8B EC 83 E4 F0 81 EC 34 01 00 00 53 56 8B F1"},
+            {0x115680, "55 8B EC 83 E4 F0 81 EC 74 07 00 00 53 8B 5D 08"},
+            {0x69C9C0, "55 8B EC 83 E4 F0 81 EC B4 00 00 00 53 56 8B F1 C7 44 24 4C"},
+            {0x711FD0, "83 EC 10 F3 0F 10 05 ?? ?? ?? ?? 53 55 56 57 8B F9 F3 0F 11 44 24 10 E8 ?? ?? ?? ?? 8B E8 85 ED 74 6D"},
+            {0x41B130, "83 EC 24 8B 51 04 A1 ?? ?? ?? ?? 89"},
+            {0x423AF0, "83 EC 08 56 8B F1 8B 46 38 50 E8 B1"},
+            {0x423A70, "83 EC 08 56 8B F1 8B 46 38 50 E8 31"},
+            {0x060BA0, "83 3D ?? ?? ?? ?? 00 56 8B F1 75 07 33 C9 E8 ?? ?? ?? ?? 68 ?? ?? ?? ?? 8B CE E8 ?? ?? ?? ?? 5E C3 CC CC CC "
+                       "CC CC CC CC CC CC CC CC CC CC CC CC 8B 44 24 04 D9 81 8C 00"},
+            {0x51D2F0, "55 8B EC 83 E4 F0 81 EC 88 00 00 00 56 57 8B 7D 08 83 FF FF"},
+            {0x4DD4F0, "56 8B F1 8B 86 C8 00 00 00 85 C0 74"},
+            {0x29B7F0, "51 56 8B F1 E8 ?? ?? ?? ?? 56 8D 4C"},
+            {0x228AD0, "56 8B 74 24 08 85 F6 74 20 56 E8 B1"},
+        };
+        for (const auto& [rva, pattern] : functions) {
+            uint32_t found = 0;
+            const int matches = Matches(pattern, found);
+            if (matches != 1 || found != rva) {
+                std::printf("%06x: %d matches, at %06x\n", rva, matches, found);
+            }
+            assert(matches == 1 && found == rva);
+            assert(g_asked.erase(rva) == 1);
+        }
+        // Data, by the one instruction of the engine's own that reads each where its use was learned from.
+        const struct {
+            uint32_t rva, reader;
+            const char* pattern;
+            uint32_t operand;
+        } data[] = {
+            {0x1609834, 0x43F939, "A1 ?? ?? ?? ?? 8B 0D ?? ?? ?? ?? 89 44 24 24 83 C8 FF 89 44 24 50", 7},
+            {0x16080B4, 0x3B41E0, "A1 ?? ?? ?? ?? 56 8B F1 57 8D 7E 08 50 8B CF E8 ?? ?? ?? ?? C7 06 ?? ?? ?? ?? 33 C0 89 46 24 88 46 28 "
+                                  "C7 46 20 ?? ?? ?? ?? 68 ?? ?? ?? ?? 8B CF 89 46 74", 1},
+            {0xFE4174, 0x05E242, "8B 0D ?? ?? ?? ?? 81 C1 DC 04 00 00 E8 ?? ?? ?? ?? D9 5C 24 1C 8B 0D", 2},
+        };
+        for (const auto& [rva, reader, pattern, operand] : data) {
+            uint32_t found = 0;
+            assert(Matches(pattern, found) == 1 && found == reader);
+            assert(Field<uint8_t*>(g_base, reader + operand) == g_base + rva);
+            assert(g_asked.erase(rva) == 1);
+        }
+        // Nothing asked for was left unchecked.
+        assert(g_asked.empty());
+        std::printf("addresses: 12 functions and 3 data addresses, each found once and where expected\n");
+    }
+
+    // ---- A small engine ----
+
+    IDirect3DDevice9* g_device = nullptr;
+    alignas(16) uint8_t g_wrapper[0x40], g_manager[0x40], g_weather[0x500];
+    alignas(16) uint8_t g_provider[0x90], g_other[0x10];
+    constexpr UINT kWidth = 1280, kHeight = 720;
+    constexpr uint32_t kTransform = 0x1234;
+
+    int g_engineDraws = 0;
+    HRESULT __fastcall FakeDrawIndexed(uint8_t* self, void*, uint32_t type, int32_t base, uint32_t least, uint32_t vertices, uint32_t start,
+                                       uint32_t count) {
+        g_engineDraws++;
+        return Field<IDirect3DDevice9*>(self, 0x38)->DrawIndexedPrimitive(type == 0 ? D3DPT_TRIANGLELIST : D3DPT_TRIANGLESTRIP, base, least, vertices, start, count);
+    }
+    HRESULT __fastcall FakeDraw(uint8_t* self, void*, uint32_t type, uint32_t start, uint32_t count) {
+        g_engineDraws++;
+        IDirect3DDevice9* device = Field<IDirect3DDevice9*>(self, 0x38);
+        return device != nullptr ? device->DrawPrimitive(type == 0 ? D3DPT_TRIANGLELIST : D3DPT_TRIANGLESTRIP, start, count) : D3D_OK;
+    }
+    void __fastcall FakeParameters(void*, void*, const uint8_t* const*, uint32_t) {}
+    void __fastcall FakeMove(uint8_t*, void*, float) {}
+    void __fastcall FakeShot(uint8_t*, void*, const void*) {}
+    void __fastcall FakeDamage(uint8_t* counters, void*, const void*) { Field<float>(Field<uint8_t*>(counters, 0x44), 0x10) -= 60.0f; }
+    void __fastcall FakeLock(uint8_t*) {}
+    int g_freed = 0;
+    void __fastcall FakeUnlist(uint8_t*) {}
+    void __cdecl FakeFree(void*) { g_freed++; }
+
+    // An entity, and all of it that is read: a component, its proxy, the entity, which is its own graphic, and bones.
+    struct Thing {
+        alignas(16) uint8_t component[0x110], proxy[0x10], entity[0x200], counter[0x20], bones[3 * 0xA0];
+        Vec place;
+
+        void Put(const Vec& at) {
+            place = at;
+            Field<void*>(component, 0x08) = proxy;
+            Field<void*>(component, 0x44) = counter;
+            Field<int32_t>(proxy, 0x08) = 1;
+            Field<void*>(proxy, 0x0C) = entity;
+            Field<float>(counter, 0x10) = 100.0f;
+            Field<Vec>(entity, 0x60) = at;
+            for (int i = 0; i < 4; i++) {
+                Field<float>(entity, 0x170 + 20 * i) = 1.0f;
+            }
+            Field<Vec>(entity, 0x170 + 48) = at;
+            Field<void*>(entity, 0xE0 + 0x20) = bones;
+        }
+        void Bone(int i, const char* name, const Vec& at) {
+            Field<uint32_t>(bones, i * 0xA0) = FCSE::Crc32(name);
+            Field<Vec>(bones, i * 0xA0 + 0x50) = at;
+            Field<int32_t>(entity, 0xE0 + 0x2C) = i + 1;
+        }
+    };
+    uint8_t* __fastcall FakeGraphic(uint8_t* entity) { return entity; }
+    void __fastcall FakeBone(uint8_t* graphic, void*, int32_t bone, float* matrix) {
+        assert(reinterpret_cast<uintptr_t>(matrix) % 16 == 0 && bone >= 0 && bone < Field<int32_t>(graphic, 0xE0 + 0x2C));
+        const Vec& at = Field<Vec>(Field<uint8_t*>(graphic, 0xE0 + 0x20), bone * 0xA0 + 0x50);
+        const Vec& place = Field<Vec>(graphic, 0x170 + 48);
+        const float made[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, place.x + at.x, place.y + at.y, place.z + at.z, 1};
+        std::memcpy(matrix, made, sizeof(made));
+    }
+    Thing g_alive, g_hidden, g_corpse, g_beast, g_bird, g_facing, g_leaving, g_gunThing, g_wading;
+
+    // The engine's registers, and the eye: at a place given in two parts, looking along y.
+    const Vec kEye = {100.0f, 200.0f, 10.0f}, kEyePart = {0.25f, 0.5f, 0.1f};
+    constexpr float kNear = 0.1f, kFar = 1000.0f, kLens = 1.3f;
+    Vec FromEye(float x, float y, float z) { return {kEye.x + kEyePart.x + x, kEye.y + kEyePart.y + y, kEye.z + kEyePart.z + z}; }
+    POINT Pixel(const Vec& at) {
+        const float x = at.x - kEye.x - kEyePart.x, y = at.y - kEye.y - kEyePart.y, z = at.z - kEye.z - kEyePart.z;
+        return {static_cast<LONG>((0.5f + 0.5f * kLens * kHeight / kWidth * x / y) * kWidth),
+                static_cast<LONG>((0.5f - 0.5f * kLens * z / y) * kHeight)};
+    }
+
+    template <class T>
+    T* Compile(const char* code, const char* entry, const char* profile) {
+        ID3DXBuffer *made = nullptr, *errors = nullptr;
+        if (FAILED(D3DXCompileShader(code, std::strlen(code), nullptr, nullptr, entry, profile, 0, &made, &errors, nullptr))) {
+            std::printf("%s\n", errors != nullptr ? static_cast<const char*>(errors->GetBufferPointer()) : "no compiler");
+            assert(false);
+        }
+        T* shader = nullptr;
+        if constexpr (std::is_same_v<T, IDirect3DVertexShader9>) {
+            g_device->CreateVertexShader(static_cast<const DWORD*>(made->GetBufferPointer()), &shader);
+        } else {
+            g_device->CreatePixelShader(static_cast<const DWORD*>(made->GetBufferPointer()), &shader);
+        }
+        made->Release();
+        return shader;
+    }
+
+    // As the engine's: a place in the world less the eye's two parts.
+    const char* const kCode3d = R"(
+        row_major float4x4 view : register(c0); float4 eye : register(c45); float4 part : register(c59);
+        row_major float3x4 world : register(c71); float4 colour : register(c0); sampler2D picture : register(s0);
+        struct Out { float4 at : POSITION; float2 uv : TEXCOORD0; };
+        Out Rigid(float4 at : POSITION, float2 uv : TEXCOORD0) {
+            Out o; o.at = mul(view, float4(mul(world, float4(at.xyz, 1)) - eye.xyz - part.xyz, 1)); o.uv = uv; return o; }
+        float4 Flat(float2 uv : TEXCOORD0) : COLOR {
+            float2 cell = floor(uv * 8); return float4(colour.rgb * (0.75 + 0.5 * frac(dot(cell, 0.5))), colour.a); }
+        float4 Leaf(float2 uv : TEXCOORD0) : COLOR {
+            float2 cell = frac(uv * 6) - 0.5; return float4(colour.rgb, dot(cell, cell) < 0.16 ? 1 : 0); }
+        float4 Flame(float2 uv : TEXCOORD0) : COLOR { float2 d = uv * 2 - 1; return colour * saturate(1.2 - dot(d, d)); }
+    )";
+
+    // The same for a body, moved by one of two bones in a palette, and only while a switch is on: what a replay must bring back.
+    const char* const kSkinnedCode = R"(vs_3_0
+        dcl_position v0
+        dcl_texcoord v1
+        dcl_position o0
+        dcl_texcoord o1
+        def c250, 0, 1, 1000000000, 0
+        mov r0, c250.zzzy
+        if b3
+            slt r1.x, c250.x, v0.z
+            mova a0.x, r1.x
+            mad r0.xyz, v0, c200[a0.x].w, c200[a0.x]
+        endif
+        dp4 r1.x, r0, c71
+        dp4 r1.y, r0, c72
+        dp4 r1.z, r0, c73
+        add r1.xyz, r1, -c45
+        add r1.xyz, r1, -c59
+        mov r1.w, c250.y
+        dp4 o0.x, r1, c0
+        dp4 o0.y, r1, c1
+        dp4 o0.z, r1, c2
+        dp4 o0.w, r1, c3
+        mov o1, v1
+    )";
+
+    IDirect3DVertexShader9 *g_rigid, *g_skinnedShader;
+    IDirect3DPixelShader9 *g_flat, *g_leaf, *g_flame;
+    IDirect3DVertexDeclaration9* g_layout;
+    IDirect3DVertexBuffer9* g_box;
+    IDirect3DIndexBuffer9* g_boxIndices;
+
+    struct View {
+        IDirect3DSurface9 *colour = nullptr, *depth = nullptr;
+        UINT width = 0, height = 0;
+    };
+    View MakeView(UINT width, UINT height, D3DMULTISAMPLE_TYPE samples, D3DFORMAT format) {
+        View view;
+        view.width = width;
+        view.height = height;
+        assert(SUCCEEDED(g_device->CreateRenderTarget(width, height, format, samples, 0, FALSE, &view.colour, nullptr)));
+        assert(SUCCEEDED(g_device->CreateDepthStencilSurface(width, height, D3DFMT_D24S8, samples, 0, FALSE, &view.depth, nullptr)));
+        return view;
+    }
+
+    void MakeObjects() {
+        g_rigid = Compile<IDirect3DVertexShader9>(kCode3d, "Rigid", "vs_3_0");
+        ID3DXBuffer* skinned = nullptr;
+        assert(SUCCEEDED(D3DXAssembleShader(kSkinnedCode, std::strlen(kSkinnedCode), nullptr, nullptr, 0, &skinned, nullptr)));
+        g_device->CreateVertexShader(static_cast<const DWORD*>(skinned->GetBufferPointer()), &g_skinnedShader);
+        skinned->Release();
+        g_flat = Compile<IDirect3DPixelShader9>(kCode3d, "Flat", "ps_3_0");
+        g_leaf = Compile<IDirect3DPixelShader9>(kCode3d, "Leaf", "ps_3_0");
+        g_flame = Compile<IDirect3DPixelShader9>(kCode3d, "Flame", "ps_3_0");
+        const D3DVERTEXELEMENT9 elements[] = {{0, 0, D3DDECLTYPE_FLOAT3, 0, D3DDECLUSAGE_POSITION, 0},
+                                              {0, 12, D3DDECLTYPE_FLOAT2, 0, D3DDECLUSAGE_TEXCOORD, 0}, D3DDECL_END()};
+        g_device->CreateVertexDeclaration(elements, &g_layout);
+        // A box from -1 to 1, each side its own four corners.
+        float corners[24][5];
+        WORD indices[36];
+        for (int side = 0; side < 6; side++) {
+            for (int i = 0; i < 4; i++) {
+                const float u = i & 1 ? 1.0f : -1.0f, v = i & 2 ? 1.0f : -1.0f;
+                float* corner = corners[side * 4 + i];
+                corner[side / 2] = side & 1 ? 1.0f : -1.0f;
+                corner[(side / 2 + 1) % 3] = u;
+                corner[(side / 2 + 2) % 3] = v;
+                corner[3] = u * 0.5f + 0.5f;
+                corner[4] = 0.5f - v * 0.5f;
+            }
+            const int quad[] = {0, 1, 2, 2, 1, 3};
+            for (int i = 0; i < 6; i++) {
+                indices[side * 6 + i] = static_cast<WORD>(side * 4 + quad[i]);
+            }
+        }
+        void* to = nullptr;
+        assert(SUCCEEDED(g_device->CreateVertexBuffer(sizeof(corners), 0, 0, D3DPOOL_MANAGED, &g_box, nullptr)));
+        g_box->Lock(0, 0, &to, 0);
+        std::memcpy(to, corners, sizeof(corners));
+        g_box->Unlock();
+        assert(SUCCEEDED(g_device->CreateIndexBuffer(sizeof(indices), 0, D3DFMT_INDEX16, D3DPOOL_MANAGED, &g_boxIndices, nullptr)));
+        g_boxIndices->Lock(0, 0, &to, 0);
+        std::memcpy(to, indices, sizeof(indices));
+        g_boxIndices->Unlock();
+    }
+
+    // Everything of the device's that could be left changed.
+    std::vector<DWORD> Snapshot() {
+        std::vector<DWORD> all;
+        const auto add = [&](const void* data, size_t size) {
+            const DWORD* words = static_cast<const DWORD*>(data);
+            all.insert(all.end(), words, words + size / 4);
+        };
+        const auto object = [&](IUnknown* made) {
+            all.push_back(reinterpret_cast<DWORD>(made));
+            if (made != nullptr) {
+                made->Release();
+            }
+        };
+        for (DWORD i = 7; i < 210; i++) {
+            all.push_back(State(g_device, static_cast<D3DRENDERSTATETYPE>(i)));
+        }
+        for (DWORD i = 0; i < 20; i++) {
+            const DWORD stage = i < 16 ? i : D3DVERTEXTEXTURESAMPLER0 + i - 16;
+            IDirect3DBaseTexture9* texture = nullptr;
+            g_device->GetTexture(stage, &texture);
+            object(texture);
+            for (DWORD s = 1; s < 14; s++) {
+                DWORD value = 0;
+                g_device->GetSamplerState(stage, static_cast<D3DSAMPLERSTATETYPE>(s), &value);
+                all.push_back(value);
+            }
+        }
+        for (DWORD i = 0; i < 4; i++) {
+            IDirect3DSurface9* target = nullptr;
+            g_device->GetRenderTarget(i, &target);
+            object(target);
+        }
+        IDirect3DSurface9* depth = nullptr;
+        g_device->GetDepthStencilSurface(&depth);
+        object(depth);
+        D3DVIEWPORT9 viewport;
+        g_device->GetViewport(&viewport);
+        add(&viewport, sizeof(viewport));
+        RECT scissor;
+        g_device->GetScissorRect(&scissor);
+        add(&scissor, sizeof(scissor));
+        float constants[256][4] = {};
+        g_device->GetVertexShaderConstantF(0, constants[0], 256);
+        add(constants, sizeof(constants));
+        float pixel[224][4] = {};
+        g_device->GetPixelShaderConstantF(0, pixel[0], 224);
+        add(pixel, sizeof(pixel));
+        BOOL bools[16] = {};
+        g_device->GetVertexShaderConstantB(0, bools, 16);
+        add(bools, sizeof(bools));
+        for (DWORD i = 0; i < 6; i++) {
+            float plane[4] = {};
+            g_device->GetClipPlane(i, plane);
+            add(plane, sizeof(plane));
+        }
+        for (UINT i = 0; i < 8; i++) {
+            IDirect3DVertexBuffer9* buffer = nullptr;
+            UINT offset = 0, stride = 0, frequency = 0;
+            g_device->GetStreamSource(i, &buffer, &offset, &stride);
+            g_device->GetStreamSourceFreq(i, &frequency);
+            object(buffer);
+            all.insert(all.end(), {offset, stride, frequency});
+        }
+        IDirect3DIndexBuffer9* indices = nullptr;
+        IDirect3DVertexShader9* vertexShader = nullptr;
+        IDirect3DPixelShader9* pixelShader = nullptr;
+        IDirect3DVertexDeclaration9* layout = nullptr;
+        g_device->GetIndices(&indices);
+        g_device->GetVertexShader(&vertexShader);
+        g_device->GetPixelShader(&pixelShader);
+        g_device->GetVertexDeclaration(&layout);
+        object(indices);
+        object(vertexShader);
+        object(pixelShader);
+        object(layout);
+        return all;
+    }
+
+    void EndPass() {
+        const std::vector<DWORD> before = Snapshot();
+        Heat::PassEnded(g_device);
+        assert(Snapshot() == before);
+        g_device->EndScene();
+    }
+
+    void Begin(const View& view, float nearest, float farthest, bool clear) {
+        g_device->SetRenderTarget(0, view.colour);
+        g_device->SetDepthStencilSurface(view.depth);
+        if (clear) {
+            g_device->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL, 0xFF203050, 1.0f, 0);
+        }
+        const D3DVIEWPORT9 viewport = {0, 0, view.width, view.height, nearest, farthest};
+        g_device->SetViewport(&viewport);
+        g_device->BeginScene();
+        const float a = kFar / (kFar - kNear), b = -kNear * a;
+        const float wide = kLens * static_cast<float>(view.height) / static_cast<float>(view.width);
+        // By rows, as the engine has them.
+        const float rows[4][4] = {{wide, 0, 0, 0}, {0, 0, kLens, 0}, {0, a, 0, b}, {0, 1, 0, 0}};
+        g_device->SetVertexShaderConstantF(0, rows[0], 4);
+        const float eye[4] = {kEye.x, kEye.y, kEye.z, 0}, part[4] = {kEyePart.x, kEyePart.y, kEyePart.z, 0};
+        g_device->SetVertexShaderConstantF(45, eye, 1);
+        g_device->SetVertexShaderConstantF(59, part, 1);
+        for (const auto& [state, value] : {std::pair{D3DRS_CULLMODE, DWORD{D3DCULL_NONE}}, std::pair{D3DRS_ZENABLE, DWORD{TRUE}},
+                                           std::pair{D3DRS_ZWRITEENABLE, DWORD{TRUE}}, std::pair{D3DRS_ZFUNC, DWORD{D3DCMP_LESSEQUAL}},
+                                           std::pair{D3DRS_ALPHABLENDENABLE, DWORD{FALSE}}, std::pair{D3DRS_ALPHATESTENABLE, DWORD{FALSE}},
+                                           std::pair{D3DRS_ALPHAREF, DWORD{128}}, std::pair{D3DRS_ALPHAFUNC, DWORD{D3DCMP_GREATER}}}) {
+            g_device->SetRenderState(state, value);
+        }
+    }
+
+    // One draw as the engine makes it: its permutation, its parameters, then the draw. A box from corner to corner,
+    // about a place which the world matrix gives in two parts.
+    void Box(uint64_t permutation, const Vec& place, const Vec& least, const Vec& most, D3DCOLORVALUE colour, IDirect3DPixelShader9* pixel) {
+        const bool skinned = (permutation & Bit(20)) != 0;
+        const Vec part = {0.125f, 0.25f, 0.5f};
+        Field<uint64_t>(g_manager, 0x30) = permutation;
+        Field<uint32_t>(g_provider, 0) = kTransform;
+        Field<float>(g_provider, 0x34) = place.x - part.x;
+        Field<float>(g_provider, 0x44) = place.y - part.y;
+        Field<float>(g_provider, 0x54) = place.z - part.z;
+        Field<Vec>(g_provider, 0x78) = part;
+        const uint8_t* providers[] = {g_other, g_provider};
+        reinterpret_cast<ParametersFn>(g_detours.at(0x41B130))(g_other, nullptr, providers, 2);
+        const Vec half = {(most.x - least.x) / 2, (most.y - least.y) / 2, (most.z - least.z) / 2};
+        const Vec middle = {least.x + half.x, least.y + half.y, least.z + half.z};
+        const float world[3][4] = {{half.x, 0, 0, place.x + middle.x}, {0, half.y, 0, place.y + middle.y}, {0, 0, half.z, place.z + middle.z}};
+        g_device->SetVertexShaderConstantF(71, world[0], 3);
+        const float bones[4][4] = {{0, 0, 0, 1}, {0, 0, 0, 1}, {}, {}};
+        g_device->SetVertexShaderConstantF(200, bones[0], 4);
+        const BOOL grown = TRUE;
+        g_device->SetVertexShaderConstantB(3, &grown, 1);
+        g_device->SetPixelShaderConstantF(0, &colour.r, 1);
+        g_device->SetVertexShader(skinned ? g_skinnedShader : g_rigid);
+        g_device->SetPixelShader(pixel);
+        g_device->SetVertexDeclaration(g_layout);
+        g_device->SetStreamSource(0, g_box, 0, 20);
+        g_device->SetIndices(g_boxIndices);
+        const std::vector<DWORD> before = Snapshot();
+        reinterpret_cast<DrawIndexedFn>(g_detours.at(0x423AF0))(g_wrapper, nullptr, 0, 0, 0, 24, 0, 12);
+        assert(Snapshot() == before);
+        // What was kept must not depend on what comes after.
+        const float junk[60][4] = {};
+        g_device->SetVertexShaderConstantF(71, junk[0], 60);
+        const BOOL shrunk = FALSE;
+        g_device->SetVertexShaderConstantB(3, &shrunk, 1);
+    }
+
+    void Man(const Thing& man, uint64_t pass) {
+        const Vec& at = man.place;
+        Box(47 | kSkinning | pass, at, {-0.25f, -0.15f, 0.0f}, {0.25f, 0.15f, 1.45f}, {0.3f, 0.3f, 0.2f, 1}, g_flat);
+        Box(53 | kSkinning | pass, at, {-0.12f, -0.12f, 1.45f}, {0.12f, 0.12f, 1.75f}, {0.4f, 0.25f, 0.2f, 1}, g_flat);
+        Box(53 | kSkinning | pass, at, {-0.37f, -0.1f, 0.75f}, {-0.25f, 0.1f, 0.95f}, {0.4f, 0.25f, 0.2f, 1}, g_flat);
+        // A hat, by the shader anything may have.
+        Box(1 | kSkinning | pass, at, {-0.17f, -0.17f, 1.7f}, {0.17f, 0.17f, 1.8f}, {0.2f, 0.2f, 0.1f, 1}, g_flat);
+    }
+    // Two metres high, the engine at the end nearer or farther along y.
+    void Car(const Thing& car) { Box(55, car.place, {-0.9f, -2.0f, 0.3f}, {0.9f, 2.0f, 1.5f}, {0.4f, 0.4f, 0.45f, 1}, g_flat); }
+
+    const Vec kTuft = {-6.2f, 9.0f, -1.6f};
+    void World(uint64_t pass) {
+        const Vec origin = FromEye(0, 0, 0);
+        Box(80 | pass, origin, {-500.0f, 1.0f, -1.7f}, {500.0f, 900.0f, -1.6f}, {0.35f, 0.3f, 0.2f, 1}, g_flat);
+        Box(1 | pass, origin, {0.95f, 7.0f, -1.6f}, {2.0f, 7.2f, 0.6f}, {0.5f, 0.45f, 0.4f, 1}, g_flat);
+        Man(g_alive, pass);
+        Man(g_hidden, pass);
+        Man(g_wading, pass);
+        // On his back.
+        Box(47 | kSkinning | pass, g_corpse.place, {-0.7f, -0.3f, 0.0f}, {0.7f, 0.3f, 0.3f}, {0.3f, 0.3f, 0.2f, 1}, g_flat);
+        Box(53 | kSkinning | pass, g_corpse.place, {0.7f, -0.15f, 0.0f}, {1.0f, 0.15f, 0.3f}, {0.4f, 0.25f, 0.2f, 1}, g_flat);
+        Box(53 | kSkinning | pass, g_beast.place, {-1.0f, -0.4f, 0.6f}, {1.0f, 0.4f, 1.6f}, {0.4f, 0.3f, 0.2f, 1}, g_flat);
+        Box(1 | kSkinning | pass, g_bird.place, {-0.15f, -0.15f, 0.0f}, {0.15f, 0.15f, 0.3f}, {0.6f, 0.6f, 0.6f, 1}, g_flat);
+        Car(g_facing);
+        Car(g_leaving);
+        g_device->SetRenderState(D3DRS_ALPHATESTENABLE, TRUE);
+        g_device->SetRenderState(D3DRS_ZFUNC, pass != 0 ? D3DCMP_LESSEQUAL : D3DCMP_EQUAL);
+        Box(49 | Bit(29) | pass, FromEye(kTuft.x, kTuft.y, kTuft.z), {-0.8f, 0.0f, 0.0f}, {0.8f, 0.001f, 1.6f}, {0.2f, 0.4f, 0.1f, 1}, g_leaf);
+        g_device->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
+        g_device->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+    }
+
+    constexpr float kFlameX = 2.0f;
+    // The frame's passes in the engine's order.
+    void Frame(const View& main, const View& reflection, const View& scope) {
+        Begin(reflection, 0.0f, 1.0f, true);
+        World(0);
+        EndPass();
+        Begin(reflection, 0.999f, 1.0f, false);
+        EndPass();
+        for (const View* view : {&scope, &main}) {
+            if (view == &main) {
+                // The first person, squeezed against the eye: a gun, and the hand that holds it.
+                Begin(main, 0.0f, 0.001f, true);
+                Box(56 | Bit(15), g_gunThing.place, {-0.02f, -0.4f, -0.02f}, {0.02f, 0.6f, 0.02f}, {0.1f, 0.1f, 0.1f, 1}, g_flat);
+                Box(53 | kSkinning | Bit(15), FromEye(0.25f, 0.45f, -0.25f), {-0.05f, -0.08f, -0.05f}, {0.05f, 0.08f, 0.05f}, {0.4f, 0.25f, 0.2f, 1}, g_flat);
+                EndPass();
+            }
+            Begin(*view, 0.0f, 1.0f, view == &scope);
+            World(Bit(15));
+            // Seen by the sun alone.
+            g_device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+            Box(53 | kSkinning | Bit(8), FromEye(-6.0f, 12.0f, 1.0f), {-1.0f, -1.0f, -1.0f}, {1.0f, 1.0f, 1.0f}, {1, 1, 1, 1}, g_flat);
+            g_device->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
+            EndPass();
+            Begin(*view, 0.0f, 1.0f, false);
+            World(0);
+            EndPass();
+            Begin(*view, 0.999f, 1.0f, false);
+            EndPass();
+            Begin(*view, 0.0f, 1.0f, false);
+            g_device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+            g_device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+            g_device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+            g_device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+            Box(83, FromEye(0, 0, 0), {-9.0f, 10.0f, -1.2f}, {-3.0f, 30.0f, -1.199f}, {0.1f, 0.2f, 0.3f, 0.6f}, g_flat);
+            g_device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
+            g_device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
+            // A flame behind the wall's edge, and one that only bends the light.
+            Box(57 | Bit(32), FromEye(kFlameX, 8.5f, -0.6f), {-0.5f, 0.0f, -0.6f}, {0.5f, 0.001f, 0.6f}, {2.0f, 0.9f, 0.2f, 1}, g_flame);
+            Box(57 | Bit(32) | Bit(40), FromEye(-2.0f, 20.0f, 3.0f), {-1, 0, -1}, {1, 0.001f, 1}, {2.0f, 0.9f, 0.2f, 1}, g_flame);
+            EndPass();
+        }
+        IDirect3DSurface9* back = nullptr;
+        g_device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back);
+        g_device->StretchRect(main.colour, nullptr, back, nullptr, D3DTEXF_NONE);
+        g_device->SetRenderTarget(0, back);
+        g_device->SetDepthStencilSurface(nullptr);
+        back->Release();
+        g_device->BeginScene();
+        EndPass();
+    }
+
+    // The heat, read back.
+    struct Picture {
+        std::vector<uint8_t> red;
+        float At(const Vec& place) const {
+            const POINT at = Pixel(place);
+            assert(at.x >= 0 && at.y >= 0 && at.x < static_cast<LONG>(kWidth) && at.y < static_cast<LONG>(kHeight));
+            return red[at.y * kWidth + at.x] / 255.0f;
+        }
+    };
+    Picture Read(const char* file) {
+        IDirect3DTexture9* heat = Heat::Texture();
+        assert(heat != nullptr);
+        IDirect3DSurface9 *from = nullptr, *to = nullptr;
+        heat->GetSurfaceLevel(0, &from);
+        D3DSURFACE_DESC shape;
+        from->GetDesc(&shape);
+        assert(shape.Width == kWidth && shape.Height == kHeight);
+        g_device->CreateOffscreenPlainSurface(kWidth, kHeight, shape.Format, D3DPOOL_SYSTEMMEM, &to, nullptr);
+        assert(SUCCEEDED(g_device->GetRenderTargetData(from, to)));
+        if (file != nullptr) {
+            assert(SUCCEEDED(D3DXSaveSurfaceToFileA(file, D3DXIFF_PNG, to, nullptr, nullptr)));
+        }
+        Picture picture;
+        D3DLOCKED_RECT locked;
+        to->LockRect(&locked, nullptr, D3DLOCK_READONLY);
+        for (UINT y = 0; y < kHeight; y++) {
+            for (UINT x = 0; x < kWidth; x++) {
+                picture.red.push_back(static_cast<const uint8_t*>(locked.pBits)[y * locked.Pitch + x * 4 + 2]);
+            }
+        }
+        to->UnlockRect();
+        to->Release();
+        from->Release();
+        return picture;
+    }
+
+    void Expect(const char* what, float seen, float least, float most) {
+        std::printf("  %-34s %.2f  (%.2f to %.2f)\n", what, static_cast<double>(seen), static_cast<double>(least), static_cast<double>(most));
+        assert(seen >= least && seen <= most);
+    }
+
+    void Wait(float seconds, bool on) {
+        for (int i = 0; i < static_cast<int>(seconds * 10.0f); i++) {
+            g_ticks += 100;
+            reinterpret_cast<MoveFn>(g_detours.at(0x6EE10))(g_facing.component, nullptr, 0.1f);
+            reinterpret_cast<MoveFn>(g_detours.at(0x6EE10))(g_leaving.component, nullptr, 0.1f);
+            Heat::Want(on);
+        }
+    }
+    Vec Beside(const Thing& thing, float x, float y, float z) { return {thing.place.x + x, thing.place.y + y, thing.place.z + z}; }
+
+    void Shoot() {
+        alignas(4) uint8_t strategy[0x60] = {};
+        Field<void*>(strategy, 0x40) = g_gunThing.component;
+        Field<int32_t>(strategy, 0x54) = 1;
+        reinterpret_cast<ShotFn>(g_detours.at(0x115680))(strategy, nullptr, nullptr);
+    }
+
+    void CheckScene(D3DMULTISAMPLE_TYPE samples, D3DFORMAT format, const char* file) {
+        std::printf("scene: format %d, %d samples\n", format, samples);
+        const View main = MakeView(kWidth, kHeight, samples, format);
+        const View reflection = MakeView(512, 512, D3DMULTISAMPLE_NONE, D3DFMT_A8R8G8B8);
+        const View scope = MakeView(kWidth / 2, kHeight / 2, samples, format);
+        for (int i = 0; i < 30; i++) {
+            Shoot();
+        }
+        Wait(0.1f, true);
+        // Twice: the first frame does not know yet which view is the widest.
+        Frame(main, reflection, scope);
+        Frame(main, reflection, scope);
+        const Picture picture = Read(file);
+        Expect("sky", picture.At(FromEye(-1.0f, 10.0f, 4.0f)), 0.0f, 0.12f);
+        Expect("the very corner", picture.red[0] / 255.0f, 0.0f, 0.12f);
+        Expect("ground at noon", picture.At(FromEye(-1.2f, 6.0f, -1.6f)), 0.28f, 0.52f);
+        Expect("a face", picture.At(Beside(g_alive, 0, 0, 1.6f)), 0.85f, 1.0f);
+        Expect("a hand", picture.At(Beside(g_alive, -0.31f, 0, 0.85f)), 0.85f, 1.0f);
+        Expect("clothing", picture.At(Beside(g_alive, 0, 0, 0.6f)), 0.6f, 0.82f);
+        Expect("a hat", picture.At(Beside(g_alive, 0, 0, 1.77f)), 0.6f, 0.82f);
+        Expect("half behind a wall: the wall", picture.At(Beside(g_hidden, 0.12f, 0, 1.0f)), 0.28f, 0.52f);
+        Expect("half behind a wall: the man", picture.At(Beside(g_hidden, -0.18f, 0, 1.0f)), 0.6f, 0.82f);
+        const float warm = picture.At(Beside(g_corpse, 0.85f, 0, 0.15f));
+        Expect("the head of one dead 140 s", warm, 0.55f, 0.84f);
+        Expect("an animal", picture.At(Beside(g_beast, 0, 0, 1.1f)), 0.85f, 1.0f);
+        Expect("a bird", picture.At(Beside(g_bird, 0, 0, 0.15f)), 0.6f, 0.82f);
+        Expect("above the water", picture.At(Beside(g_wading, 0, 0, 1.0f)), 0.6f, 0.82f);
+        Expect("below the water", picture.At(Beside(g_wading, 0, -0.15f, 0.1f)), 0.2f, 0.35f);
+        Expect("water", picture.At(FromEye(-5.0f, 18.0f, -1.2f)), 0.2f, 0.35f);
+        Expect("a leaf", picture.At(FromEye(kTuft.x - 0.8f + 1.6f / 12.0f * 5, kTuft.y, kTuft.z + 1.6f / 12.0f * 7)), 0.27f, 0.42f);
+        Expect("an engine facing", picture.At(Beside(g_facing, 0, -2.0f, 0.9f)), 0.6f, 1.0f);
+        Expect("the same car's far end", picture.At(Beside(g_facing, 0.6f, 1.9f, 1.5f)), 0.28f, 0.52f);
+        Expect("an engine behind its car", picture.At(Beside(g_leaving, 0, -2.0f, 0.9f)), 0.28f, 0.52f);
+        Expect("its exhaust", picture.At(Beside(g_leaving, 0.6f, -2.0f, 0.4f)), 0.8f, 1.0f);
+        Expect("a barrel after 30 rounds", picture.At(Beside(g_gunThing, 0, 0.5f, 0.02f)), 0.6f, 1.0f);
+        Expect("the gun's receiver", picture.At(Beside(g_gunThing, 0, 0.0f, 0.02f)), 0.2f, 0.52f);
+        Expect("the hand that holds it", picture.At(FromEye(0.25f, 0.4f, -0.25f)), 0.85f, 1.0f);
+        Expect("a flame", picture.At(FromEye(kFlameX + 0.35f + 0.1f, 8.5f, -0.6f)), 0.6f, 1.0f);
+        Expect("a flame behind the wall", picture.At(FromEye(kFlameX - 0.2f, 8.5f, -0.6f)), 0.28f, 0.52f);
+        Expect("a heat haze", picture.At(FromEye(-2.0f, 20.0f, 3.0f)), 0.0f, 0.12f);
+        Expect("what only the sun sees", picture.At(FromEye(-6.0f, 12.0f, 1.0f)), 0.0f, 0.12f);
+
+        if (file != nullptr) {
+            Wait(600.0f, false);
+            Wait(0.1f, true);
+            Field<float>(g_weather, 0x260) = 3.0f * 3600.0f;
+            Wait(0.1f, true);
+            Frame(main, reflection, scope);
+            const Picture night = Read((std::string(file) + ".night.png").c_str());
+            Expect("ground at 3 in the morning", night.At(FromEye(-1.2f, 6.0f, -1.6f)), 0.12f, 0.32f);
+            Expect("water, warmer than the ground", night.At(FromEye(-5.0f, 18.0f, -1.2f)), 0.3f, 0.4f);
+            Expect("one dead 12 minutes", night.At(Beside(g_corpse, 0.85f, 0, 0.15f)), 0.15f, 0.36f);
+            Expect("a face at night", night.At(Beside(g_alive, 0, 0, 1.6f)), 0.85f, 1.0f);
+            Expect("the barrel, cold again", night.At(Beside(g_gunThing, 0, 0.5f, 0.02f)), 0.1f, 0.32f);
+        }
+
+        // Nothing is kept from one frame to the next.
+        assert(g_draws.empty() && g_constants.empty());
+
+        // Off, a draw reaches the engine and nothing else: the wrapper has no device to touch.
+        Heat::Want(false);
+        Field<void*>(g_wrapper, 0x38) = nullptr;
+        Field<uint64_t>(g_manager, 0x30) = 53 | kSkinning;
+        const int draws = g_engineDraws;
+        reinterpret_cast<DrawFn>(g_detours.at(0x423A70))(g_wrapper, nullptr, 0, 0, 1);
+        assert(g_engineDraws == draws + 1 && Heat::Texture() == nullptr);
+        Field<void*>(g_wrapper, 0x38) = g_device;
+        assert(g_draws.empty());
+
+        for (const View& view : {main, reflection, scope}) {
+            view.colour->Release();
+            view.depth->Release();
+        }
+    }
+}
+
+int main(int argc, char** argv) {
+    assert(argc >= 2);
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+    g_base = reinterpret_cast<uint8_t*>(LoadLibraryExA(argv[1], nullptr, DONT_RESOLVE_DLL_REFERENCES));
+    assert(g_base != nullptr);
+    g_fakes = {{0x423AF0, reinterpret_cast<void*>(&FakeDrawIndexed)}, {0x423A70, reinterpret_cast<void*>(&FakeDraw)},
+               {0x41B130, reinterpret_cast<void*>(&FakeParameters)},  {0x06EE10, reinterpret_cast<void*>(&FakeMove)},
+               {0x115680, reinterpret_cast<void*>(&FakeShot)},        {0x69C9C0, reinterpret_cast<void*>(&FakeDamage)},
+               {0x711FD0, reinterpret_cast<void*>(&FakeDamage)}};
+    FCSE_PluginAPI api = {};
+    api.apiVersion = FCSE_API_VERSION;
+    api.gameBuild = FCSE_GAME_BUILD_103_UPLAY;
+    api.Log = &LogFn;
+    api.ResolveFrom = &ResolveFrom;
+    api.FindPattern = [](const char*, uint32_t*) -> uintptr_t { return 0; };
+    api.Hook = &HookFn;
+    assert(FCSE::Bind(&api));
+    assert(Heat::Install());
+    (void)*g_environment.get();
+    CheckAddresses();
+
+    Jump(0x4DD4F0, reinterpret_cast<void*>(&FakeLock));
+    Jump(0x29B7F0, reinterpret_cast<void*>(&FakeUnlist));
+    Jump(0x228AD0, reinterpret_cast<void*>(&FakeFree));
+    Jump(0x060BA0, reinterpret_cast<void*>(&FakeGraphic));
+    Jump(0x51D2F0, reinterpret_cast<void*>(&FakeBone));
+    *At<void**>(0x1609834) = g_manager;
+    *At<uint32_t*>(0x16080B4) = kTransform;
+    *At<void**>(0xFE4174) = g_weather;
+    Field<float>(g_weather, 0x260) = 13.0f * 3600.0f;
+
+    g_alive.Put(FromEye(-0.6f, 6.0f, -1.6f));
+    g_hidden.Put(FromEye(1.2f, 9.0f, -1.6f));
+    g_wading.Put(FromEye(-6.0f, 14.0f, -1.6f));
+    g_corpse.Put(FromEye(-2.6f, 4.2f, -1.6f));
+    g_beast.Put(FromEye(-3.5f, 22.0f, -1.6f));
+    g_bird.Put(FromEye(0.15f, 8.0f, -1.6f));
+    g_facing.Put(FromEye(6.0f, 14.0f, -1.6f));
+    g_facing.Bone(0, "Chassis", {});
+    g_facing.Bone(1, "EngineSmoke", {0.0f, -1.7f, 1.0f});
+    g_leaving.Put(FromEye(9.5f, 16.0f, -1.6f));
+    g_leaving.Bone(0, "EngineSmoke", {0.0f, 1.7f, 1.0f});
+    g_leaving.Bone(1, "Exhaust", {0.6f, -2.0f, 0.4f});
+    g_gunThing.Put(FromEye(0.25f, 0.7f, -0.2f));
+    g_gunThing.Bone(0, "FX_CASING", {});
+    g_gunThing.Bone(1, "FX_FIRE", {0.0f, 0.6f, 0.0f});
+    Field<uint8_t>(g_facing.component, 0x100) = Field<uint8_t>(g_leaving.component, 0x100) = 1;
+
+    IDirect3D9* d3d = Direct3DCreate9(D3D_SDK_VERSION);
+    const HWND window = CreateWindowA("STATIC", "heat", WS_POPUP, 0, 0, 64, 64, nullptr, nullptr, nullptr, nullptr);
+    D3DPRESENT_PARAMETERS present = {};
+    present.Windowed = TRUE;
+    present.SwapEffect = D3DSWAPEFFECT_DISCARD;
+    present.BackBufferWidth = kWidth;
+    present.BackBufferHeight = kHeight;
+    present.BackBufferFormat = D3DFMT_X8R8G8B8;
+    present.hDeviceWindow = window;
+    assert(d3d != nullptr && SUCCEEDED(d3d->CreateDevice(0, D3DDEVTYPE_HAL, window, D3DCREATE_HARDWARE_VERTEXPROCESSING, &present, &g_device)));
+    Field<void*>(g_wrapper, 0x38) = g_device;
+    MakeObjects();
+
+    // One dies of two hits, a while before the thermal goes on.
+    Heat::Want(false);
+    for (int i = 0; i < 2; i++) {
+        assert(g_dead.empty());
+        reinterpret_cast<DamageFn>(g_detours.at(0x69C9C0))(g_corpse.component, nullptr, nullptr);
+    }
+    assert(g_dead.size() == 1);
+    Wait(140.0f, false);
+
+    const std::string file = argc > 2 ? argv[2] : "heat.png";
+    CheckScene(D3DMULTISAMPLE_NONE, D3DFMT_A8R8G8B8, nullptr);
+    // Nothing of the module's outlives the device's reset, which fails if anything in video memory does.
+    const auto reset = [&] {
+        IDirect3DSurface9* back = nullptr;
+        g_device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back);
+        g_device->SetRenderTarget(0, back);
+        back->Release();
+        Heat::Reset();
+        const HRESULT result = g_device->Reset(&present);
+        std::printf("reset: %08lx\n", result);
+        assert(SUCCEEDED(result));
+    };
+    reset();
+    // As the game draws with its best settings.
+    CheckScene(D3DMULTISAMPLE_4_SAMPLES, D3DFMT_A16B16G16R16F, file.c_str());
+    reset();
+
+    // An entity that is gone is let go of, and the last one to refer to its proxy frees it.
+    Field<void*>(g_corpse.proxy, 0x0C) = nullptr;
+    Field<int32_t>(g_corpse.proxy, 0x08) -= 1;
+    Heat::Want(false);
+    assert(g_dead.empty() && g_freed == 1);
+    assert(Field<int32_t>(g_gunThing.proxy, 0x08) == 1);
+    std::printf("heat: all is well\n");
+    return 0;
+}
