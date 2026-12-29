@@ -11,6 +11,7 @@ native() {
 native logic "tests/logic.cpp src/controls.cpp"
 native detect "tests/detect.cpp"
 native scope "tests/scope.cpp"
+native gear "tests/gear.cpp"
 [ -n "${FC2_DUNIA:-}" ] || { echo "FC2_DUNIA is not set to the game's Dunia.dll, so the plugin itself was not run"; exit 0; }
 [ -f "$FC2_DUNIA" ] || { echo "FC2_DUNIA: no such file: $FC2_DUNIA" >&2; exit 1; }
 # Without the second, a new Wine prefix rewrites the desktop's own file associations.
@@ -29,3 +30,5 @@ host scope "tests/scope.cpp src/scope.cpp src/scope_frame.cpp src/scope_model.cp
 wine build-tests/scope.exe "$dunia"
 host heat "tests/heat.cpp -ld3dx9_36 -ld3d9"
 wine build-tests/heat.exe "$dunia" build-tests/heat.png
+host gear "tests/gear.cpp src/gear.cpp"
+wine build-tests/gear.exe "$dunia"

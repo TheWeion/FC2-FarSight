@@ -1,0 +1,8 @@
+<oasisstrings>
+  <section name="WeaponBazaar">
+    <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_NV_NAME" value="Ночной модуль для прицела" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_NV_DESCRIPTION" value="Принадлежность для прицела" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_THERMAL_NAME" value="Тепловизионный модуль для прицела" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_THERMAL_DESCRIPTION" value="Принадлежность для прицела" />
+  </section>
+</oasisstrings>

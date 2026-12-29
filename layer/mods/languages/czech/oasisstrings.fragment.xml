@@ -1,0 +1,27 @@
+<oasisstrings>
+  <section name="WeaponBazaar">
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PNV57E_NAME" value="Noktovizor PNV-57E" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PNV57E_DESCRIPTION" value="Generace 1" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS5_NAME" value="Noktovizor AN/PVS-5" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS5_DESCRIPTION" value="Generace 2" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS7_NAME" value="Noktovizor AN/PVS-7D" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS7_DESCRIPTION" value="Generace 3" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS15_NAME" value="Noktovizor AN/PVS-15" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS15_DESCRIPTION" value="Generace 3, dva zesilovače" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_THERMAL160_NAME" value="Termovizní brýle X200xp" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_THERMAL160_DESCRIPTION" value="Termovize, 160 x 120" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_THERMAL320_NAME" value="Termovizní brýle Renegade-320" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_THERMAL320_DESCRIPTION" value="Termovize, 320 x 240" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PSQ20_NAME" value="Fúzní brýle AN/PSQ-20" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PSQ20_DESCRIPTION" value="Noční vidění a termovize" />
+  </section>
+  <section name="InventoryItems">
+    <string enum="NightVision.PNV-57E_DESC" value="Brýle sovětského řidiče tanku. Tmavý, zrnitý obraz a infračervená lampa, kterou vidí každý." />
+    <string enum="NightVision.PVS-5_DESC" value="Americké brýle ze sedmdesátých let. Lepší než světlo hvězd, horší než baterka." />
+    <string enum="NightVision.PVS-7_DESC" value="Jeden zesilovač pro obě oči. Jasný obraz za měsíční noci." />
+    <string enum="NightVision.PVS-15_DESC" value="Dva z nejlepších zesilovačů, jaké lze koupit. Jasný obraz za každé noci." />
+    <string enum="NightVision.X200xp_DESC" value="Ukazuje teplo, hrubě a pomalu. Nevydává žádné světlo." />
+    <string enum="NightVision.Renegade-320_DESC" value="Ukazuje teplo, ostře a plynule. Nevydává žádné světlo." />
+    <string enum="NightVision.PSQ-20_DESC" value="Noční vidění s teplem navrch. To nejnovější, co existuje." />
+  </section>
+</oasisstrings>

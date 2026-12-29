@@ -1,0 +1,8 @@
+<oasisstrings>
+  <section name="WeaponBazaar">
+    <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_NV_NAME" value="Modulo notturno per mirino" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_NV_DESCRIPTION" value="Accessorio per mirino" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_THERMAL_NAME" value="Modulo termico per mirino" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_THERMAL_DESCRIPTION" value="Accessorio per mirino" />
+  </section>
+</oasisstrings>

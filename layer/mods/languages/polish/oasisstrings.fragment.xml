@@ -1,0 +1,27 @@
+<oasisstrings>
+  <section name="WeaponBazaar">
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PNV57E_NAME" value="Noktowizor PNV-57E" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PNV57E_DESCRIPTION" value="Generacja 1" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS5_NAME" value="Noktowizor AN/PVS-5" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS5_DESCRIPTION" value="Generacja 2" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS7_NAME" value="Noktowizor AN/PVS-7D" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS7_DESCRIPTION" value="Generacja 3" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS15_NAME" value="Noktowizor AN/PVS-15" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS15_DESCRIPTION" value="Generacja 3, dwie lampy" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_THERMAL160_NAME" value="Termowizor X200xp" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_THERMAL160_DESCRIPTION" value="Termowizja, 160 x 120" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_THERMAL320_NAME" value="Termowizor Renegade-320" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_THERMAL320_DESCRIPTION" value="Termowizja, 320 x 240" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PSQ20_NAME" value="Gogle fuzyjne AN/PSQ-20" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PSQ20_DESCRIPTION" value="Noktowizja i termowizja" />
+  </section>
+  <section name="InventoryItems">
+    <string enum="NightVision.PNV-57E_DESC" value="Gogle radzieckiego kierowcy czołgu. Ciemny, ziarnisty obraz i lampa podczerwieni, którą widzi każdy." />
+    <string enum="NightVision.PVS-5_DESC" value="Amerykańskie gogle z lat siedemdziesiątych. Lepsze niż światło gwiazd, gorsze niż latarka." />
+    <string enum="NightVision.PVS-7_DESC" value="Jedna lampa na oboje oczu. Wyraźny obraz przy księżycu." />
+    <string enum="NightVision.PVS-15_DESC" value="Dwie z najlepszych lamp, jakie można kupić. Wyraźny obraz każdej nocy." />
+    <string enum="NightVision.X200xp_DESC" value="Pokazuje ciepło, zgrubnie i powoli. Nie daje światła." />
+    <string enum="NightVision.Renegade-320_DESC" value="Pokazuje ciepło, ostro i płynnie. Nie daje światła." />
+    <string enum="NightVision.PSQ-20_DESC" value="Noktowizja z nałożonym obrazem ciepła. Najnowsze, co istnieje." />
+  </section>
+</oasisstrings>

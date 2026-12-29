@@ -1,0 +1,8 @@
+<oasisstrings>
+  <section name="WeaponBazaar">
+    <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_NV_NAME" value="Nachtsichtmodul für Zielfernrohre" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_NV_DESCRIPTION" value="Zielfernrohrzubehör" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_THERMAL_NAME" value="Wärmebildmodul für Zielfernrohre" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_THERMAL_DESCRIPTION" value="Zielfernrohrzubehör" />
+  </section>
+</oasisstrings>

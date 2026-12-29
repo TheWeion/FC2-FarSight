@@ -1,0 +1,54 @@
+# The items
+
+How the goggles and the scope modules are bought, kept, dropped and listed. The rules are in `src/ledger.h`, the engine's side in
+`src/gear.cpp`, the game data in `tools/make_layer.py`, the prices in [devices.md](devices.md).
+
+## The shop
+
+The arms dealer's list is `<WeaponBazaar>` in `gamemodesconfig.xml`. JackAll merges it item by item against the game's own, and takes an
+item that is not there as taken out, so `WeaponBazaar.xml` holds the whole stock list with ours after it. Weapon Customization
+ships the same file; both mods' items come through in either order.
+
+The modules are of no use without Aiming Overhaul and Weapon Customization, and the shop cannot ask what is installed. So they are a
+package of their own, `layer-modules/`, to be installed with those two.
+
+A picture is a material in the game's ten `ui/hud.mgb` files, over a 128 x 32 texture. `assets/icons/<device number>.png` becomes one, or
+`<model>.png` for a module; an item without one shows none, like the stock equipment.
+
+## Kept
+
+The shop writes a bought name into the player's `CEconomyComponent`, which the save holds, and does not sell it again while it is there.
+What is carried is our own count, in `NightVision.Gear` on the player's entity: for each device, how many are carried, how many
+Inventory Overhaul's list last showed, and whether the bought name has been counted. FCSE saves it with the game.
+
+- A bought name is counted once. A missing name never takes a pair away.
+- When the last of a pair goes, its name is taken out of the shop's record, so it can be bought again.
+- The modules are not dropped; the bought name is all there is to them.
+- **Unlock all** only changes the answers given to the rest of the plugin. Nothing is written, and an unlocked pair cannot be dropped.
+
+## Dropped
+
+A dropped pair is a pickup of its own, `OA_MissionPickups.MissionPickups.NightVision_<model>`, made from the Predecessor's tape: a mission
+pickup the engine keeps in the save, with the tape's solid. It goes a step ahead of the player on the ground, or at his feet
+when a wall or a drop is there. It cannot be dropped from a vehicle.
+
+`CPickup::Pick` is hooked to count one picked up. Inventory Overhaul looks for the bytes of `CPickupMissionItem::Pick`, so that one is left
+alone. A pickup taken is marked `NightVision.Taken`, and counts once even if a save brings it back.
+
+## Inventory Overhaul
+
+Its Items are lines in `InventoryOverhaul.Items` on the player's entity: `item <id> <count> <sound>`. Each frame ours are compared
+with what they last were. A row gone or one fewer is a pair dropped there, and goes on the ground; one more is a pair given; then the row is set to what is
+carried. If the pair cannot be put down, the row comes back. Other rows are left as they are. The rows are written with or without Inventory
+Overhaul, so it can be added to a running game.
+
+## Ids
+
+Entity ids 81420 to 81426 are the pickups and 81427 and 81428 the modules on the gun. A mod that uses the same ones clashes.
+
+## The layer
+
+    tools/make_layer.py --game "<Far Cry 2>" --jackall "<command that runs jackall-cli>"
+
+It needs the models in `layer/mods/graphics`, and Pillow when there are pictures. On Linux `jackall-cli mod build` cannot merge the shop or the
+texts of any mod (`ContainerFormats.For` cuts a backslashed path with `Path.GetFileName`); JackAll on Windows can.

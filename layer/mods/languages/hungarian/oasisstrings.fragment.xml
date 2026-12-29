@@ -1,0 +1,27 @@
+<oasisstrings>
+  <section name="WeaponBazaar">
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PNV57E_NAME" value="PNV-57E éjjellátó szemüveg" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PNV57E_DESCRIPTION" value="1. generáció" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS5_NAME" value="AN/PVS-5 éjjellátó szemüveg" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS5_DESCRIPTION" value="2. generáció" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS7_NAME" value="AN/PVS-7D éjjellátó szemüveg" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS7_DESCRIPTION" value="3. generáció" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS15_NAME" value="AN/PVS-15 éjjellátó szemüveg" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS15_DESCRIPTION" value="3. generáció, két cső" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_THERMAL160_NAME" value="X200xp hőkamerás szemüveg" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_THERMAL160_DESCRIPTION" value="Hőkamera, 160 x 120" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_THERMAL320_NAME" value="Renegade-320 hőkamerás szemüveg" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_THERMAL320_DESCRIPTION" value="Hőkamera, 320 x 240" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PSQ20_NAME" value="AN/PSQ-20 fúziós szemüveg" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PSQ20_DESCRIPTION" value="Éjjellátó és hőkamera" />
+  </section>
+  <section name="InventoryItems">
+    <string enum="NightVision.PNV-57E_DESC" value="Szovjet harckocsivezetők szemüvege. Sötét, szemcsés kép, és egy infralámpa, amelyet bárki meglát." />
+    <string enum="NightVision.PVS-5_DESC" value="Amerikai szemüveg a hetvenes évekből. Jobb a csillagfénynél, rosszabb egy zseblámpánál." />
+    <string enum="NightVision.PVS-7_DESC" value="Egy cső mindkét szemnek. Holdfénynél tiszta képet ad." />
+    <string enum="NightVision.PVS-15_DESC" value="Két cső a legjobbak közül. Bármely éjszaka tiszta képet ad." />
+    <string enum="NightVision.X200xp_DESC" value="A hőt mutatja, durván és lassan. Nem bocsát ki fényt." />
+    <string enum="NightVision.Renegade-320_DESC" value="A hőt mutatja, élesen és folyamatosan. Nem bocsát ki fényt." />
+    <string enum="NightVision.PSQ-20_DESC" value="Éjjellátás, rajta a hőképpel. A legújabb, ami létezik." />
+  </section>
+</oasisstrings>

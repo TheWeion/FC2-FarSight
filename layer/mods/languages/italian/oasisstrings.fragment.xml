@@ -1,0 +1,27 @@
+<oasisstrings>
+  <section name="WeaponBazaar">
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PNV57E_NAME" value="Visore notturno PNV-57E" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PNV57E_DESCRIPTION" value="Generazione 1" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS5_NAME" value="Visore notturno AN/PVS-5" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS5_DESCRIPTION" value="Generazione 2" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS7_NAME" value="Visore notturno AN/PVS-7D" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS7_DESCRIPTION" value="Generazione 3" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS15_NAME" value="Visore notturno AN/PVS-15" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS15_DESCRIPTION" value="Generazione 3, due tubi" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_THERMAL160_NAME" value="Visore termico X200xp" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_THERMAL160_DESCRIPTION" value="Termico, 160 x 120" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_THERMAL320_NAME" value="Visore termico Renegade-320" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_THERMAL320_DESCRIPTION" value="Termico, 320 x 240" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PSQ20_NAME" value="Visore a fusione AN/PSQ-20" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PSQ20_DESCRIPTION" value="Visione notturna e termica" />
+  </section>
+  <section name="InventoryItems">
+    <string enum="NightVision.PNV-57E_DESC" value="Visore da carrista sovietico. Immagine scura e sgranata, e una lampada a infrarossi che vedono tutti." />
+    <string enum="NightVision.PVS-5_DESC" value="Visore americano degli anni settanta. Meglio delle stelle, peggio di una torcia." />
+    <string enum="NightVision.PVS-7_DESC" value="Un solo tubo per entrambi gli occhi. Nitido al chiaro di luna." />
+    <string enum="NightVision.PVS-15_DESC" value="Due dei migliori tubi in commercio. Nitido in ogni notte." />
+    <string enum="NightVision.X200xp_DESC" value="Mostra il calore, in modo grezzo e lento. Non emette luce." />
+    <string enum="NightVision.Renegade-320_DESC" value="Mostra il calore, nitido e fluido. Non emette luce." />
+    <string enum="NightVision.PSQ-20_DESC" value="Visione notturna con il calore sovrapposto. Il più recente che ci sia." />
+  </section>
+</oasisstrings>

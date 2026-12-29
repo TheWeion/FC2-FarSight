@@ -1,0 +1,27 @@
+<oasisstrings>
+  <section name="WeaponBazaar">
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PNV57E_NAME" value="PNV-57E 暗視ゴーグル" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PNV57E_DESCRIPTION" value="第1世代" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS5_NAME" value="AN/PVS-5 暗視ゴーグル" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS5_DESCRIPTION" value="第2世代" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS7_NAME" value="AN/PVS-7D 暗視ゴーグル" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS7_DESCRIPTION" value="第3世代" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS15_NAME" value="AN/PVS-15 暗視ゴーグル" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS15_DESCRIPTION" value="第3世代 双眼" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_THERMAL160_NAME" value="X200xp 熱感知ゴーグル" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_THERMAL160_DESCRIPTION" value="熱感知 160 x 120" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_THERMAL320_NAME" value="Renegade-320 熱感知ゴーグル" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_THERMAL320_DESCRIPTION" value="熱感知 320 x 240" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PSQ20_NAME" value="AN/PSQ-20 複合ゴーグル" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PSQ20_DESCRIPTION" value="暗視と熱感知" />
+  </section>
+  <section name="InventoryItems">
+    <string enum="NightVision.PNV-57E_DESC" value="ソ連戦車操縦手用。映像は暗く粗く、赤外線ランプは誰の目にも見える。" />
+    <string enum="NightVision.PVS-5_DESC" value="70年代の米国製。星明かりよりはまし、懐中電灯には劣る。" />
+    <string enum="NightVision.PVS-7_DESC" value="1本の管を両目で見る。月夜なら鮮明。" />
+    <string enum="NightVision.PVS-15_DESC" value="最高級の管が2本。どんな夜でも鮮明。" />
+    <string enum="NightVision.X200xp_DESC" value="熱を映すが、粗くて遅い。光は出さない。" />
+    <string enum="NightVision.Renegade-320_DESC" value="熱を鮮明かつ滑らかに映す。光は出さない。" />
+    <string enum="NightVision.PSQ-20_DESC" value="暗視映像に熱を重ねて映す。最新型。" />
+  </section>
+</oasisstrings>

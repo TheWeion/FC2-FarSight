@@ -1,0 +1,27 @@
+<oasisstrings>
+  <section name="WeaponBazaar">
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PNV57E_NAME" value="PNV-57E 夜视仪" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PNV57E_DESCRIPTION" value="第一代" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS5_NAME" value="AN/PVS-5 夜视仪" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS5_DESCRIPTION" value="第二代" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS7_NAME" value="AN/PVS-7D 夜视仪" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS7_DESCRIPTION" value="第三代" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS15_NAME" value="AN/PVS-15 夜视仪" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS15_DESCRIPTION" value="第三代 双管" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_THERMAL160_NAME" value="X200xp 热成像仪" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_THERMAL160_DESCRIPTION" value="热成像 160 x 120" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_THERMAL320_NAME" value="Renegade-320 热成像仪" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_THERMAL320_DESCRIPTION" value="热成像 320 x 240" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PSQ20_NAME" value="AN/PSQ-20 融合夜视仪" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PSQ20_DESCRIPTION" value="夜视与热成像" />
+  </section>
+  <section name="InventoryItems">
+    <string enum="NightVision.PNV-57E_DESC" value="苏联坦克驾驶员用。画面昏暗粗糙，红外灯谁都看得见。" />
+    <string enum="NightVision.PVS-5_DESC" value="七十年代的美国货。胜过星光，不如手电筒。" />
+    <string enum="NightVision.PVS-7_DESC" value="一支管供双眼观看。有月光时很清晰。" />
+    <string enum="NightVision.PVS-15_DESC" value="两支市面上最好的管。任何夜晚都清晰。" />
+    <string enum="NightVision.X200xp_DESC" value="显示热源，粗糙而缓慢。不发光。" />
+    <string enum="NightVision.Renegade-320_DESC" value="显示热源，清晰而流畅。不发光。" />
+    <string enum="NightVision.PSQ-20_DESC" value="夜视画面叠加热源。最新的装备。" />
+  </section>
+</oasisstrings>

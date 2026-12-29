@@ -1,0 +1,8 @@
+<oasisstrings>
+  <section name="WeaponBazaar">
+    <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_NV_NAME" value="Moduł noktowizyjny do lunety" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_NV_DESCRIPTION" value="Akcesorium do lunety" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_THERMAL_NAME" value="Moduł termowizyjny do lunety" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_THERMAL_DESCRIPTION" value="Akcesorium do lunety" />
+  </section>
+</oasisstrings>

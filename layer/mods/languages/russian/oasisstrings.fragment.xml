@@ -1,0 +1,27 @@
+<oasisstrings>
+  <section name="WeaponBazaar">
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PNV57E_NAME" value="Прибор ночного видения PNV-57E" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PNV57E_DESCRIPTION" value="1-е поколение" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS5_NAME" value="Прибор ночного видения AN/PVS-5" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS5_DESCRIPTION" value="2-е поколение" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS7_NAME" value="Прибор ночного видения AN/PVS-7D" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS7_DESCRIPTION" value="3-е поколение" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS15_NAME" value="Прибор ночного видения AN/PVS-15" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS15_DESCRIPTION" value="3-е поколение, две трубки" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_THERMAL160_NAME" value="Тепловизор X200xp" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_THERMAL160_DESCRIPTION" value="Тепловизор, 160 x 120" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_THERMAL320_NAME" value="Тепловизор Renegade-320" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_THERMAL320_DESCRIPTION" value="Тепловизор, 320 x 240" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PSQ20_NAME" value="Комбинированный прибор AN/PSQ-20" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PSQ20_DESCRIPTION" value="Ночное видение и тепловизор" />
+  </section>
+  <section name="InventoryItems">
+    <string enum="NightVision.PNV-57E_DESC" value="Очки советского механика-водителя. Тёмная зернистая картинка и инфракрасная фара, которую видно всем." />
+    <string enum="NightVision.PVS-5_DESC" value="Американские очки семидесятых годов. Лучше света звёзд, хуже фонаря." />
+    <string enum="NightVision.PVS-7_DESC" value="Одна трубка на оба глаза. Чёткая картинка при луне." />
+    <string enum="NightVision.PVS-15_DESC" value="Две лучшие трубки, какие можно купить. Чёткая картинка в любую ночь." />
+    <string enum="NightVision.X200xp_DESC" value="Показывает тепло, грубо и медленно. Света не даёт." />
+    <string enum="NightVision.Renegade-320_DESC" value="Показывает тепло, чётко и плавно. Света не даёт." />
+    <string enum="NightVision.PSQ-20_DESC" value="Ночное видение с тепловой картинкой поверх. Новее не бывает." />
+  </section>
+</oasisstrings>

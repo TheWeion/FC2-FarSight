@@ -1,0 +1,27 @@
+<oasisstrings>
+  <section name="WeaponBazaar">
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PNV57E_NAME" value="PNV-57E Night Vision Goggles" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PNV57E_DESCRIPTION" value="Generation 1" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS5_NAME" value="AN/PVS-5 Night Vision Goggles" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS5_DESCRIPTION" value="Generation 2" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS7_NAME" value="AN/PVS-7D Night Vision Goggles" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS7_DESCRIPTION" value="Generation 3" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS15_NAME" value="AN/PVS-15 Night Vision Goggles" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PVS15_DESCRIPTION" value="Generation 3, two tubes" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_THERMAL160_NAME" value="X200xp Thermal Goggles" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_THERMAL160_DESCRIPTION" value="Thermal, 160 x 120" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_THERMAL320_NAME" value="Renegade-320 Thermal Goggles" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_THERMAL320_DESCRIPTION" value="Thermal, 320 x 240" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PSQ20_NAME" value="AN/PSQ-20 Fusion Goggles" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_PSQ20_DESCRIPTION" value="Night vision and thermal" />
+  </section>
+  <section name="InventoryItems">
+    <string enum="NightVision.PNV-57E_DESC" value="Soviet tank driver's goggles. A dim, grainy picture, and an infrared lamp that anyone can see." />
+    <string enum="NightVision.PVS-5_DESC" value="American goggles from the seventies. Better than starlight, worse than a torch." />
+    <string enum="NightVision.PVS-7_DESC" value="One tube shown to both eyes. Clear on a moonlit night." />
+    <string enum="NightVision.PVS-15_DESC" value="Two of the best tubes money can buy. Clear on any night." />
+    <string enum="NightVision.X200xp_DESC" value="Shows heat, coarsely and slowly. Gives off no light." />
+    <string enum="NightVision.Renegade-320_DESC" value="Shows heat, sharply and smoothly. Gives off no light." />
+    <string enum="NightVision.PSQ-20_DESC" value="Night vision with heat laid over it. The newest there is." />
+  </section>
+</oasisstrings>
