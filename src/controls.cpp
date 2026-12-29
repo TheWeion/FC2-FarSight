@@ -86,7 +86,6 @@ Controls::Event Controls::Tick(float seconds, const Keys& keys, uint32_t carried
             down = chosen != kNone;
         } else if (held < kHold && chosen != kNone) {
             down = !down;
-            event = down ? Event::FlipDown : Event::FlipUp;
         }
     }
     if (!keys.goggles) {
@@ -95,8 +94,18 @@ Controls::Event Controls::Tick(float seconds, const Keys& keys, uint32_t carried
     was = keys.goggles;
 
     const bool swap = wearing != chosen;
-    const float step = seconds / kFlip;
-    lowered = std::clamp(lowered + (down && !swap ? step : -step), 0.0f, 1.0f);
+    const float goal = down && !swap ? 1.0f : 0.0f;
+    const bool moving = lowered != goal || (swap && down);
+    const bool there = reach >= 1.0f;
+    reach = std::clamp(reach + (moving ? seconds : -seconds) / kReach, 0.0f, 1.0f);
+    if (reach >= 1.0f && lowered != goal) {
+        if (event == Event::None && (!there || goal != going)) {
+            event = goal > 0.0f ? Event::FlipDown : Event::FlipUp;
+        }
+        going = goal;
+        const float step = seconds / kFlip;
+        lowered = std::clamp(lowered + (goal > 0.0f ? step : -step), 0.0f, 1.0f);
+    }
     if (swap && lowered <= 0.0f && chosen != kNone) {
         wearing = chosen;
         mode = FirstMode(chosen);

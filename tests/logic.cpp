@@ -30,8 +30,18 @@ int main() {
     Controls c;
     Run(c, two, 0.1f);
     Run(c, two, 0.1f, hold);
-    assert(Run(c, two, 1.0f) == Event::FlipDown && c.wearing == Device::ThermalHigh && c.lowered == 1.0f);
+    assert(Run(c, two, 1.5f) == Event::FlipDown && c.wearing == Device::ThermalHigh && c.lowered == 1.0f);
     assert(c.mode == Mode::Thermal);
+    // The hand gets there before they move, and is back where it was afterwards.
+    assert(c.reach == 0.0f);
+    Controls hand;
+    Run(hand, two, 0.1f);
+    Run(hand, two, 0.1f, hold);
+    assert(Run(hand, two, 0.25f) == Event::None && hand.reach > 0.5f && hand.lowered == 0.0f);
+    assert(Run(hand, two, 0.2f) == Event::FlipDown && hand.reach == 1.0f && hand.lowered > 0.0f);
+    // Pressed again half way, they turn back with the hand still on them.
+    Run(hand, two, 0.05f, hold);
+    assert(Run(hand, two, 0.05f) == Event::FlipUp && hand.reach == 1.0f);
     // Four palettes and round again.
     for (int i = 1; i <= 4; i++) {
         assert(Run(c, two, 0.01f, {.palette = true}) == Event::Palette && static_cast<int>(c.palette) == i % 4);
@@ -41,7 +51,7 @@ int main() {
     assert(Run(c, two, 0.5f, hold) == Event::Open && c.picking && c.down);
     assert(c.Tick(0.01f, {.goggles = true, .step = 1}, two) == Event::Move && c.pick == Device::Gen1);
     assert(c.Tick(0.01f, {}, two) == Event::Choose && c.chosen == Device::Gen1);
-    Run(c, two, 2.0f);
+    Run(c, two, 2.5f);
     assert(c.wearing == Device::Gen1 && c.lowered == 1.0f && c.mode == Mode::NightVision);
     // Generation 1 has no thermal picture to step to.
     assert(Run(c, two, 0.01f, {.palette = true}) == Event::None);
@@ -56,7 +66,7 @@ int main() {
     Controls f;
     const uint32_t fusion = Bit(Device::Fusion);
     Run(f, fusion, 0.1f, hold);
-    Run(f, fusion, 1.0f);
+    Run(f, fusion, 1.5f);
     const Keys palette{.palette = true};
     assert(f.mode == Mode::NightVision);
     Run(f, fusion, 0.01f, palette);

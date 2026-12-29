@@ -5,6 +5,7 @@
 
 #include "engine.h"
 #include "ledger.h"
+#include "player.h"
 
 #include <cmath>
 #include <cstring>
@@ -47,12 +48,10 @@ namespace {
     };
     static_assert(sizeof(EngineString) == 0x1C);
 
-    // The local player's terminal; the entity is behind +4, +8 and the proxy's +0xC.
-    FCSE::Relocation<uint8_t*(__cdecl*)()> g_terminal{FCSE::Uplay(0x00831870)};
+    using Player::Component;
+    using Player::g_lock;
 
-    // CEntity: waiting for its pending job, which comes before any use of it, a component by class, placing it.
-    FCSE::Relocation<void(__fastcall*)(void*)> g_lock{FCSE::Uplay(0x004DD4F0)};
-    FCSE::Relocation<uint8_t*(__fastcall*)(void*, void*, const uint32_t*)> g_component{FCSE::Uplay(0x004E2CC0)};
+    // CEntity: placing it.
     FCSE::Relocation<void(__fastcall*)(void*, void*, float, float, float)> g_setPlace{FCSE::Uplay(0x004E01B0)};
     FCSE::Relocation<void(__fastcall*)(void*, void*, float, float, float)> g_setAngles{FCSE::Uplay(0x004E01C0)};
     constexpr ptrdiff_t kAhead = 0x40;
@@ -86,11 +85,6 @@ namespace {
     constexpr uint32_t kSolid = 0x43B;          // what stops a wheel: the world and its objects, no characters
     constexpr uint32_t kClosestInWorld = 1 | 4;
 
-    // The vehicle a pawn sits in, or null, and the hierarchy that holds CPawn's class id.
-    FCSE::Relocation<void*(__cdecl*)(void*)> g_vehicle{FCSE::Uplay(0x000E7330)};
-    FCSE::Relocation<const uint8_t*(__cdecl*)()> g_pawnClass{FCSE::Uplay(0x00040A80)};
-    constexpr ptrdiff_t kPawnId = 0x14;
-
     // The wallet: the shop items bought, an array of names and how many.
     constexpr uint32_t kWalletClass = FCSE::Crc32("CEconomyComponent");
     constexpr ptrdiff_t kBoughtNames = 0x14;
@@ -112,16 +106,7 @@ namespace {
 
     void* EntityOf(const void* proxy) { return proxy != nullptr ? Field<void*>(proxy, kEntity) : nullptr; }
 
-    void* Player() {
-        const uint8_t* terminal = g_installed ? g_terminal() : nullptr;
-        const void* implementation = terminal != nullptr ? Field<const void*>(terminal, 4) : nullptr;
-        return implementation != nullptr ? EntityOf(Field<const void*>(implementation, 8)) : nullptr;
-    }
-
-    uint8_t* Component(void* entity, uint32_t type) {
-        g_lock(entity);
-        return g_component(entity, nullptr, &type);
-    }
+    void* PlayerNow() { return g_installed ? Player::Entity() : nullptr; }
 
     EngineString* FindBought(uint8_t* wallet, std::string_view name) {
         auto* names = Field<EngineString*>(wallet, kBoughtNames);
@@ -164,8 +149,8 @@ namespace {
     bool Spawn(Device device, void* player) {
         const char* name = kArchetypes[static_cast<size_t>(device)];
         void* system = *g_entitySystem.get();
-        uint8_t* pawn = Component(player, Field<uint32_t>(g_pawnClass(), kPawnId));
-        if (system == nullptr || pawn == nullptr || g_vehicle(pawn) != nullptr) {
+        uint8_t* pawn = Player::Pawn(player);
+        if (system == nullptr || pawn == nullptr || !Player::OnFoot(pawn)) {
             return false;
         }
         EngineString archetype = {};
@@ -246,7 +231,7 @@ namespace {
     }
 
     char __fastcall PickDetour(void* pickup, void* unused, void* picker, uint32_t flag) {
-        void* player = Player();
+        void* player = PlayerNow();
         void* entity = Data().EntityOf(pickup);
         int32_t device = -1;
         int32_t taken = 0;
@@ -266,14 +251,14 @@ namespace {
 }
 
 bool Install() {
-    g_installed = g_terminal && g_lock && g_component;
+    g_installed = Player::g_terminal && g_lock && Player::g_component;
     if (!g_installed) {
         FCSE::Logf("gear: the player was not found in this build, so nothing can be bought");
         return false;
     }
     // Nothing is dropped that could not be picked up again.
     g_canDrop = g_setPlace && g_setAngles && g_destroyProxy && g_free && g_spawn && g_entitySystem && g_defaultLayer &&
-                g_ray && g_makeFilter && g_physics && g_vehicle && g_pawnClass && Hook(g_pick, &PickDetour, &g_originalPick);
+                g_ray && g_makeFilter && g_physics && Player::g_vehicle && Player::g_pawnClass && Hook(g_pick, &PickDetour, &g_originalPick);
     if (!g_canDrop) {
         FCSE::Logf("gear: the game's pickups were not found in this build, so nothing can be dropped");
     }
@@ -281,7 +266,7 @@ bool Install() {
 }
 
 void Tick() {
-    if (void* player = Player()) {
+    if (void* player = PlayerNow()) {
         Settle(player, [](Ledger&, Game&) { return true; });
     } else {
         Unload();
@@ -300,7 +285,7 @@ uint32_t Carried() { return g_all ? (1u << kDevices) - 1 : g_carried; }
 bool Owns(Module module) { return module != Module::None && (g_all || g_modules[static_cast<size_t>(module)]); }
 
 bool Drop(Device device) {
-    void* player = Player();
+    void* player = PlayerNow();
     return player != nullptr && device != kNone &&
            Settle(player, [&](Ledger& ledger, Game& game) { return ledger.Drop(device, game); });
 }

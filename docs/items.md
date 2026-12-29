@@ -44,7 +44,7 @@ Overhaul, so it can be added to a running game.
 
 ## Ids
 
-Entity ids 81420 to 81426 are the pickups and 81427 and 81428 the modules on the gun. A mod that uses the same ones clashes.
+Entity ids 81420 to 81426 are the pickups and 81427 and 81428 the modules on the gun, and 81429 to 81442 the goggles worn, harness and housing. A mod that uses the same ones clashes.
 
 ## The layer
 

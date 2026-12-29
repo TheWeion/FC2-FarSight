@@ -35,6 +35,7 @@ host() { # <name> <sources and libraries> <arguments, one run for each>
   done
 }
 
+start arm native arm tests/arm.cpp
 start logic native logic "tests/logic.cpp src/controls.cpp"
 start detect native detect tests/detect.cpp
 start scope native scope tests/scope.cpp
@@ -54,8 +55,10 @@ i686-w64-mingw32-g++ -std=c++20 -O2 -Wall -Wextra -mstackrealign -static -Isrc -
 start screen-1920 wine build-tests/screen.exe build-tests/pictures 1920
 start screen-3840 wine build-tests/screen.exe build-tests/pictures 3840
 start detect-game host detect tests/detect.cpp\ src/detect.cpp "" overhaul
-start scope-game host scope "tests/scope.cpp src/scope.cpp src/scope_frame.cpp src/scope_model.cpp" ""
+start scope-game host scope "tests/scope.cpp src/scope.cpp src/scope_frame.cpp src/scope_model.cpp src/attachment.cpp" ""
 start gear-game host gear "tests/gear.cpp src/gear.cpp" ""
+start arm-game host arm tests/arm_game.cpp ""
+start worn-game host worn tests/worn.cpp ""
 start goggles-game host goggles "tests/goggles.cpp -ld3d9" ""
 start heat-game host heat "tests/heat.cpp -ld3dx9_36 -ld3d9" build-tests/heat.png
 finish

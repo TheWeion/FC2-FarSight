@@ -26,9 +26,11 @@ DEVICES = [("pnv57e", 10, 1), ("pvs5", 20, 1), ("pvs7", 35, 1), ("pvs15", 50, 2)
            ("thermal160", 30, 1), ("thermal320", 60, 2), ("psq20", 90, 2)]
 # By Module, None left out.
 SCOPE_MODULES = [("module_nv", 30, 1), ("module_thermal", 55, 2)]
-# Free ids in both worlds' libraries: one a device, then one a module.
+# Free ids in both worlds' libraries: one a device, then one a module, then two a device worn.
 FIRST_ENTITY_ID = 81420
 GUN_LIGHTS = "00000501"
+# The parts src/worn.cpp makes on the player's head.
+WORN = ["band", "optic"]
 # What src/scope_model.cpp makes on the gun, by module.
 ON_THE_GUN = ["ScopeModuleNV", "ScopeModuleThermal"]
 
@@ -236,9 +238,9 @@ def value(text, field, kind, new):
     return text
 
 
-def drawn_as(text, game, name, model, entity_id):
+def drawn_as(text, game, name, model, entity_id, part=""):
     """A retail archetype of one mesh under a name and an id of ours, drawn as one of our models."""
-    path = r"graphics\objects\nightvision\{0}\{0}".format(model)
+    path = r"graphics\objects\nightvision\{0}\{0}".format(model) + part
     low, high = bounds(game, GOGGLES / (path.replace("\\", "/") + ".xbg"))
     text = value(text, "Name", "String", name.partition(".")[2])
     text = value(text, "hidName", "String", name)
@@ -273,9 +275,9 @@ def pickup(tape, game, index, model):
     return text
 
 
-def on_the_gun(plain, game, index, model):
+def held(plain, game, index, name, model, part=""):
     """A map icon, the plainest entity the game has with a model, lit and shadowed as a gun is."""
-    text = drawn_as(plain, game, "NightVision." + ON_THE_GUN[index], model, FIRST_ENTITY_ID + len(DEVICES) + index)
+    text = drawn_as(plain, game, "NightVision." + name, model, FIRST_ENTITY_ID + len(DEVICES) + index, part)
     for field in ("bCastShadow", "bReceiveShadow", "bCastAmbientShadow"):
         text = value(text, field, "Bool", "True")
     return value(text, "olgLightGroup", "Hash", GUN_LIGHTS)
@@ -286,7 +288,7 @@ def archetypes(game):
         library = next(f for f in game.files("worlds/worlds", world + r"\generated\entitylibrary.fcb"))
         game.run("fcb", "decode", library)
         text = library.with_suffix(".xml").read_text(encoding="utf-8")
-        for index in range(len(DEVICES) + len(SCOPE_MODULES)):
+        for index in range(len(DEVICES) + len(SCOPE_MODULES) + len(DEVICES) * len(WORN)):
             assert '"disEntityId" type="Int64">%d<' % (FIRST_ENTITY_ID + index) not in text
 
         def retail(name):
@@ -301,7 +303,11 @@ def archetypes(game):
                   pickup(tape, game, index, model))
         plain = retail("gadgets.ObjectiveIcons.Diamond")
         for index, (model, _, _) in enumerate(SCOPE_MODULES):
-            write(MODULES / folder / "NightVision" / (ON_THE_GUN[index] + ".xml"), on_the_gun(plain, game, index, model))
+            write(MODULES / folder / "NightVision" / (ON_THE_GUN[index] + ".xml"), held(plain, game, index, ON_THE_GUN[index], model))
+        for index, (model, part) in enumerate((model, part) for model, _, _ in DEVICES for part in WORN):
+            name = "Worn_%s_%s" % (model, part)
+            write(GOGGLES / folder / "NightVision" / (name + ".xml"),
+                  held(plain, game, len(SCOPE_MODULES) + index, name, model, "_" + part))
 
 
 def picture(name):

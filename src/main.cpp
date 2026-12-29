@@ -1,4 +1,5 @@
 // FC2 Night Vision - night vision and thermal goggles, and modules for scopes. See README.md.
+#include "arm.h"
 #include "controls.h"
 #include "detect.h"
 #include "engine.h"
@@ -8,6 +9,7 @@
 #include "scope.h"
 #include "screen.h"
 #include "sound.h"
+#include "worn.h"
 
 #include <windows.h>
 
@@ -94,6 +96,8 @@ namespace {
         const bool on = g_controls.wearing != kNone && g_controls.lowered >= Screen::kSwitch;
         SetPower(on ? g_controls.wearing : kNone);
         TickShutter(seconds);
+        Arm::Update(g_controls.reach, g_controls.lowered);
+        Worn::Update(g_controls.wearing, g_controls.lowered);
         Scope::Tick();
         const Screen::Lens lens = Scope::Lens();
         // A purely thermal picture has its night vision tube, lamp and all, switched off.
@@ -122,6 +126,8 @@ namespace {
         Sound::Stop();
         Detect::Unload();
         Scope::Unload();
+        Arm::Unload();
+        Worn::Unload();
         Gear::Unload();
         Heat::Want(false);
         Screen::Set({});
@@ -158,6 +164,8 @@ extern "C" __declspec(dllexport) bool FCSE_Load(const FCSE_PluginAPI* api) {
     Detect::Install();
     Heat::Install();
     Scope::Install();
+    Arm::Install();
+    Worn::Install();
     Screen::Install();
 
     constexpr uint32_t kCount = std::size(kKeyNames);

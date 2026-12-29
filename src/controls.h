@@ -15,15 +15,18 @@ struct Keys {
 struct Controls {
     static constexpr float kHold = 0.35f;     // seconds that make a press a hold
     static constexpr float kFlip = 0.55f;     // seconds to swing the goggles down or up
+    static constexpr float kReach = 0.38f;    // seconds for the hand to get to them, and back
 
     Device chosen = kNone;   // what the goggle key flips
     Device wearing = kNone;  // on the head, up or down
     bool down = false;       // where they are going
     float lowered = 0.0f;    // 0 up, 1 before the eyes
+    float reach = 0.0f;      // 0 the hand is where it was, 1 on the goggles, which only then move
     bool picking = false;
     Device pick = kNone;     // under the cursor while picking
     Mode mode = Mode::NightVision;
     Palette palette = Palette::WhiteHot;
+    float going = 0.0f;      // where the last swing went
     float held = 0.0f;
     bool was = false;
 

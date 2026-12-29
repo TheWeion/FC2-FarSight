@@ -18,6 +18,7 @@ The better ones go on sale later in the story. Where the figures come from is in
 
 - **Night vision** (`screen.cpp`) is a tube, not a tint: it gathers light over time, blooms round lamps, drowns in noise when it is dark, and is seen through that model's eyepieces.
 - **Thermal** (`heat.cpp`) draws the game's people, animals, engines, barrels and fires again by how warm they are, behind whatever hides them. The dead cool, and so do engines and barrels. See [docs/heat.md](docs/heat.md).
+- **The left hand** reaches up and swings them down (`arm.cpp`), on foot and with no map or gadget out, and from outside, as with Third Person, they are seen on the head (`worn.cpp`). See [docs/worn.md](docs/worn.md).
 - **Soldiers notice** night vision by its type (`detect.cpp`), with or without Combat Overhaul. Thermals give off nothing. See [docs/detection.md](docs/detection.md).
 - **Scope modules** (`scope.cpp`), night vision for 30 diamonds and thermal for 55, need Aiming Overhaul and Weapon Customization. Hold reload for the selector and press 4. See [docs/scope.md](docs/scope.md).
 - **Inventory Overhaul** lists the goggles, and drops them from there. See [docs/items.md](docs/items.md).
@@ -53,7 +54,7 @@ ninja -C build
 
 ## Releases
 
-Every push to `main` runs `.github/workflows/release.yml`, which versions from the [Conventional Commits](https://www.conventionalcommits.org) since the last tag: `fix:` is a patch, `feat:` a minor and `!` a major release. `scripts/dist.sh <version>` makes the same zips here.
+Every push to `main` runs `.github/workflows/release.yml`, which versions from the [Conventional Commits](https://www.conventionalcommits.org) since the last tag: `fix:` is a patch, `feat:` a minor and `!` a major release. Those before 1.0.0 are marked as prereleases. `scripts/dist.sh <version>` makes the same zips here.
 
 ## Credits
 
