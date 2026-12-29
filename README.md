@@ -1,0 +1,64 @@
+# FC2 Night Vision
+
+An [FCSE](https://github.com/jbebe/farcry-sdk/tree/main/tools/FCSE) plugin for Far Cry 2 v1.03: night vision and thermal goggles to buy from the arms dealer, wear, drop and pick up, and modules that put the same picture in a rifle's scope. For single player.
+
+## The goggles
+
+| Goggles | Diamonds | Sees | Seen by soldiers at night, from the front |
+|---|---|---|---|
+| PNV-57E | 10 | Generation 1: dim, grainy, distorted, with an infrared lamp | the lamp from 40 m, the glow on the face from 8 m |
+| AN/PVS-5 | 20 | Generation 2 | 5 m and 3 m |
+| Thermal X200xp | 30 | Heat, 160 x 120 at 9 pictures a second | never |
+| AN/PVS-7D | 35 | Generation 3, one tube for both eyes | 5 m and 6 m |
+| AN/PVS-15 | 50 | Generation 3, two tubes | 5 m and 4 m |
+| Renegade-320 | 60 | Heat, 320 x 240 at 30 pictures a second | never |
+| AN/PSQ-20 | 90 | Generation 3, heat, or both at once | 5 m and 4 m |
+
+The better ones go on sale later in the story. Where the figures come from is in [docs/devices.md](docs/devices.md).
+
+- **Night vision** (`screen.cpp`) is a tube, not a tint: it gathers light over time, blooms round lamps, drowns in noise when it is dark, and is seen through that model's eyepieces.
+- **Thermal** (`heat.cpp`) draws the game's people, animals, engines, barrels and fires again by how warm they are, behind whatever hides them. The dead cool, and so do engines and barrels. See [docs/heat.md](docs/heat.md).
+- **Soldiers notice** night vision by its type (`detect.cpp`), with or without Combat Overhaul. Thermals give off nothing. See [docs/detection.md](docs/detection.md).
+- **Scope modules** (`scope.cpp`), night vision for 30 diamonds and thermal for 55, need Aiming Overhaul and Weapon Customization. Hold reload for the selector and press 4. See [docs/scope.md](docs/scope.md).
+- **Inventory Overhaul** lists the goggles, and drops them from there. See [docs/items.md](docs/items.md).
+
+## Controls and settings
+
+| Key | Does |
+|---|---|
+| N | flips the goggles down or up |
+| N, held | chooses between those carried, with the mouse wheel or `]`; Backspace drops the one chosen |
+| ] | next thermal mode: white hot, black hot, red hot, ironbow; on the AN/PSQ-20 night vision and both at once too |
+
+Under `[Night Vision]` in `bin\fcse.ini` and on FCSE's Mod Configuration Menu: the three keys, `Enemies notice night vision`, `Sound effects`, and `Debug: unlock everything`, which lends every goggle and module without touching the save.
+
+## Installing
+
+1. Install [FCSE](https://github.com/jbebe/farcry-sdk/tree/main/tools/FCSE) 1.5.0 or later.
+2. Add `FC2-NightVision-<version>.zip` to JackAll. With Aiming Overhaul and Weapon Customization installed, add `FC2-NightVision-Scope-Modules-<version>.zip` too. Deploy.
+3. Start the game with `FCSE.exe`.
+
+The plugin has to stay in `bin\plugins\nightvision\`, so that it loads after Aiming Overhaul. The game must run in DirectX 9: look for `Platform="d3d9"` in `Documents\My Games\Far Cry 2\GamerProfile.xml`.
+
+## Building
+
+```
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686.cmake
+ninja -C build
+```
+
+- `tests/run.sh` runs the logic tests, then each module on the real `Dunia.dll` (Steam) under wine with the engine's functions faked. Set `FC2_DUNIA` to that file's path, or the second part is skipped.
+- `tools/compile_shaders.sh` rebuilds the shaders' `.h` files with Microsoft's compiler: set `FC2_D3DX` to the `d3dx9_36.dll` that came with the game. It refuses Wine's.
+- `tools/make_sounds.py` makes the sounds, `art/` the models and icons ([docs/models.md](docs/models.md)), `tools/make_layer.py` the game data.
+
+## Releases
+
+Every push to `main` runs `.github/workflows/release.yml`, which versions from the [Conventional Commits](https://www.conventionalcommits.org) since the last tag: `fix:` is a patch, `feat:` a minor and `!` a major release. `scripts/dist.sh <version>` makes the same zips here.
+
+## Credits
+
+Contains code from Far Cry 2 Modding by Bálint Juhász - https://github.com/jbebe/farcry-sdk
+
+That is `external/fcse/fcse_api.h`, which stays under its own licence and out of the release zips. The engine's addresses come from the same project's reverse engineering.
+
+The picker's letters are Fira Sans, © Mozilla Foundation and Telefonica S.A., under the SIL Open Font License 1.1. The devices' names belong to their makers, who have no part in this.
