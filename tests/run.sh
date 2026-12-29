@@ -56,6 +56,7 @@ start screen-3840 wine build-tests/screen.exe build-tests/pictures 3840
 start detect-game host detect tests/detect.cpp\ src/detect.cpp "" overhaul
 start scope-game host scope "tests/scope.cpp src/scope.cpp src/scope_frame.cpp src/scope_model.cpp" ""
 start gear-game host gear "tests/gear.cpp src/gear.cpp" ""
+start goggles-game host goggles "tests/goggles.cpp -ld3d9" ""
 start heat-game host heat "tests/heat.cpp -ld3dx9_36 -ld3d9" build-tests/heat.png
 finish
 # On its own: it times how long the game would wait. Its only argument is a file to record to.
