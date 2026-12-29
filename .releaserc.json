@@ -89,7 +89,8 @@
     [
       "@semantic-release/exec",
       {
-        "prepareCmd": "./scripts/dist.sh ${nextRelease.version}"
+        "prepareCmd": "./scripts/dist.sh ${nextRelease.version}",
+        "successCmd": "case ${nextRelease.version} in 0.*) gh release edit v${nextRelease.version} --prerelease;; esac"
       }
     ],
     [
