@@ -1,0 +1,201 @@
+# The devices
+
+What each pair is modelled on. Links are the source of a figure; **(e)** marks our own estimate. Reference photos are for looking at
+only: copy no texture, logo or data plate.
+
+## Modelling
+
+Sizes are length (front to back) x width x height in millimetres, goggle alone, no mount.
+
+| Device | Size | Weight | Pictures | Eyepieces |
+|---|---|---|---|---|
+| PNV-57E | 150 x 165 x 80 (e) | 900 g (e) | 2 | 2, in deep soft black rubber eyecups |
+| AN/PVS-5 | [165 x 119 x 173](https://en.wikipedia.org/wiki/AN/PVS-5) with its face mask | [850 g](https://en.wikipedia.org/wiki/AN/PVS-5) | 2 | 2, inside a full face mask |
+| AN/PVS-7D | [152 x 156 x 102](https://cdn.shopify.com/s/files/1/0828/6417/7432/files/PVS7SSEN.pdf) ([162 x 152 x 76](https://res.cloudinary.com/iwh/image/upload/q_auto,g_center/assets/1/26/Armasight_PVS-7_HD_DataSheet.pdf) in a commercial copy) | [680 g](https://armyrecognition.com/military-products/army/weapons/field-equipment/an-pvs-7d-f5001) | 1, shown to both eyes | 2, [55-71 mm apart](https://cdn.shopify.com/s/files/1/0828/6417/7432/files/PVS7SSEN.pdf) |
+| AN/PVS-15 | 120 x 114 x 69, from [a look-alike](https://www.slideshare.net/Optics-Trade/technical-data-atn-ps15-goggles-optics-trade); the bridge makes it about 93 tall (e, scaled off the photos) | [656 g](https://www.thefirearmblog.com/blog/2020/02/07/friday-night-lights-dual-tube-time-an-pvs-15/) | 2 | 2, [52-80 mm apart](https://spartanat.com/en/photo-file-anpvs-15-nachtsichtgerat) |
+| Thermal-Eye X200xp | [134 x 114 x 51](https://www.opticsplanet.com/raytheon-thermal-eye-x100xp-thermal-imaging-infrared-camera.html) | [381 g](https://www.opticsplanet.com/raytheon-thermal-eye-x100xp-thermal-imaging-infrared-camera.html) | 1, rectangular | 1, right eye |
+| Thermal-Eye Renegade-320 | 165 x 80 x 75 (e) | 700 g (e) | 1, rectangular | 1, right eye |
+| AN/PSQ-20 | 115 x 85 x 110 (e) | [610 g](https://www.thefirearmblog.com/blog/2020/10/30/envg-psq-20/) with battery pack, [under 907 g](https://armyrecognition.com/military-products/army/weapons/field-equipment/an-psq-20a-exelis-envg-spiral-enhanced-night-vision-goggle-monocular-technical-data-sheet) as a system | 1, round, thermal rectangle inside | 1, right eye |
+
+Housing descriptions. Shape details with no link are from general knowledge of the device; colours, radii and small dimensions are (e).
+
+**PNV-57E** (Soviet tank and lorry driver's goggles, 1960s-80s; [photos](https://russianwarrior.com/1969fieldgear_PNV57pict1.htm))
+- One cast alloy box holding both tubes side by side, thick walls, soft 4-6 mm edges, visible parting line, slotted cheese-head screws.
+  Hammertone grey-green enamel, chipped to grey metal and yellow primer on the corners.
+- Two short wide objectives, about 42 mm across, 65 mm between centres, knurled black focus rings. Black rubber caps on a cord.
+- Two deep, soft, black rubber eyecups, flared outwards, dusty and slightly perished.
+- [A hinge on top folds the goggles up; the power cable plugs in at the wearer's right](https://russianwarrior.com/1969fieldgear_PNV57pict1.htm).
+  Strap steel bracket and webbing on the head.
+- [A separate power unit rides on the back of the head, its wires in a flexible metal conduit, with a large screw cap](https://russianwarrior.com/1969fieldgear_PNV57pict1.htm):
+  about 110 x 60 x 45 (e). First person sees only the conduit leaving on the right.
+- Ours has a separate infrared lamp clamped to the bracket: a 60 mm round lamp with a near-black deep red glass that glows dull red. In life the
+  lamp is on the vehicle; this one is our invention.
+
+**AN/PVS-5** (US, 1970s; photos: [left side and case](https://prc68.com/I/PVS5NVG.shtml), [Wikipedia](https://en.wikipedia.org/wiki/AN/PVS-5))
+- A diving mask of a goggle: a wide moulded frame closes off the whole upper face, with a thick black foam and vinyl cushion around the
+  edge and three webbing straps. Olive drab, or black, matt plastic with worn edges.
+- Two separate straight barrels, about 45 mm across, fixed to the frame by clamps on a horizontal rail so they slide to the eyes' spacing.
+  Ribbed focus rings on the objectives, ribbed dioptre rings at the eye.
+- A small infrared lamp, 8 mm lens, in the middle of the front above the nose. Rotary switch (OFF, ON, IR) at the wearer's right of the
+  frame, a pull-out pointer knob. The [battery compartment, one BA-5567](https://prc68.com/I/PVS5NVG.shtml), is a screw-capped stub on the side.
+
+**AN/PVS-7D** (US, 1990s-2000s; photos: [spec sheet](https://cdn.shopify.com/s/files/1/0828/6417/7432/files/PVS7SSEN.pdf), [FLIR](https://www.flir.com/products/pvs-7/))
+- The cyclops: one central objective, [27 mm f/1.2](https://cdn.shopify.com/s/files/1/0828/6417/7432/files/PVS7SSEN.pdf), its ribbed focus ring about 50 mm across,
+  sticks out of a wide wedge that spreads to two eyepieces. From above, a T. Matt black glass-filled plastic, fine grain, no gloss.
+- Upper front beside the objective: a small infrared LED window and a light sensor. Below the right eye side, a rotary knob
+  (OFF, ON, IR; pull to turn to IR). Battery compartment across one side with a screw cap for [two AA](https://cdn.shopify.com/s/files/1/0828/6417/7432/files/PVS7SSEN.pdf).
+- Two round eyepieces with 35 mm lenses in shallow folding rubber eyecups, each sliding sideways. Bayonet/dovetail shoe on top.
+
+**AN/PVS-15** (US, 2000s; photos: [front, side, rear](https://spartanat.com/en/photo-file-anpvs-15-nachtsichtgerat), [article](https://www.thefirearmblog.com/blog/2020/02/07/friday-night-lights-dual-tube-time-an-pvs-15/))
+- Two black stepped barrels, 35 mm across at the objective, 48 at the body, 55 at the ribbed dioptre ring (e, scaled off the photos), [hinged on a bulky, too-tall central bridge like binoculars](https://www.thefirearmblog.com/blog/2020/02/07/friday-night-lights-dual-tube-time-an-pvs-15/).
+- On the bridge's front: a rotary switch knob with the small infrared lens beside it; a flat mounting shoe on top; lanyard holes at each side; and [a battery cap facing the wearer](https://www.thefirearmblog.com/blog/2020/02/07/friday-night-lights-dual-tube-time-an-pvs-15/) for one AA.
+- [Knurled dioptre rings; objectives slide to focus without turning](https://www.thefirearmblog.com/blog/2020/02/07/friday-night-lights-dual-tube-time-an-pvs-15/). Round shallow eyecups. Hard anodised satin black, silver at the edges.
+
+**Thermal-Eye X200xp** (US, mid 2000s; [photo](https://www.opticsplanet.com/ng-x200xp-thermal-camera.html))
+- A flat, palm-shaped plastic pod, [wider than it is tall](https://www.opticsplanet.com/ng-x200xp-thermal-camera.html), with rubber grip panels, charcoal grey. One germanium lens at the front:
+  opaque, silvery grey-blue mirror, never glass-clear. One rubber eyecup at the back. Soft rubber buttons on top.
+- In life it is held in the hand. Ours is adapted: strapped to a skull-crusher head mount by an aluminium L bracket on its
+  [1/4-20 tripod thread](https://www.opticsplanet.com/ng-x200xp-thermal-camera.html), with a screw-on wide-angle germanium front lens (30 mm), tape and a cable tie. That is our invention.
+
+**Thermal-Eye Renegade-320** (US, about 2007; [photo](https://www.opticsplanet.com/thermal-eye-renegade-320-thermal-imaging-sight-w-12-degree-lens.html))
+- A rifle sight: a square-sided black aluminium body, rounded eyepiece tube with a concertina rubber eyecup at the rear, a short 25 mm
+  germanium wide-angle lens in a ribbed ring at the front, rubber keypad on top, battery caps for [four CR123](https://www.opticsplanet.com/thermal-eye-renegade-320-thermal-imaging-sight-w-12-degree-lens.html), rail clamp beneath.
+- Ours hangs by its rail clamp from a proper helmet-style flip arm; neat, no tape. The head mount is our invention.
+
+**AN/PSQ-20** (US, 2008; photos: [article](https://www.thefirearmblog.com/blog/2020/10/30/envg-psq-20/), [Wikipedia](https://en.wikipedia.org/wiki/AN/PSQ-20))
+- A stubby monocular, bulky from the front and short front to back. [The thermal lens sits above the night vision lens](https://www.thefirearmblog.com/blog/2020/10/30/envg-psq-20/): lower, a 38 mm
+  glass objective with a purple-green coating; upper, a 22 mm opaque silvery germanium window.
+- Rotary mode knob and a smaller brightness knob on the side, [rubber plug over a port on the left](https://www.thefirearmblog.com/blog/2020/10/30/envg-psq-20/), infrared LED at the front.
+  Tan or black matt plastic. [Four-cell battery pack](https://www.thefirearmblog.com/blog/2020/10/30/envg-psq-20/) on the mount or back of the head, cable leading away.
+
+## Sound
+
+No source gives recordings or frequencies, so every pitch, time and level here is (e). The levels are what the wearer hears with the thing
+against the skull.
+
+| Device | On | Running | Off | Flip |
+|---|---|---|---|---|
+| PNV-57E | Heavy toggle clack, then a rising whine 400 Hz to about 7 kHz over 1.5 s, brightening with it | Clear transformer whine near 7 kHz with a 100-120 Hz buzz under it, wavering 1%; loudest of all | Clack; whine falls over 2 s | Steel hinge, squeak, thud of a heavy casting |
+| AN/PVS-5 | Rotary detent click, whine up in 0.6 s | Thin 9-10 kHz whine, half as loud | Click, 0.6 s fall | Soft: strap creak, foam, plastic knock |
+| AN/PVS-7D | Pull and turn detent; faint chirp up in 0.25 s | 11-12 kHz, barely there | Click, 0.2 s | Plastic arm with a crisp detent |
+| AN/PVS-15 | One small detent | 13 kHz at the edge of hearing, or nothing | Detent | Tight metal click, damped |
+| Thermal-Eye X200xp | Rubber button; two shutter clicks as it starts | Silent but for the shutter: a dry two-part tick-tock | Button | Plastic rattle, tape creak |
+| Thermal-Eye Renegade-320 | Button; two shutter clicks as it starts | Finer shutter click | Button | Solid metal arm |
+| AN/PSQ-20 | Rotary detent; two clicks | Fine shutter click plus the PVS-15's faint whine | Detent | Tight metal and plastic click |
+
+- [The shutter click is normal on uncooled cameras](https://oem.flir.com/support/support-center/knowledge-base/what-is-the-occasional-clicking-sound-made-by-the-tau2-camera-what-is-ffc/): it covers the sensor, and [the picture freezes for about half a second](https://oem.flir.com/support/support-center/knowledge-base/what-is-the-occasional-clicking-sound-made-by-the-tau2-camera-what-is-ffc/). Close and open: two ticks 0.4-0.5 s apart.
+- On power-up a 2000s core gives [two sets of a click-click about 5 s apart, and a picture after about 2 s](https://support.flir.com/answers/A6003/Photon_User_manual_v111.pdf).
+- No cooler: these are uncooled cores. A Stirling cooler's purr would be wrong.
+
+## The picture
+
+Fields are the round picture's diameter, or the rectangle's width. "Used" is the value in `src/devices.h`; the 0-to-1 values are our
+scale, set from the real ratios beside them.
+
+| | PNV-57E | AN/PVS-5 | AN/PVS-7D | AN/PVS-15 | AN/PSQ-20 |
+|---|---|---|---|---|---|
+| Field | 35 (e) | [40](https://en.wikipedia.org/wiki/AN/PVS-5) | [40](https://armyrecognition.com/military-products/army/weapons/field-equipment/an-pvs-7d-f5001) | [40](https://spartanat.com/en/photo-file-anpvs-15-nachtsichtgerat) | [38](https://en.wikipedia.org/wiki/AN/PSQ-20) |
+| Resolution, best | 25 lp/mm in the middle, half at the edge (e) | [28 lp/mm](https://patents.google.com/patent/US5305142A/en) typical Gen 2, [over 32](https://en.wikipedia.org/wiki/AN/PVS-5) claimed | [1.15 cy/mr](https://armyrecognition.com/military-products/army/weapons/field-equipment/an-pvs-7d-f5001) | [64 lp/mm](https://spartanat.com/en/photo-file-anpvs-15-nachtsichtgerat) tube; about 1.3 cy/mr as a system (e) | [1.30 cy/mr](https://armyrecognition.com/military-products/army/weapons/field-equipment/an-psq-20a-exelis-envg-spiral-enhanced-night-vision-goggle-monocular-technical-data-sheet) |
+| Lines used: about 0.65 of the best, for starlight (e) | 450 | 600 | 1040 | 1180 | 1120 |
+| Tube gain | a few hundred (e): needs the lamp | [20,000-70,000](https://patents.google.com/patent/US5305142A/en) | [20,000-70,000 at a third of the light](https://patents.google.com/patent/US5305142A/en) | [45,000-65,000](https://l3harris.com/sites/default/files/2025-01/l3harris-guide-gen-iii-image-intensifier-tube-technology-cs-ivs.pdf) | as the PVS-15 (e) |
+| Gain used | 0.35 | 0.55 | 0.85 | 1 | 1 |
+| Signal to noise | smooth but dim (e) | [4:1](https://patents.google.com/patent/US5305142A/en) | [16:1](https://patents.google.com/patent/US5305142A/en) | over 20:1 (e) | over 20:1 (e) |
+| Noise used | 0.50 | 0.42 | 0.20 | 0.12 | 0.12 |
+| Halo on the 18 mm tube | whole-picture flare (e) | [1.37 mm*](https://nv-intl.com/index.php/AN/PVS-5) | 0.9-1.25 mm (e) | [0.70, later 0.85 mm*](https://nv-intl.com/index.php/MX10160) | as the PVS-15 (e) |
+| Bloom used | 0.9 | 0.6 | 0.38 | 0.2 | 0.2 |
+| Distortion | strong, corners pulled out (e) | slight, a flat wafer tube (e) | slight (e) | none to notice (e) | none to notice (e) |
+| Distortion used | 0.6 | 0.15 | 0.08 | 0.04 | 0.04 |
+| Blemishes used (e) | 0.7: burnt spots, dim patch | 0.4: several black dots, faint honeycomb | 0.15: two or three dots | 0.05 | 0.04 |
+| Phosphor | P20 yellow-green (e) | P20 (e) | P43 (e) | P43 (e) | P43 (e) |
+| Picture edge | soft, uneven, dark crescents as the eye shifts (e) | soft, black mask all round (e) | crisp single circle, black round it (e) | two crisp circles, nearly one (e) | crisp circle, right eye (e) |
+
+- *Read in a search summary only; the page itself would not open to us. The 0.70 is for the like MX-10160 tube.
+- Phosphor colour. P43 is [545 nm, x 0.358, y 0.571](https://en.fh-muenster.de/ciw/downloads/personal/juestel/juestel/pisa_vis/Phosphor_Information_Leaflet_L-O2-01-Tb_Gd2O2S-Tb_.pdf), which is
+  linear sRGB (0.34, 1, below 0). P20 peaks at [555 nm](https://curtpalme.com/forum_archived/crt_phosphor_research_20090315.pdf), yellower: (0.55, 1, 0) (e). P22 green peaks at
+  [526 nm](https://curtpalme.com/forum_archived/crt_phosphor_research_20090315.pdf): (0, 1, 0.1) (e), not used. We use 0.05 blue, so bright parts can still wash towards white. White phosphor is later than 2008.
+- Warm-up and shutdown. PNV-57E: brightens over 1.5 s, and the tubes hold their charge, so the picture dies away over several seconds (owners speak of
+  minutes) (e). PVS-5: 0.6 s up, 0.5 s down (e). Gen 3: 0.25 s up, at once off (e).
+- Bright light. PNV-57E: no brightness control; one lamp washes out the whole picture (e). PVS-5: slow control dims the whole picture, 0.3 s (e).
+  PVS-7D: automatic brightness, quick, but the picture still dims round a flare (e); [it cuts out after 70 +-30 s of daylight, and one lamp or muzzle flash
+  does not trip it](https://archive.org/download/MManuals/UsArmyTm11-5855-262-10-2NightVisionGoggles2000.pdf). PVS-15: [autogated](https://spartanat.com/en/photo-file-anpvs-15-nachtsichtgerat): detail stays round the light and only its halo shows.
+- In the picture: PVS-7D shows [a red light when the infrared lamp is on](https://archive.org/download/MManuals/UsArmyTm11-5855-262-10-2NightVisionGoggles2000.pdf).
+- PSQ-20: [the thermal field is only 28 degrees, a central part of the 38](https://en.wikipedia.org/wiki/AN/PSQ-20), so its rectangle's diagonal is 0.74 of the circle. The fused heat is
+  [bright orange, laid over the tube's green; outline, white hot and black hot](https://www.thefirearmblog.com/blog/2020/10/30/envg-psq-20/).
+
+### Thermal
+
+| | Thermal-Eye X200xp, adapted | Thermal-Eye Renegade-320, adapted | AN/PSQ-20's core |
+|---|---|---|---|
+| Pixels | [160 x 120](https://www.opticsplanet.com/raytheon-thermal-eye-x100xp-thermal-imaging-infrared-camera.html) | [320 x 240](https://www.officer.com/product/10050917/us-night-vision-corp-renegade-320) | [320 x 240](https://armyrecognition.com/military-products/army/weapons/field-equipment/an-psq-20a-exelis-envg-spiral-enhanced-night-vision-goggle-monocular-technical-data-sheet) |
+| Real field | [11 x 8](https://www.opticsplanet.com/raytheon-thermal-eye-x100xp-thermal-imaging-infrared-camera.html), a small telescope | [50, 25 or 12](https://www.officer.com/product/10050917/us-night-vision-corp-renegade-320) by lens | [28 diagonal](https://armyrecognition.com/military-products/army/weapons/field-equipment/an-psq-20a-exelis-envg-spiral-enhanced-night-vision-goggle-monocular-technical-data-sheet) |
+| Field used | 32, with our wide lens (e) | 50 | 38 for the tube |
+| NETD | [50 mK or better](https://www.opticsplanet.com/raytheon-thermal-eye-x100xp-thermal-imaging-infrared-camera.html) | [under 50 mK](https://git-sicherheit.de/en/products/high-resolution-thermal-camera), its 4500 core | 60 mK (e) |
+| Noise used (e) | 0.5: the added slow lens costs it | 0.22 | 0.15: smoothed when fused |
+| Rate | [30 Hz detector](https://www.opticsplanet.com/raytheon-thermal-eye-x100xp-thermal-imaging-infrared-camera.html); 9 used, as an export copy (e) | [30 Hz](https://git-sicherheit.de/en/products/high-resolution-thermal-camera) | 30 Hz (e) |
+| Shutter interval (e) | 60-90 s | 180 s | 180 s |
+| Palettes in life | [white hot only](https://www.opticsplanet.com/raytheon-thermal-eye-x100xp-thermal-imaging-infrared-camera.html) | white and black hot (e) | [white hot, black hot, outline](https://www.thefirearmblog.com/blog/2020/10/30/envg-psq-20/) |
+
+- 9 Hz is real for this class: [cores were slowed to about 9 Hz so they could be exported without a US licence](https://support.flir.com/answers/A6003/Photon_User_manual_v111.pdf).
+- The shutter [freezes the picture for about half a second](https://oem.flir.com/support/support-center/knowledge-base/what-is-the-occasional-clicking-sound-made-by-the-tau2-camera-what-is-ffc/); a later small core does so [every 3 minutes or 3 C of drift](https://groups.google.com/g/flir-lepton/c/vdJ8K3qBdsw). Before it, fixed grain builds up; after it, the picture is clean.
+- Red hot and ironbow on ] are a liberty for all of these.
+- The display is a small lit rectangle in black, seen by one eye, pixel edges just visible on the 160 (e).
+
+## What gives the wearer away
+
+Nobody here meets an enemy with night vision, so only the naked eye counts.
+
+| Device | Lamp | Seen by the naked eye | Used: lamp / cone / face | Why |
+|---|---|---|---|---|
+| PNV-57E | A filtered bulb, cut off near 800 nm (e) | A dull red disc | 40 m / 40 deg / 8 m | A toy Gen 1 goggle's little infrared lamp was seen [at over 40 yards](https://www.opticsplanet.com/reviews/reviews-sightmark-ghost-hunter-1x24-night-vision-goggle-kit/056d5d3c-8b38-11e8-bc88-005056875b91.html); ours is bigger. Deep cups, but a bright screen |
+| AN/PVS-5 | Infrared LED, 880 nm or so (e) | A red pinprick, close | 5 m / 40 deg / 3 m | The foam mask shuts the light in |
+| AN/PVS-7D | Infrared LED (e) | [Invisible, says its manual; meant for 3 m](https://archive.org/download/MManuals/UsArmyTm11-5855-262-10-2NightVisionGoggles2000.pdf) | 5 m / 40 deg / 6 m | [Large biocular eyepieces leak the most](https://patents.google.com/patent/US6559436B1/en) |
+| AN/PVS-15 | Infrared LED with a focusing lens | Faint red, [below 5 m](https://cdn.ultimatenightvision.com/pdf/manuals/DTNVS_Manual_ENG_Rev1.1.pdf) on a like goggle | 5 m / 40 deg / 4 m | Shallow cups, small eyepieces |
+| AN/PSQ-20 | Infrared LED (e) | As above | 5 m / 40 deg / 4 m | One eyepiece |
+| Both thermals | None | Nothing | 0 | Passive. In life the display lights the eye a little; left out by design |
+
+- Why the eyepiece matters at all: [the green picture shines back on the eye and face, and eyecups never stop all of it](https://patents.google.com/patent/US6559436B1/en); [the manual has the cups
+  sealed "to prevent the green glow from escaping"](https://archive.org/download/MManuals/UsArmyTm11-5855-262-10-2NightVisionGoggles2000.pdf). No source gives a distance: every face figure and every cone is (e).
+- [850 nm shows at most a faint red dot when looked straight at](https://nightoperators.com/blogs/guides/ir-illuminators-explained), so a lamp shows only inside its cone, and only its source, never the beam.
+- To a soldier *with* night vision any of these lamps is a torch at hundreds of metres. Far Cry 2 has none.
+
+## How STALKER GAMMA grades them
+
+From its files: [prices and tiers](https://github.com/Grokitach/Stalker_GAMMA/blob/main/G.A.M.M.A/modpack_addons/Apathy's%20Better%20Detector%20Position/gamedata/configs/items/items/items_devices.ltx),
+[shader settings](https://github.com/Grokitach/Stalker_GAMMA/blob/main/G.A.M.M.A/modpack_patches/gamedata/shaders/r3/night_vision.h) and
+[script](https://github.com/Grokitach/Stalker_GAMMA/blob/main/G.A.M.M.A/modpack_addons/Shaders%20cumulative%20pack%20for%20GAMMA/gamedata/scripts/z_beefs_nvgs.script).
+
+| | Gen 1 | Gen 2 | Gen 3 |
+|---|---|---|---|
+| Price, tier | 19,650, tier 3 | 24,553, tier 4 | 31,431, tier 5 |
+| Shape, by default | one circle | two circles | four circles in a row |
+| Edge softness | 0.10 | 0.08 | 0.05 |
+| Sees to | 250 m | 400 m | 600 m |
+| Blur, near / far | 0.95 / 0.25 | 0.8 / 0.2 | 0.6 / 0.1 |
+| Bloom starts at | 0.11 | 0.18 | 0.29 |
+| Sparkle, chance a pixel | 0.10% | 0.07% | 0.05% |
+| Grain | 0.15 | 0.15 | 0.15 |
+| Colour | 0.4, 1, 0.1 yellow-green | 0.3, 1, 0.3 green | 0.1, 1, 0.8 cyan |
+| Gain | 0.5 to 2, set by the player | same | same |
+
+So its tiers differ by shape, edge, sharpness, reach and how soon lights wash out, not by grain. It switches on with a vignette opening while the tube flips down.
+We have the same order in all of these. Its shader is its author's work: nothing is copied.
+
+## Prices
+
+Stock prices: first guns 4-6, act 1 guns 10-20, act 2 guns 20-35, camouflage suit 45, the dearest thing in the shop. Story missions pay 15-40 each, 440 in all.
+Weapon Customization asks 12-40 for scope mounts, 20-35 for holographic sights, 45-60 for suppressors.
+`availability`: [0 from the tutorial, 1 after it, 2 from act 2](https://github.com/jbebe/farcry-sdk/blob/main/docs/docs/modding/guide/shop.md).
+
+| Item | Shop id | Diamonds | Availability |
+|---|---|---|---|
+| PNV-57E | `nvg gen1` | 10 | 1 |
+| AN/PVS-5 | `nvg gen2` | 20 | 1 |
+| AN/PVS-7D | `nvg gen3` | 35 | 1 |
+| Thermal-Eye X200xp | `thermal low` | 30 | 1 |
+| AN/PVS-15 | `nvg gen3 dual` | 50 | 2 |
+| Thermal-Eye Renegade-320 | `thermal high` | 60 | 2 |
+| AN/PSQ-20 | `nvg fusion` | 90 | 2 |
+| Night vision scope module | `nvg scope module` | 30 | 1 |
+| Thermal scope module | `thermal scope module` | 55 | 2 |
+
+All nine cost 380. The PSQ-20 is dear on purpose: [first issued in April 2008, at $10,000 to $18,000](https://en.wikipedia.org/wiki/AN/PSQ-20).
