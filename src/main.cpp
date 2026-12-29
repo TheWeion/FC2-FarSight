@@ -26,14 +26,17 @@ namespace {
     static_assert(std::size(kKeyNames) == std::size(kKeys));
     enum : uint32_t { kGoggleKey = 0, kPaletteKey = 1, kDropKey = 3 };
 
-    int g_goggleKey = kKeys[kGoggleKey];
-    int g_paletteKey = kKeys[kPaletteKey];
-    int g_dropKey = kKeys[kDropKey];
+    // Places in the lists above.
+    uint32_t g_goggleKey = kGoggleKey;
+    uint32_t g_paletteKey = kPaletteKey;
+    uint32_t g_dropKey = kDropKey;
     bool g_detection = true;
 
     Controls g_controls;
     Device g_powered = kNone;
     float g_seconds = 0.0f;
+    float g_on = 0.0f;
+    bool g_shutter = false;
 
     // CXGame, once a frame and as the world unloads.
     using GameFn = void(__fastcall*)(void* game, void* unused);
@@ -56,7 +59,6 @@ namespace {
         }
     }
 
-    // On once they are before the eyes, off as they leave them.
     void SetPower(Device device) {
         if (device == g_powered) {
             return;
@@ -64,6 +66,21 @@ namespace {
         Sound::Play(device != kNone ? Sound::Cue::PowerOn : Sound::Cue::PowerOff, device != kNone ? device : g_powered);
         Sound::Hum(device);
         g_powered = device;
+        g_on = 0.0f;
+        g_shutter = false;
+    }
+
+    // Heard as the picture freezes.
+    void TickShutter(float seconds) {
+        if (g_powered == kNone) {
+            return;
+        }
+        g_on += seconds;
+        const bool closed = g_controls.mode != Mode::NightVision && Screen::ShutterClosed(g_on);
+        if (closed && !g_shutter) {
+            Sound::Play(Sound::Cue::Shutter, g_powered);
+        }
+        g_shutter = closed;
     }
 
     void Tick(float seconds) {
@@ -74,8 +91,9 @@ namespace {
         if (event != Event::Drop || Gear::Drop(g_controls.pick)) {
             PlayEvent(event);
         }
-        const bool on = g_controls.wearing != kNone && g_controls.lowered >= 1.0f;
+        const bool on = g_controls.wearing != kNone && g_controls.lowered >= Screen::kSwitch;
         SetPower(on ? g_controls.wearing : kNone);
+        TickShutter(seconds);
         Scope::Tick();
         const Screen::Lens lens = Scope::Lens();
         // A purely thermal picture has its night vision tube, lamp and all, switched off.
@@ -83,7 +101,7 @@ namespace {
         Detect::Update(tube && g_detection ? SpecOf(g_controls.wearing).emission : Emission{});
         Heat::Want((on && g_controls.mode != Mode::NightVision) || (lens.radius > 0.0f && lens.module == Module::Thermal));
         Screen::Set({g_controls.wearing, g_controls.lowered, g_controls.mode, g_controls.palette, g_controls.picking,
-                     g_controls.pick, carried, lens, g_seconds});
+                     g_controls.pick, carried, lens, g_seconds, kKeyNames[g_dropKey], g_on});
     }
 
     void __fastcall UpdateDetour(void* game, void* unused) {
@@ -99,6 +117,8 @@ namespace {
     void __fastcall UnloadWorldDetour(void* game, void* unused) {
         g_controls = {};
         g_powered = kNone;
+        g_on = 0.0f;
+        g_shutter = false;
         Sound::Stop();
         Detect::Unload();
         Scope::Unload();
@@ -109,8 +129,8 @@ namespace {
     }
 
     void OnKey(const FCSE_SettingValue* value, void* key) {
-        *static_cast<int*>(key) = kKeys[value->asChoice];
-        Input::SetKeys(g_goggleKey, g_paletteKey, g_dropKey);
+        *static_cast<uint32_t*>(key) = value->asChoice;
+        Input::SetKeys(kKeys[g_goggleKey], kKeys[g_paletteKey], kKeys[g_dropKey]);
     }
     void OnDetection(const FCSE_SettingValue* value, void*) { g_detection = value->asCheckbox; }
     void OnSound(const FCSE_SettingValue* value, void*) { Sound::SetOn(value->asCheckbox); }

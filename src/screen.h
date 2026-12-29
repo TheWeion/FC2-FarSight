@@ -23,7 +23,20 @@ struct Look {
     uint32_t carried = 0;
     Lens lens;
     float seconds = 0; // since the game started, for noise and the thermal frame rate
+    const char* dropKey = "Backspace"; // its name, for the picker's hint
+    float on = 0; // seconds since the worn pair was switched on, 0 while off
 };
+
+// How far down the housing's tilt switch turns the pair on, and off again on the way up.
+inline constexpr float kSwitch = 0.5f;
+
+// Whether a thermal core's shutter is down, `on` seconds after it was switched on: the picture freezes and the
+// shutter is heard. Twice as it settles, then every 45 s.
+constexpr bool ShutterClosed(float on) {
+    const float at = on < 10.0f ? on - (on < 5.0f ? 1.5f : 6.0f)
+                                : on - 45.0f * static_cast<float>(static_cast<int>(on / 45.0f));
+    return on >= 1.5f && at >= 0.0f && at < 0.45f;
+}
 
 // Hooks the frame: the one place that owns EndScene and the device's reset. It calls Heat and Goggles.
 bool Install();
