@@ -497,7 +497,7 @@ namespace {
 
     constexpr float kFlameX = 2.0f;
     // The frame's passes in the engine's order.
-    void Frame(const View& main, const View& reflection, const View& scope) {
+    void Frame(const View& main, const View& reflection, const View& scope, const View& late) {
         Begin(reflection, 0.0f, 1.0f, true);
         World(0);
         EndPass();
@@ -536,6 +536,13 @@ namespace {
             Box(57 | Bit(32) | Bit(40), FromEye(-2.0f, 20.0f, 3.0f), {-1, 0, -1}, {1, 0.001f, 1}, {2.0f, 0.9f, 0.2f, 1}, g_flame);
             EndPass();
         }
+        // With water in sight the game ends another pass as far away and as wide, in another format, with little in it.
+        Begin(late, 0.0f, 1.0f, true);
+        g_device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+        Box(83, FromEye(0, 0, 0), {-9.0f, 10.0f, -1.2f}, {-3.0f, 30.0f, -1.199f}, {0.1f, 0.2f, 0.3f, 1}, g_flat);
+        EndPass();
+        Begin(late, 0.999f, 1.0f, false);
+        EndPass();
         IDirect3DSurface9* back = nullptr;
         g_device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back);
         g_device->StretchRect(main.colour, nullptr, back, nullptr, D3DTEXF_NONE);
@@ -609,13 +616,14 @@ namespace {
         const View main = MakeView(kWidth, kHeight, samples, format);
         const View reflection = MakeView(512, 512, D3DMULTISAMPLE_NONE, D3DFMT_A8R8G8B8);
         const View scope = MakeView(kWidth / 2, kHeight / 2, samples, format);
+        const View late = MakeView(kWidth, kHeight, samples, D3DFMT_X8R8G8B8);
         for (int i = 0; i < 30; i++) {
             Shoot();
         }
         Wait(0.1f, true);
         // Twice: the first frame does not know yet which view is the widest.
-        Frame(main, reflection, scope);
-        Frame(main, reflection, scope);
+        Frame(main, reflection, scope, late);
+        Frame(main, reflection, scope, late);
         const Picture picture = Read(file);
         Expect("sky", picture.At(FromEye(-1.0f, 10.0f, 4.0f)), 0.0f, 0.12f);
         Expect("the very corner", picture.red[0] / 255.0f, 0.0f, 0.12f);
@@ -651,7 +659,7 @@ namespace {
             Wait(0.1f, true);
             Field<float>(g_weather, 0x260) = 3.0f * 3600.0f;
             Wait(0.1f, true);
-            Frame(main, reflection, scope);
+            Frame(main, reflection, scope, late);
             const Picture night = Read((std::string(file) + ".night.png").c_str());
             Expect("ground at 3 in the morning", night.At(FromEye(-1.2f, 6.0f, -1.6f)), 0.12f, 0.32f);
             Expect("water, warmer than the ground", night.At(FromEye(-5.0f, 18.0f, -1.2f)), 0.3f, 0.4f);
@@ -673,7 +681,7 @@ namespace {
         Field<void*>(g_wrapper, 0x38) = g_device;
         assert(g_draws.empty());
 
-        for (const View& view : {main, reflection, scope}) {
+        for (const View& view : {main, reflection, scope, late}) {
             view.colour->Release();
             view.depth->Release();
         }

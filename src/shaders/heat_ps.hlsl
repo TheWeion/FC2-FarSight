@@ -13,10 +13,13 @@ float Light(float2 uv) { return dot(clamp(tex2Dlod(scene, float4(uv, 0.0, 0.0)).
 float4 main(float2 pixel : VPOS) : COLOR
 {
     float2 uv = (pixel + 0.5) * picture.xy;
+    float here = Light(uv);
     float mean = 0.0;
     for (int i = 0; i < 8; i++) {
-        mean += Light(uv + kRound[i] * picture.xy * picture.z) / 8.0;
+        // Quite black is where the first person's gun will be, which has no colour yet: it is no edge.
+        float beside = Light(uv + kRound[i] * picture.xy * picture.z);
+        mean += (beside > 0.0 ? beside : here) / 8.0;
     }
-    float relief = clamp(log2((Light(uv) + 0.004) / (mean + 0.004)), -1.5, 1.5);
+    float relief = here > 0.0 ? clamp(log2((here + 0.004) / (mean + 0.004)), -1.5, 1.5) : 0.0;
     return float4(saturate(warmth.x + warmth.y * relief).xxx, 1.0);
 }

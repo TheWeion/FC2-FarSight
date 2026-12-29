@@ -439,6 +439,7 @@ namespace {
     Ref<IDirect3DVertexShader9> g_quadShader;
     Ref<IDirect3DPixelShader9> g_heatShader;
     Ref<IDirect3DPixelShader9> g_spotShader;
+    Ref<IDirect3DStateBlock9> g_state;
 
     // The engine's device, and its two draw calls. A primitive's type is the engine's own number for it.
     using DrawIndexedFn = HRESULT(__fastcall*)(uint8_t* self, void* unused, uint32_t type, int32_t base, uint32_t least,
@@ -909,8 +910,7 @@ namespace {
 
     // Draws the heat of what was kept, over a new sky and ground when `whole`. All of the device's state is as it was after.
     void Render(IDirect3DDevice9* device, IDirect3DSurface9* scene, const IDirect3DSurface9* depth, bool whole) {
-        Ref<IDirect3DStateBlock9> state;
-        if (FAILED(device->CreateStateBlock(D3DSBT_ALL, state.Out()))) {
+        if (g_state != nullptr ? FAILED(g_state->Capture()) : FAILED(device->CreateStateBlock(D3DSBT_ALL, g_state.Out()))) {
             return;
         }
         Ref<IDirect3DSurface9> others[3];
@@ -968,7 +968,7 @@ namespace {
             }
         }
         // Last, as a new target takes the viewport and the scissors with it.
-        state->Apply();
+        g_state->Apply();
     }
 
     void Forget() {
@@ -1056,13 +1056,14 @@ void NightVision::Heat::PassEnded(IDirect3DDevice9* device) {
         device->GetViewport(&viewport);
         scene->GetDesc(&shape);
         if (depth != nullptr && viewport.MinZ >= kSkyNearest) {
-            const bool widest = viewport.Width >= (std::max)(g_width, g_lastWidth);
+            // The world's comes first. With water in sight one as wide follows it, which has none of the world in it.
+            const bool widest = viewport.Width >= g_lastWidth && (!g_fresh || viewport.Width > g_width);
             g_width = (std::max)(g_width, static_cast<UINT>(viewport.Width));
             if (widest && Make(device, shape)) {
                 g_depth = depth;
                 Render(device, scene, depth, true);
                 g_fresh = true;
-            } else {
+            } else if (depth != g_depth) {
                 std::erase_if(g_draws, [&](const Draw& draw) { return draw.depth == depth; });
             }
         } else if (g_fresh && depth == g_depth && !g_draws.empty()) {
@@ -1091,6 +1092,7 @@ void NightVision::Heat::Reset() {
     g_quadShader.Clear();
     g_heatShader.Clear();
     g_spotShader.Clear();
+    g_state.Clear();
 }
 
 IDirect3DTexture9* NightVision::Heat::Texture() { return g_fresh && g_wanted ? static_cast<IDirect3DTexture9*>(g_heat) : nullptr; }
