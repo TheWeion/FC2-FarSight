@@ -39,6 +39,7 @@ struct Controls {
     float going = -1.0f;     // where the last swing went, below 0 before the hand has made one
     int presses = 0;         // of the mode's button, or turns of its knob, still to be made
     float press = 0.0f;      // how far the one being made has got
+    unsigned pressed = 0;    // how many have been, for where the knob has got to
     float across = 0.0f;     // 0 the hand is for the housing, 1 for the mode's button or knob
     float held = 0.0f;
     bool was = false;

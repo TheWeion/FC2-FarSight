@@ -86,10 +86,11 @@ inline Turn Part(const Turn& turn, float share) {
 }
 
 // Which part of the arm a bone moves with.
-enum class Limb : uint8_t { None, Upper, Fore, Hand };
+enum class Limb : uint8_t { None, Upper, Elbow, Fore, Hand };
 
 struct Arm {
     int upper = -1, fore = -1, hand = -1;
+    int elbow = -1; // none on some
     int digits[5][3] = {{-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}}; // the thumb's joints first
     bool Whole() const {
         return upper >= 0 && fore >= 0 && hand >= 0 &&
@@ -102,7 +103,7 @@ inline constexpr const char* kDigitNames[] = {"Thumb", "Index", "Middle", "Ring"
 template <class Find>
 Arm FindArm(char side, Find find) {
     const std::string start = {side, ' '};
-    Arm arm = {find(start + kLimbNames[0]), find(start + kLimbNames[1]), find(start + kLimbNames[2]), {}};
+    Arm arm = {find(start + kLimbNames[0]), find(start + kLimbNames[1]), find(start + kLimbNames[2]), find(start + "Elbow")};
     for (int d = 0; d < 5; d++) {
         for (int j = 0; j < 3; j++) {
             arm.digits[d][j] = find(start + kDigitNames[d] + '0' + static_cast<char>('1' + j));
@@ -111,15 +112,15 @@ Arm FindArm(char side, Find find) {
     return arm;
 }
 
-// Each bone's, from the tree the bones hang in.
+// Each bone's, from the tree the bones hang in. The elbow's own, which carries the sleeve about it, hangs from the pelvis there.
 template <class Parent>
 std::vector<Limb> Limbs(const Arm& arm, int count, Parent parent) {
     std::vector<Limb> limbs(static_cast<size_t>(count), Limb::None);
     for (int i = 0; i < count; i++) {
         // shortcut: 64 deep, against a tree that is not one.
         for (int at = i, deep = 0; at >= 0 && at < count && deep < 64; at = parent(at), deep++) {
-            if (at == arm.upper || at == arm.fore || at == arm.hand) {
-                limbs[static_cast<size_t>(i)] = at == arm.hand ? Limb::Hand : at == arm.fore ? Limb::Fore : Limb::Upper;
+            if (at == arm.upper || at == arm.elbow || at == arm.fore || at == arm.hand) {
+                limbs[static_cast<size_t>(i)] = at == arm.hand ? Limb::Hand : at == arm.fore ? Limb::Fore : at == arm.elbow ? Limb::Elbow : Limb::Upper;
                 break;
             }
         }
@@ -177,11 +178,14 @@ void Bend(const Arm& arm, std::span<const Limb> limbs, const Goal& goal, Bone bo
         SetRow(m, 3, turn(Row(m, 3) - from) + now);
     };
     const Vec reach = wrist - elbow;
+    // Half of what the joint bends, as the game has it.
+    const Turn turnElbow = Then(turnUpper, Part(Then(Back(turnUpper), turnFore), 0.5f));
     for (size_t i = 0; i < limbs.size(); i++) {
         float* m = limbs[i] != Limb::None ? bone(static_cast<int>(i)) : nullptr;
         switch (limbs[i]) {
         case Limb::None: break;
         case Limb::Upper: move(m, turnUpper, shoulder, shoulder); break;
+        case Limb::Elbow: move(m, turnElbow, elbow, bend); break;
         case Limb::Fore: {
             const float share = std::clamp(Dot(Row(m, 3) - elbow, reach) / (fore * fore), 0.0f, 1.0f);
             move(m, Then(turnFore, About(axis, twist * share)), elbow, bend);
@@ -281,17 +285,30 @@ inline void Along(const float* thing, const float* was, const float* now, float*
 // What the right hand holds meanwhile. At a wheel or a mounted gun it stays where it is.
 enum class Held : uint8_t { Gun, Paper, Wheel };
 
+// The housing as the hand has it, from between the eyes: what it turns about, its left side once it is down, and how far up it is
+// stowed, in radians. By itself as the wearer sees it, where Goggles draws one that is much the same for all.
+struct Housing {
+    Vec hinge{0.0f, 0.07f, 0.075f}, side{-0.078f, 0.10f, -0.01f};
+    float up = 1.25f;
+};
+
+// One turn of the knob, a tenth of the whole so that its grips end where they began; done by this much of a press, the rest is
+// the hand going back for the next.
+inline constexpr float kDetent = 0.62831853f, kTurned = 0.6f;
+
 // How far everything has got: Controls has the same.
 struct Motion {
     Held held = Held::Gun;
     float reach = 0.0f, lowered = 0.0f;
-    // The button or knob, from the eye: right, ahead, up; how far the hand is over to it from the housing, and through one press.
+    // The button or knob, from between the eyes: right, ahead, up; how far the hand is over to it from the housing, and through one press.
     bool knob = false;
     Vec control{};
     float across = 0.0f, press = 0.0f;
+    Vec turned{}; // it and the hand at it, from how it is on the housing: an axis times its angle
+    Housing housing{};
 };
 
-// The right hand's turn about its wrist and the wrist's way. `camera` is the view's own bone: right, ahead and up, then the eye.
+// The right hand's turn about its wrist and the wrist's way. `camera` is the wearer's view: right, ahead and up, then between his eyes.
 struct Carry {
     Turn turn;
     Vec shift;
@@ -322,24 +339,26 @@ inline Goal ToGoggles(const float* camera, const Motion& motion, Vec wrist, Vec 
     const auto turned = [](Turn turn, Vec v, Vec about) { return about + turn(v - about); };
     const float way = Smooth(motion.reach), over = Smooth(motion.across);
     // The housing's left side, which swings about the hinge at the brow; the hand gives half way.
-    const float up = 1.25f * (1.0f - Smooth(motion.lowered));
+    const Housing& on = motion.housing;
+    const float up = on.up * (1.0f - Smooth(motion.lowered));
     const Turn swing = About(Row(camera, 0), up), give = About(Row(camera, 0), 0.5f * up);
-    const Vec hinge = Row(camera, 3) + view(0.0f, 0.07f, 0.075f);
-    const Vec housing = hinge + swing(view(-0.078f, 0.030f, -0.085f));
+    const Vec side = on.side - on.hinge;
+    const Vec housing = Row(camera, 3) + view(on.hinge.x, on.hinge.y, on.hinge.z) + swing(view(side.x, side.y, side.z));
     // At the button the hand lies along the housing's left side with a finger over the top. The knob is on the right, so there it
     // comes round the front from below, thumb and finger either side of it.
     const Vec control = Row(camera, 3) + view(motion.control.x, motion.control.y, motion.control.z);
-    Vec fingersTo = Unit(Mix(give(view(0.34f, 0.52f, 0.78f)), motion.knob ? view(0.35f, -0.71f, 0.61f) : view(0.42f, 0.40f, 0.81f), over), {0, 0, 1});
-    const Vec facing = Mix(give(view(0.86f, -0.42f, -0.10f)), motion.knob ? view(-0.79f, -0.58f, -0.22f) : view(0.86f, -0.42f, -0.10f), over);
+    const Turn lies = About(Unit(view(motion.turned.x, motion.turned.y, motion.turned.z), {1, 0, 0}), Length(motion.turned));
+    Vec fingersTo = Unit(Mix(give(view(0.34f, 0.52f, 0.78f)), lies(motion.knob ? view(0.35f, -0.71f, 0.61f) : view(0.42f, 0.40f, 0.81f)), over), {0, 0, 1});
+    const Vec facing = Mix(give(view(0.86f, -0.42f, -0.10f)), lies(motion.knob ? view(-0.79f, -0.58f, -0.22f) : view(0.86f, -0.42f, -0.10f)), over);
     Vec palmTo = Unit(facing - fingersTo * Dot(facing, fingersTo), {1, 0, 0});
     // From the wrist, what is gripped lies along the fingers and off the palm; a fingertip's place is measured off the hand so laid.
     const Vec atHousing = housing - fingersTo * 0.095f - palmTo * 0.040f;
-    const Vec atControl = control + (motion.knob ? view(0.025f, 0.097f, -0.098f) : view(-0.092f, 0.004f, -0.105f));
+    const Vec atControl = control + lies(motion.knob ? view(0.025f, 0.097f, -0.098f) : view(-0.092f, 0.011f, -0.104f));
     Vec grip = Mix(atHousing, atControl, over);
     if (motion.knob) {
         // Round with the knob, and back with the fingers loose.
-        const float turn = motion.press < 0.6f ? Smooth(motion.press / 0.6f) : 1.0f - Smooth((motion.press - 0.6f) / 0.4f);
-        const Turn round = About(Row(camera, 0), (0.60f * turn - 0.25f) * over);
+        const float turn = Smooth(motion.press / kTurned) - Smooth((motion.press - kTurned) / (1.0f - kTurned));
+        const Turn round = About(lies(Row(camera, 0)), (kDetent * turn - 0.45f) * over);
         fingersTo = round(fingersTo);
         palmTo = round(palmTo);
         grip = turned(round, grip, control);
@@ -378,7 +397,7 @@ void Reach(const Arm (&arms)[2], std::span<const Limb> left, std::span<const Lim
     Bend(arms[0], left, goal, bone);
     // The fingers let go at once, open widest on the way and close as they arrive.
     const float press = std::clamp(motion.press, 0.0f, 1.0f);
-    const Hand control = motion.knob ? Mix(kPinch, kOpen, 0.35f * std::sin(3.1415927f * std::clamp((press - 0.6f) / 0.4f, 0.0f, 1.0f)))
+    const Hand control = motion.knob ? Mix(kPinch, kOpen, 0.35f * std::sin(3.1415927f * std::clamp((press - kTurned) / (1.0f - kTurned), 0.0f, 1.0f)))
                                      : Mix(kPoint, kPress, std::sin(3.1415927f * press));
     Shape(arms[0], Smooth(reach / 0.18f), std::clamp((reach - 0.70f) / 0.30f, 0.0f, 1.0f), Mix(kGrip, control, Smooth(motion.across)), bone);
 }

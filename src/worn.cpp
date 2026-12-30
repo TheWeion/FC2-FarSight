@@ -16,20 +16,26 @@ namespace {
     struct Models {
         const char* band;
         const char* optic;
+        const char* own = nullptr; // the piece of housing its wearer sees
+        const char* control = nullptr;
     };
     constexpr Models kModels[] = {
         {"NightVision.Worn_pnv57e_band", "NightVision.Worn_pnv57e_optic"},
         {"NightVision.Worn_pvs5_band", "NightVision.Worn_pvs5_optic"},
         {"NightVision.Worn_pvs7_band", "NightVision.Worn_pvs7_optic"},
         {"NightVision.Worn_pvs15_band", "NightVision.Worn_pvs15_optic"},
-        {"NightVision.Worn_thermal160_band", "NightVision.Worn_thermal160_optic"},
-        {"NightVision.Worn_thermal320_band", "NightVision.Worn_thermal320_optic"},
-        {"NightVision.Worn_psq20_band", "NightVision.Worn_psq20_optic"},
+        {"NightVision.Worn_thermal160_band", "NightVision.Worn_thermal160_optic", "NightVision.Worn_thermal160_mount",
+         "NightVision.Worn_thermal160_switch"},
+        {"NightVision.Worn_thermal320_band", "NightVision.Worn_thermal320_optic", "NightVision.Worn_thermal320_mount",
+         "NightVision.Worn_thermal320_switch"},
+        {"NightVision.Worn_psq20_band", "NightVision.Worn_psq20_optic", "NightVision.Worn_psq20_mount", "NightVision.Worn_psq20_switch"},
     };
     static_assert(std::size(kModels) == kDevices && std::size(Worn::kHinges) == kDevices);
-    constexpr uint32_t kHeadBone = FCSE::Crc32("Head");
+    constexpr uint32_t kHeadBone = FCSE::Crc32("Head"), kCameraBone = FCSE::Crc32("Camera");
 
-    Attachment g_band, g_optic;
+    Attachment g_band, g_optic, g_control;
+    Attachment g_own, g_ownControl;
+    float g_working = 0.0f;
     bool g_warned = false;
 
     // The graphic component's models and how many, and through a model its geometry's path, as its CRC-32.
@@ -73,35 +79,72 @@ namespace {
         }
     }
 
-    void UpdateOn(uint8_t* player, const uint8_t* pawn, Device wearing, float lowered) {
-        const bool seen = wearing != kNone && pawn != nullptr && !Player::FirstPerson(pawn);
+    // Beside his picture, and as close to the eye as the hand that works it.
+    void ShowOwn(Attachment& attachment, uint8_t* player, const char* archetype, const float (&matrix)[16], bool seen) {
+        if (uint8_t* entity = attachment.Show(player, archetype, kCameraBone, matrix)) {
+            if (seen) {
+                Attachment::DrawAs(player, entity);
+            } else {
+                Attachment::SetVisible(entity, false);
+            }
+        }
+    }
+
+    void UpdateOn(uint8_t* player, const uint8_t* pawn, const Controls& controls) {
+        const bool worn = controls.wearing != kNone && pawn != nullptr;
+        const bool own = worn && Player::FirstPerson(pawn), seen = worn && !own;
+        const Models models = worn ? kModels[static_cast<size_t>(controls.wearing)] : Models{};
+        float pressed[16], ownMount[16], ownControl[16];
+        const Control control = ControlOf(controls.wearing);
+        Worn::Pressed(control, controls.pressed, controls.press, pressed);
+        Worn::Own(control, ownMount);
+        ArmPose::Times(pressed, ownMount, ownControl);
+        // Made as he puts on a pair that has one, to be there when he reaches for it.
+        g_working = own && models.control != nullptr ? controls.across : 0.0f;
+        ShowOwn(g_own, player, models.own, ownMount, g_working > 0.0f);
+        ShowOwn(g_ownControl, player, models.control, ownControl, g_working > 0.0f);
+
         // Made only once he is seen from outside, and from then on hidden, not unmade, as he looks through his own eyes.
-        const bool made = seen || (wearing != kNone && pawn != nullptr && g_band.Entity() != nullptr);
+        const bool made = seen || (worn && g_band.Entity() != nullptr);
         const Worn::Wearer* wearer = made ? WearerOf(pawn) : nullptr;
         if (wearer == nullptr) {
             player = nullptr;
         }
-        const size_t index = player != nullptr ? static_cast<size_t>(wearing) : 0;
-        const Models models = player != nullptr ? kModels[index] : Models{};
-        const Worn::Hinge& hinge = Worn::kHinges[index];
-        float band[16] = {}, optic[16] = {};
+        float band[16] = {}, optic[16] = {}, switched[16] = {};
         if (wearer != nullptr) {
+            const Worn::Hinge& hinge = Worn::kHinges[static_cast<size_t>(controls.wearing)];
             Worn::Shifted(Worn::kHead, wearer->shift, band);
-            Worn::OpticMatrix(hinge.place, hinge.up, hinge.lift, band, lowered, optic);
+            Worn::OpticMatrix(hinge.place, hinge.up, hinge.lift, band, controls.lowered, optic);
+            ArmPose::Times(pressed, optic, switched);
         }
         Show(g_band, player, models.band, band, seen);
         Show(g_optic, player, models.optic, optic, seen);
+        Show(g_control, player, models.control, switched, seen);
     }
 }
 
 bool NightVision::Worn::Install() { return Attachment::Install(); }
 
-void NightVision::Worn::Update(Device wearing, float lowered) {
+void NightVision::Worn::Update(const Controls& controls) {
     uint8_t* player = Player::Entity();
-    UpdateOn(player, player != nullptr ? Player::Pawn(player) : nullptr, wearing, lowered);
+    UpdateOn(player, player != nullptr ? Player::Pawn(player) : nullptr, controls);
+}
+
+float NightVision::Worn::Working() { return g_working; }
+
+bool NightVision::Worn::Eyes(const uint8_t* pawn, Device device, float (&eyes)[16], ArmPose::Housing& housing) {
+    const Wearer* wearer = device != kNone ? WearerOf(pawn) : nullptr;
+    if (wearer == nullptr) {
+        return false;
+    }
+    Eyes(wearer->shift, eyes);
+    housing = HousingOf(kHinges[static_cast<size_t>(device)]);
+    return true;
 }
 
 void NightVision::Worn::Unload() {
-    g_band.Forget();
-    g_optic.Forget();
+    for (Attachment* one : {&g_band, &g_optic, &g_control, &g_own, &g_ownControl}) {
+        one->Forget();
+    }
+    g_working = 0.0f;
 }

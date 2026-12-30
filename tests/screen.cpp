@@ -859,6 +859,29 @@ int main(int argc, char** argv) {
                 }
             }
             Release(g_plain);
+            // His hand at the button or knob is seen beside the picture, and what else is round it stays as dark as it was.
+            for (const auto& [name, device] : {std::pair{"thermallow", Device::ThermalLow}, std::pair{"fusion", Device::Fusion}}) {
+                const Control control = ControlOf(device);
+                const auto& own = control.own;
+                const auto high = static_cast<float>(height);
+                const UINT x = width / 2 + static_cast<int>(0.866f * own[0] / own[1] * high), y = height / 2 - static_cast<int>(0.866f * own[2] / own[1] * high);
+                const auto light = [&](UINT atX) {
+                    int sum = 0;
+                    for (UINT i = 0; i < 40; i++) {
+                        const uint32_t pixel = PixelAt(atX + i, y);
+                        sum += static_cast<int>((pixel >> 16 & 0xFF) + (pixel >> 8 & 0xFF) + (pixel & 0xFF));
+                    }
+                    return sum / 12; // in tenths, as it is dark there
+                };
+                Screen::Look look = wear(device, Mode::Thermal);
+                Run(to + "idle-" + name + size + ".png", scene, 1.5f, look);
+                const int before = light(x), other = light(width - x);
+                look.working = 1.0f;
+                Run(to + "working-" + name + size + ".png", scene, 1.5f, look);
+                const int now = light(x), otherNow = light(width - x);
+                std::printf("  a hand at its control, %s: %d becomes %d, and %d stays %d on the other side\n", name, before, now, other, otherNow);
+                assert(now > before + 60 && std::abs(other - otherNow) < 15);
+            }
             // A thermal pair has its picture as it is switched on, as bright as it will be.
             const auto row = [&] {
                 std::vector<int> greens;

@@ -127,6 +127,7 @@ Controls::Event Controls::Tick(float seconds, const Keys& keys, uint32_t carried
         if (press >= 1.0f) {
             press = 0.0f;
             presses--;
+            pressed++;
         }
     } else if (reach >= 1.0f && across <= 0.0f && lowered != goal) {
         if (event == Event::None && goal != going) {

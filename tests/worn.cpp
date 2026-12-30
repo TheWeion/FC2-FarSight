@@ -9,15 +9,23 @@ namespace {
     struct Slot {
         const char* archetype = nullptr;
         bool visible = false;
+        uint32_t bone = 0;
         float place[3] = {};
+        float ahead[3] = {};
         uint8_t entity[4] = {};
         bool loaded = false;
     };
-    Slot g_slots[2];
+    Slot g_slots[5];
     uint8_t g_playerEntity[4], g_pawn[0x20], g_data[0x600], g_graphic[0x40], g_model[0x40], g_helper[0x20], g_geometry[0x20];
     uint8_t* g_pawnNow = g_pawn;
     uint8_t* g_models[2] = {nullptr, g_model};
-    size_t Index(const Attachment* attachment) { return attachment == &g_optic; }
+    size_t Index(const Attachment* attachment) {
+        const Attachment* const all[] = {&g_band, &g_optic, &g_control, &g_own, &g_ownControl};
+        return static_cast<size_t>(std::find(std::begin(all), std::end(all), attachment) - std::begin(all));
+    }
+    Slot& Of(const uint8_t* entity) {
+        return *std::find_if(std::begin(g_slots), std::end(g_slots), [&](const Slot& slot) { return slot.entity == entity; });
+    }
     void View(bool own) { Field<uint8_t>(g_data, Player::kEffectiveFlags) = own ? Player::kFirstPerson : 0; }
 }
 
@@ -26,17 +34,19 @@ Attachment::Attachment() = default;
 bool Attachment::Install() { return true; }
 void Attachment::Forget() { g_slots[Index(this)] = {}; }
 uint8_t* Attachment::Entity() const { return g_slots[Index(this)].loaded ? g_slots[Index(this)].entity : nullptr; }
-void Attachment::SetVisible(uint8_t* entity, bool visible) { g_slots[entity == g_slots[1].entity].visible = visible; }
+void Attachment::SetVisible(uint8_t* entity, bool visible) { Of(entity).visible = visible; }
+void Attachment::DrawAs(uint8_t*, uint8_t* entity) { Of(entity).visible = true; }
 uint8_t* Attachment::Show(uint8_t* parent, const char* archetype, uint32_t bone, const float (&matrix)[16]) {
     Slot& slot = g_slots[Index(this)];
     if (parent == nullptr || archetype == nullptr) {
         slot = {};
         return nullptr;
     }
-    assert(bone == FCSE::Crc32("Head"));
+    assert(bone == (Index(this) < 3 ? FCSE::Crc32("Head") : FCSE::Crc32("Camera")));
     slot.loaded = slot.archetype == archetype; // the frame after it is asked for
     slot.archetype = archetype;
     std::copy_n(matrix + 12, 3, slot.place);
+    std::copy_n(matrix + 4, 3, slot.ahead);
     return Entity();
 }
 
@@ -46,7 +56,12 @@ int main() {
     Field<void*>(g_graphic, kModelList) = g_models;
     Field<uint32_t>(g_graphic, kModelCount) = 2;
     Field<void*>(g_model, kHelper) = g_helper;
-    const auto update = [&](Device device, float lowered) { UpdateOn(g_playerEntity, g_pawnNow, device, lowered); };
+    Controls controls;
+    const auto update = [&](Device device, float lowered) {
+        controls.wearing = device;
+        controls.lowered = lowered;
+        UpdateOn(g_playerEntity, g_pawnNow, controls);
+    };
 
     // Looking through his own eyes nothing is made.
     View(true);
@@ -78,6 +93,24 @@ int main() {
     View(false);
     update(Device::Fusion, 1.0f);
     assert(std::string(g_slots[1].archetype) == "NightVision.Worn_psq20_optic");
+    // Its knob is on it, and goes round with his hand; others have none.
+    update(Device::Fusion, 1.0f);
+    assert(std::string(g_slots[2].archetype) == "NightVision.Worn_psq20_switch" && g_slots[2].visible && !g_slots[3].visible && Worn::Working() == 0.0f);
+    const float still = g_slots[2].ahead[0];
+    controls.across = 1.0f;
+    controls.press = 0.5f;
+    update(Device::Fusion, 1.0f);
+    assert(std::fabs(g_slots[2].ahead[0] - still) > 0.1f && !g_slots[4].visible);
+    // To himself it is there beside the picture, only while his hand is over at it.
+    View(true);
+    update(Device::Fusion, 1.0f);
+    assert(!g_slots[2].visible && g_slots[3].visible && g_slots[4].visible && Worn::Working() == 1.0f);
+    controls.across = 0.0f;
+    update(Device::Fusion, 1.0f);
+    assert(g_slots[3].loaded && !g_slots[3].visible && !g_slots[4].visible);
+    controls.across = 1.0f;
+    update(Device::Gen3, 1.0f);
+    assert(g_slots[3].archetype == nullptr && g_slots[4].archetype == nullptr && Worn::Working() == 0.0f);
     update(kNone, 0.0f);
     assert(g_slots[0].archetype == nullptr && g_slots[1].archetype == nullptr);
     std::puts("worn: ok");

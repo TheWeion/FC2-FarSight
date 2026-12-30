@@ -1,7 +1,8 @@
 """The goggles on the player's head: the harness reshaped round the playable mercenaries' own heads and the housing that
 turns about its hinge, made of the same pieces as the ones lying down and so with their maps.
 blender -b -P art/worn.py -- <work folder>, with every body in <work folder>/bodies as jackall-cli packs it.
-Writes <name>_band.fc2model and <name>_optic.fc2model there, and src/worn_data.h."""
+Writes <name>_band.fc2model and <name>_optic.fc2model there, for a pair that changes its picture also <name>_switch, what does,
+and <name>_mount, the piece of housing it is on, which the wearer sees; and src/worn_data.h."""
 import json
 import math
 import os
@@ -19,7 +20,7 @@ from mathutils.bvhtree import BVHTree
 
 import devices
 import export
-from kit import BAND, OPTIC, Kit
+from kit import BAND, OPTIC, SWITCH, Kit
 
 HEADER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "worn_data.h")
 HEADS = ("andrehyppolite", "frankbilders", "hakimechebbi", "josipidromeno", "martyalencar", "paulferenc", "quarbani", "warrenclyde", "xianyongbai")
@@ -34,6 +35,8 @@ FITTED = {"frankbilders": (-4, 0), "hakimechebbi": (3, 0), "paulferenc": (0, 7),
 STOWED = {"pnv57e": (112, (0, 0, 0)), "pvs5": (17, (0, 3, 3)), "pvs7": (112, (0, 0, 0)), "pvs15": (112, (0, 0, 0)),
           "thermal160": (112, (0, 0, 0)), "thermal320": (112, (0, 0, 0)), "psq20": (112, (0, 0, 0))}
 MONOCULARS = ("thermal160", "thermal320", "psq20")
+# How much of the housing about its button or knob the wearer sees as he works it: in the kit's millimetres, from one corner to another.
+MOUNTS = {"thermal160": ((-50, 87, 10), (12, 122, 28)), "thermal320": ((-60, 34, -4), (-4, 78, 34)), "psq20": ((27, 65, -20), (44, 91, 44))}
 BROW, BEND = 66.0, 0.0085
 # How deep the forehead sits in the plate's cushion, where it comes furthest.
 PRESSED = 4.0
@@ -231,7 +234,7 @@ class Fit:
 def pieces(name, kit):
     """The kit's faces nothing of their own part covers, by order: what of the band the optic hides shows when it is up."""
     whole, shown = kit.bm, {}
-    for part in (OPTIC, BAND):
+    for part in (OPTIC, BAND, SWITCH):
         kit.bm = whole.copy()
         layer, order = kit.bm.faces.layers.int["part"], kit.bm.faces.layers.int["order"]
         bmesh.ops.delete(kit.bm, geom=[f for f in kit.bm.faces if f[layer] != part], context="FACES")
@@ -266,7 +269,8 @@ def shape(name, work, fit):
     kit.bm.normal_update()
     known = np.array(sorted(maps))
     made, bare = {}, 0
-    for part, stem in ((BAND, "band"), (OPTIC, "optic")):
+    stems = [(BAND, "band"), (OPTIC, "optic")] + ([(SWITCH, "switch"), (OPTIC, "mount")] if name in MOUNTS else [])
+    for part, stem in stems:
         bm = kit.bm.copy()
         index, layer, chart = bm.faces.layers.int["order"], bm.faces.layers.int["part"], bm.loops.layers.uv["UVMap"]
         bmesh.ops.delete(bm, geom=[f for f in bm.faces if f[index] not in shown[part]], context="FACES")
@@ -280,6 +284,11 @@ def shape(name, work, fit):
                 here = maps[int(known[np.abs(known - face[index]).argmin()])]
             for i, loop in enumerate(face.loops):
                 loop[chart].uv = here[i % len(here)]
+        if stem == "mount":
+            for corner, way in zip(MOUNTS[name], (-1, 1)):
+                for i in range(3):
+                    at, out = Vector(corner) + Vector((fit.aside, 0, 0)), Vector([way * (i == j) for j in range(3)])
+                    bmesh.ops.bisect_plane(bm, geom=[*bm.verts, *bm.edges, *bm.faces], plane_co=at, plane_no=out, clear_outer=True)
         for edge in bm.edges:
             if len(edge.link_faces) == 2 and (edge.calc_face_angle(0) > math.radians(38) or edge.link_faces[0].material_index != edge.link_faces[1].material_index):
                 edge.smooth = False
@@ -312,7 +321,7 @@ def covered(name, made, heads, middle):
     assert max(worst.values()) < 0.03, "more than the cushions is under the skin"
 
 
-def header(heads, base, hinges):
+def header(heads, base, hinges, sides):
     def row(values):
         return ", ".join(f"{v:.6f}f" for v in values)
     bone = heads[0].bone.to_3x3()
@@ -323,14 +332,15 @@ def header(heads, base, hinges):
              "// Head bone's place) into the Head bone's own, which run up, ahead and to the left.",
              "inline constexpr float kHead[16] = {"]
     lines += [f"    {row(bone[i])}, 0.0f," for i in range(3)] + ["    0.0f, 0.0f, 0.0f, 1.0f,", "};", "",
-              "// What the optic turns about; how far up it is stowed, in radians about x, its front rising; and how far it moves",
-              "// besides when it is, in metres. By Device.",
-              "struct Hinge {", "    float place[3];", "    float up;", "    float lift[3];", "};",
+              "// Between the eyes, in the same axes.", f"inline constexpr float kEyes[3] = {{{row(base / 1000)}}};", "",
+             "// What the optic turns about; how far up it is stowed, in radians about x, its front rising; and how far it moves",
+              "// besides when it is, in metres; and its left side, where a hand takes it. By Device.",
+              "struct Hinge {", "    float place[3];", "    float up;", "    float lift[3];", "    float side[3];", "};",
               f"inline constexpr Hinge kHinges[{len(hinges)}] = {{"]
     for name, hinge in hinges.items():
         angle, lift = STOWED[name]
         place = (Vector(hinge) + base) / 1000
-        lines.append(f"    {{{{{row(place)}}}, {math.radians(angle):.6f}f, {{{row(v / 1000 for v in lift)}}}}}, // {name}")
+        lines.append(f"    {{{{{row(place)}}}, {math.radians(angle):.6f}f, {{{row(v / 1000 for v in lift)}}}, {{{row(sides[name] + base / 1000)}}}}}, // {name}")
     lines += ["};", "", "// How far each playable character's brow is from where the models have it, in the models' axes: added to both before",
               "// kHead. `model` is in the path of his body, graphics\\actors\\buddy_<model>\\<model>.xbg.",
               "struct Wearer {", "    const char* model;", "    float shift[3];", "};", f"inline constexpr Wearer kWearers[{len(heads)}] = {{"]
@@ -345,20 +355,22 @@ def main(work):
     heads = [Head(work, name) for name in HEADS]
     base = Vector([(min(h.origin[i] for h in heads) + max(h.origin[i] for h in heads)) / 2 for i in range(3)])
     print("ORIGINS", {h.name: [round(v, 1) for v in h.origin - base] for h in heads}, "about", [round(v, 1) for v in base])
-    hinges = {}
+    hinges, sides = {}, {}
     for name in devices.OBJECTS:
-        if name.startswith("module"):
+        if name not in STOWED:
             continue
         fit = Fit(heads, name)
         made = shape(name, work, fit)
         hinges[name] = fit.hinge
         covered(name, made, heads, sum(h.origin.y for h in heads) / len(heads) + fit.axis)
-        total = sum(len(p.vertices) - 2 for o in made.values() for p in o.data.polygons)
+        # Its middle ahead, level with the eyes.
+        sides[name] = Vector((min(v.co.x for v in made["optic"].data.vertices if 0.07 < v.co.y < 0.1 and v.co.z < 0.05), 0.085, 0))
+        total = sum(len(p.vertices) - 2 for stem, o in made.items() if stem != "mount" for p in o.data.polygons)
         for stem, obj in made.items():
             obj.data.transform(Matrix.Translation(base / 1000))
             own = sum(len(p.vertices) - 2 for p in obj.data.polygons)
             export.write(work, name, f"{name}_{stem}", obj, int(min(1, export.FULL / total) * own), maps=False)
-    header(heads, base, hinges)
+    header(heads, base, hinges, sides)
     bpy.ops.wm.save_as_mainfile(filepath=f"{work}/worn.blend", compress=True)
 
 

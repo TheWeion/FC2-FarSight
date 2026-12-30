@@ -12,21 +12,25 @@ inline constexpr float kHead[16] = {
     0.0f, 0.0f, 0.0f, 1.0f,
 };
 
+// Between the eyes, in the same axes.
+inline constexpr float kEyes[3] = {0.000000f, 0.117532f, 0.107812f};
+
 // What the optic turns about; how far up it is stowed, in radians about x, its front rising; and how far it moves
-// besides when it is, in metres. By Device.
+// besides when it is, in metres; and its left side, where a hand takes it. By Device.
 struct Hinge {
     float place[3];
     float up;
     float lift[3];
+    float side[3];
 };
 inline constexpr Hinge kHinges[7] = {
-    {{0.000000f, 0.137532f, 0.173812f}, 1.954769f, {0.000000f, 0.000000f, 0.000000f}}, // pnv57e
-    {{0.000000f, -0.138553f, 0.101812f}, 0.296706f, {0.000000f, 0.003000f, 0.003000f}}, // pvs5
-    {{0.000000f, 0.143532f, 0.176812f}, 1.954769f, {0.000000f, 0.000000f, 0.000000f}}, // pvs7
-    {{0.000000f, 0.143532f, 0.176812f}, 1.954769f, {0.000000f, 0.000000f, 0.000000f}}, // pvs15
-    {{0.000000f, 0.143532f, 0.176812f}, 1.954769f, {0.000000f, 0.000000f, 0.000000f}}, // thermal160
-    {{0.000000f, 0.143532f, 0.176812f}, 1.954769f, {0.000000f, 0.000000f, 0.000000f}}, // thermal320
-    {{0.000000f, 0.143532f, 0.176812f}, 1.954769f, {0.000000f, 0.000000f, 0.000000f}}, // psq20
+    {{0.000000f, 0.137532f, 0.173812f}, 1.954769f, {0.000000f, 0.000000f, 0.000000f}, {-0.062900f, 0.202532f, 0.107812f}}, // pnv57e
+    {{0.000000f, -0.138553f, 0.101812f}, 0.296706f, {0.000000f, 0.003000f, 0.003000f}, {-0.059698f, 0.202532f, 0.107812f}}, // pvs5
+    {{0.000000f, 0.143532f, 0.176812f}, 1.954769f, {0.000000f, 0.000000f, 0.000000f}, {-0.057895f, 0.202532f, 0.107812f}}, // pvs7
+    {{0.000000f, 0.143532f, 0.176812f}, 1.954769f, {0.000000f, 0.000000f, 0.000000f}, {-0.057972f, 0.202532f, 0.107812f}}, // pvs15
+    {{0.000000f, 0.143532f, 0.176812f}, 1.954769f, {0.000000f, 0.000000f, 0.000000f}, {-0.029500f, 0.202532f, 0.107812f}}, // thermal160
+    {{0.000000f, 0.143532f, 0.176812f}, 1.954769f, {0.000000f, 0.000000f, 0.000000f}, {-0.028897f, 0.202532f, 0.107812f}}, // thermal320
+    {{0.000000f, 0.143532f, 0.176812f}, 1.954769f, {0.000000f, 0.000000f, 0.000000f}, {-0.002000f, 0.202532f, 0.107812f}}, // psq20
 };
 
 // How far each playable character's brow is from where the models have it, in the models' axes: added to both before

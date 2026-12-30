@@ -3,7 +3,7 @@ import math
 
 from mathutils import Matrix, Vector
 
-from kit import BAND, OPTIC, TAU, Kit, oval, place, smooth
+from kit import BAND, OPTIC, SWITCH, TAU, Kit, oval, place, smooth
 
 # Cells of the lens texture.
 GREEN, AMBER, GERMANIUM, INFRARED = range(4)
@@ -423,6 +423,7 @@ def thermal160(k):
     # Buttons at the back of the top.
     k.slab(oval(44, 15, 3, 24), 0, 1.6, "rubber", place((0, 101, 21.6), (0, -0.16, 1)), 0.7)
     for x in (-14, 0, 14):
+        k.part = SWITCH if x == -14 else OPTIC
         k.lathe([(0, 4), (3, 4), (3.8, 3.2)], "rubber", place((x, 101, 22), (0, -0.16, 1)), 14)
     # Bracket: under the tripod thread, up the left side, over to the mount.
     k.sweep([(14, 72, -27), (-50, 72, -27), (-59, 72, -18), (-59, 72, 27), (-50, 72, 36), (17, 72, 36)],
@@ -470,7 +471,9 @@ def thermal320(k):
     k.lens(17.9, 16.8, AMBER, place(), facing=-1, bulge=0.1)
     # Controls on the rear top deck.
     for x, y in ((-28, 0), (-28, 12)):
+        k.part = SWITCH if y else OPTIC
         k.lathe([(0, 4), (2, 4), (2.8, 3.2)], "rubber", place((x, 40 + y, 28.8), (-0.7, 0, 1)), 14)
+    k.part = OPTIC
     battery(k, (-47, 44, -10), (0, 1, 0), 12.5, 54, "desert")
     k.box((13, 60, 15), (-37, 74, -10), "desert", 2)
     side = Matrix.Translation((50, 80, 0)) @ Matrix.Rotation(math.radians(90), 4, "Y")
@@ -505,7 +508,9 @@ def psq20(k):
     k.lens(2.8, 94.8, INFRARED, place((22, 0, 30)), count=10)
     eyepiece(k, 0, 0, 38, 20, 9)
     # Mode knob and the smaller brightness one at the right, the plugged port at the left.
+    k.part = SWITCH
     knob(k, (29.6, 78, 6), (1, 0, 0), 10.5, 11, 10)
+    k.part = OPTIC
     knob(k, (29.6, 74, 33), (1, 0, 0), 6.6, 8, 8)
     k.lathe([(0, 7), (3, 7), (4.4, 5.6)], "rubber", place((-29.6, 80, 6), (-1, 0, 0)), 16)
     k.box((2.4, 5, 17), (-30.6, 80, 14), "rubber", 0.8)

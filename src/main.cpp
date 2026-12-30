@@ -107,7 +107,7 @@ namespace {
         SetPower(on ? g_controls.wearing : kNone);
         TickShutter(seconds);
         Arm::Update(g_controls);
-        Worn::Update(g_controls.wearing, g_controls.lowered);
+        Worn::Update(g_controls);
         Crate::Update(Player::Entity(), Gear::Waiting());
         Scope::Tick();
         const Screen::Lens lens = Scope::Lens();
@@ -118,7 +118,7 @@ namespace {
         const bool soon = g_controls.wearing != kNone && (g_controls.reach > 0.0f || g_controls.lowered > 0.0f);
         Heat::Want((soon && g_controls.mode != Mode::NightVision) || (Scope::ThermalOnGun() && (lens.radius > 0.0f || Scope::ThermalSight())));
         Screen::Set({g_controls.wearing, g_controls.lowered, g_controls.mode, g_controls.palette, g_controls.picking,
-                     g_controls.pick, carried, g_seconds, kKeyNames[g_dropKey], g_on, Gear::Aimed()});
+                     g_controls.pick, carried, g_seconds, kKeyNames[g_dropKey], g_on, Gear::Aimed(), Worn::Working()});
     }
 
     void __fastcall UpdateDetour(void* game, void* unused) {

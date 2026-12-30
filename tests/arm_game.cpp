@@ -5,6 +5,9 @@
 #include <cassert>
 #include <cstdio>
 
+// The goggles on his head, which tests/worn.cpp and tests/arm.cpp have.
+bool NightVision::Worn::Eyes(const uint8_t*, Device, float (&)[16], ArmPose::Housing&) { return false; }
+
 namespace {
     // Spine and camera, then each arm: three limbs and five fingers of three.
     constexpr int kArm = 18, kLeft = 2, kRight = kLeft + kArm, kCount = kRight + kArm;
@@ -125,6 +128,15 @@ int main() {
     PlaceChildDetour(parent, nullptr, child, world);
     assert(Apart(placed(), hand) < 1e-4f);
     g_motion.held = ArmPose::Held::Gun;
+    // Seen by others it goes to the head, wherever his own view is.
+    const Matrix own = At(kLeftHand);
+    g_seen = true;
+    g_head = 0;
+    const float over[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.1f, 0.2f, 1};
+    std::copy_n(over, 16, g_eyes);
+    PoseDetour(g_fakeSkeleton);
+    assert(std::fabs(own.m[14] - At(kLeftHand).m[14] - 0.1f) < 0.02f);
+    g_seen = false;
     // The hand let go of, the arm is the game's again.
     g_motion.reach = 0.0f;
     PoseDetour(g_fakeSkeleton);

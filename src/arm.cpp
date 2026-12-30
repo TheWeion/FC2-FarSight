@@ -4,6 +4,7 @@
 
 #include "arm_pose.h"
 #include "player.h"
+#include "worn.h"
 
 #include <algorithm>
 #include <atomic>
@@ -89,7 +90,9 @@ namespace {
     ArmPose::Motion g_motion;
     const uint8_t* g_bones = nullptr;
     int g_count = 0;
-    int g_camera = -1;
+    int g_camera = -1, g_head = -1;
+    bool g_seen = false; // whether by others: the hand then goes to the goggles on his head, not to where he would see them
+    float g_eyes[16];    // on the Head bone, meanwhile
     ArmPose::Arm g_arms[2]; // left and right
     std::vector<Limb> g_limbs[2];
     std::vector<Turned> g_turned;
@@ -134,6 +137,7 @@ namespace {
                 return -1;
             };
             g_camera = find("Camera");
+            g_head = find("Head");
             for (int side = 0; side < 2; side++) {
                 g_arms[side] = ArmPose::FindArm("LR"[side], find);
                 g_limbs[side] = ArmPose::Limbs(g_arms[side], count, [&](int i) { return Field<int32_t>(BoneAt(bones, i), kBoneParent); });
@@ -168,7 +172,11 @@ namespace {
             }
         }
         const Matrix left = Posed(g_arms[0].hand), right = Posed(g_arms[1].hand);
-        ArmPose::Reach(g_arms, g_limbs[0], g_limbs[1], Posed(g_camera).m, g_motion, [](int i) { return Posed(i).m; });
+        Matrix view = Posed(g_camera);
+        if (g_seen && g_head >= 0) {
+            ArmPose::Times(g_eyes, Posed(g_head).m, view.m);
+        }
+        ArmPose::Reach(g_arms, g_limbs[0], g_limbs[1], view.m, g_motion, [](int i) { return Posed(i).m; });
         ArmPose::Along(left.m, right.m, Posed(g_arms[1].hand).m, g_paper.m);
         for (Turned& turned : g_turned) {
             turned.left = Posed(turned.bone);
@@ -279,9 +287,11 @@ void NightVision::Arm::Update(const Controls& controls) {
         return;
     }
     const Control control = ControlOf(controls.wearing);
-    // He does not see the housing that would hide the hand, so to him it works a little out of the picture's way.
-    const bool own = pawn != nullptr && Player::FirstPerson(pawn);
-    const ArmPose::Vec at = {control.at[0] - (own && !control.knob ? 0.09f : 0.0f), control.at[1], control.at[2] - (own && control.knob ? 0.02f : 0.0f)};
+    float eyes[16] = {};
+    ArmPose::Housing housing;
+    const bool seen = pawn != nullptr && !Player::FirstPerson(pawn) && Worn::Eyes(pawn, controls.wearing, eyes, housing);
+    const float (&at)[3] = seen ? control.at : control.own;
+    const ArmPose::Vec turned = seen ? ArmPose::Vec{} : ArmPose::Vec{control.turned[0], control.turned[1], control.turned[2]};
     // Asked for once more after the last, so that the arm is seen back in its place.
     const uint8_t* skeleton = graphic != nullptr ? Field<SkeletonFn*>(graphic, 0)[kChangeSkeletonSlot](graphic) : nullptr;
     const std::lock_guard lock(g_mutex);
@@ -289,7 +299,9 @@ void NightVision::Arm::Update(const Controls& controls) {
         Forget();
         g_skeleton = skeleton;
     }
-    g_motion = {g_motion.held, shown, controls.lowered, control.knob, at, controls.across, controls.press};
+    g_seen = seen;
+    std::copy_n(eyes, 16, g_eyes);
+    g_motion = {g_motion.held, shown, controls.lowered, control.knob, {at[0], at[1], at[2]}, controls.across, controls.press, turned, housing};
 }
 
 void NightVision::Arm::Unload() {

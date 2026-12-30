@@ -1,7 +1,8 @@
 // The arm that reaches for the goggles: tests/run.sh. With a skeleton's file it poses that one instead, for a picture:
-// arm <in> <out> <reach> <lowered> <gun|paper|wheel> [button|knob <x> <y> <z> <across> <press>], the file a count, then each
-// bone's name's length, name, parent and matrix.
+// arm <in> <out> <own|worn> <gun|paper|wheel> <device> <reach> <lowered> <across> <press> [shift ahead, up], the file a count, then
+// each bone's name's length, name, parent and matrix.
 #include "arm_pose.h"
+#include "devices.h"
 #include "worn_pose.h"
 
 #undef NDEBUG
@@ -49,11 +50,23 @@ namespace {
         const Arm arms[] = {FindArm('L', find), FindArm('R', find)};
         assert(arms[0].Whole() && arms[1].Whole());
         const auto parent = [&](int i) { return parents[i]; };
-        const Bone camera = bones[find("Camera")];
-        const auto number = [&](int i) { return std::strtof(argv[i], nullptr); };
-        Motion motion = {argv[5][0] == 'g' ? Held::Gun : argv[5][0] == 'p' ? Held::Paper : Held::Wheel, number(3), number(4)};
-        if (argc > 11) {
-            motion = {motion.held, motion.reach, motion.lowered, argv[6][0] == 'k', {number(7), number(8), number(9)}, number(10), number(11)};
+        const auto number = [&](int i) { return i < argc ? std::strtof(argv[i], nullptr) : 0.0f; };
+        const auto device = static_cast<NightVision::Device>(std::atoi(argv[5]));
+        const NightVision::Control control = NightVision::ControlOf(device);
+        const bool own = argv[3][0] == 'o';
+        const float (&at)[3] = own ? control.own : control.at;
+        Motion motion = {argv[4][0] == 'g' ? Held::Gun : argv[4][0] == 'p' ? Held::Paper : Held::Wheel, number(6), number(7),
+                         control.knob, {at[0], at[1], at[2]}, number(8), number(9)};
+        if (own) {
+            motion.turned = {control.turned[0], control.turned[1], control.turned[2]};
+        }
+        Bone camera = bones[find("Camera")];
+        if (!own) {
+            const float shift[3] = {0, number(10), number(11)};
+            float eyes[16];
+            NightVision::Worn::Eyes(shift, eyes);
+            Times(eyes, bones[find("Head")].m, camera.m);
+            motion.housing = NightVision::Worn::HousingOf(NightVision::Worn::kHinges[std::atoi(argv[5])]);
         }
         Reach(arms, Limbs(arms[0], count, parent), Limbs(arms[1], count, parent), camera.m, motion, [&](int i) { return bones[i].m; });
         std::ofstream(argv[2], std::ios::binary).write(reinterpret_cast<const char*>(bones.data()), static_cast<std::streamsize>(count * sizeof(Bone)));
@@ -62,7 +75,7 @@ namespace {
 }
 
 int main(int argc, char** argv) {
-    if (argc > 5) {
+    if (argc > 9) {
         return Pose(argc, argv);
     }
     // A turn and its parts.
@@ -88,6 +101,7 @@ int main(int argc, char** argv) {
         const Vec elbow = side == 'L' ? Vec{-0.18f, 0.20f, 1.24f} : Vec{0.30f, 0.0f, 1.16f};
         const Vec wrist = side == 'L' ? Vec{-0.02f, 0.40f, 1.36f} : Vec{0.12f, 0.14f, 1.33f};
         const int fore = add(start + "Forearm", upper, elbow);
+        add(start + "Elbow", 0, elbow); // not the arm's, as the game has it
         add(start + "D Forearm twist U", fore, Mix(elbow, wrist, 0.5f));
         const int hand = add(start + "Hand", fore, wrist);
         // The palm up under the gun, as the game's axes have it: along the fingers, off the palm.
@@ -114,7 +128,7 @@ int main(int argc, char** argv) {
     assert(arms[0].Whole() && arms[1].Whole() && !FindArm('X', find).Whole());
     const std::vector<Limb> left = Limbs(arms[0], count, [&](int i) { return parents[i]; });
     const std::vector<Limb> right = Limbs(arms[1], count, [&](int i) { return parents[i]; });
-    assert(left[find("L UpperArm")] == Limb::Upper && left[find("L D Forearm twist U")] == Limb::Fore && left[find("L Pinky03")] == Limb::Hand);
+    assert(left[find("L UpperArm")] == Limb::Upper && left[find("L D Forearm twist U")] == Limb::Fore && left[find("L Elbow")] == Limb::Elbow && left[find("L Pinky03")] == Limb::Hand);
     assert(left[0] == Limb::None && left[find("R Hand")] == Limb::None && right[find("R Hand")] == Limb::Hand);
 
     for (const Held held : {Held::Gun, Held::Paper, Held::Wheel}) {
@@ -138,7 +152,9 @@ int main(int argc, char** argv) {
                 }
                 for (int i = 0; i < count; i++) {
                     // The bones keep their lengths and stay turns, the shoulders and the chest their places.
-                    if (parents[i] > 0) {
+                    if (names[i].ends_with("Elbow")) {
+                        assert(Near(place(i), place(find(names[i].substr(0, 2) + "Forearm"))));
+                    } else if (parents[i] > 0) {
                         assert(std::fabs(Length(place(i) - place(parents[i])) - Length(Row(posed[i].m, 3) - Row(posed[parents[i]].m, 3))) < 2e-3f);
                     } else {
                         assert(Near(place(i), Row(posed[i].m, 3)));
@@ -184,6 +200,57 @@ int main(int argc, char** argv) {
             }
             const Vec held0 = Row(posed[arms[0].hand].m, 3) - Row(posed[arms[1].hand].m, 3);
             assert(clear > 0.95f * Length({held0.x, 0, held0.z}));
+        }
+    }
+    // Seen by others: whatever the head does, the hand goes to where the housing on it is, up and down, and to the very button or knob.
+    for (int device = 0; device < 7; device++) {
+        const NightVision::Worn::Hinge& hinge = NightVision::Worn::kHinges[device];
+        const float brow[3] = {0, 0.005f, -0.004f};
+        const Turn nod = About(Unit({1, 0.4f, 0.3f}, {}), -0.4f);
+        // The Head bone's axes run up, ahead and to the left.
+        Bone skull = At(0, 0.02f, 1.53f);
+        SetRow(skull.m, 0, nod({0, 0, 1}));
+        SetRow(skull.m, 1, nod({0, 1, 0}));
+        SetRow(skull.m, 2, nod({-1, 0, 0}));
+        float eyes[16], view[16], band[16];
+        NightVision::Worn::Eyes(brow, eyes);
+        Times(eyes, skull.m, view);
+        NightVision::Worn::Shifted(NightVision::Worn::kHead, brow, band);
+        const auto from = [](const float* m, Vec v) { return Row(m, 0) * v.x + Row(m, 1) * v.y + Row(m, 2) * v.z + Row(m, 3); };
+        assert(Row(view, 1).y > 0.8f && Row(view, 0).x > 0.8f);
+        const NightVision::Control control = NightVision::ControlOf(static_cast<NightVision::Device>(device));
+        const Vec at = {control.at[0], control.at[1], control.at[2]};
+        const auto reached = [&](float lowered, float across, float press) {
+            std::vector<Bone> now = posed;
+            Reach(arms, left, right, view, {Held::Gun, 1.0f, lowered, control.knob, at, across, press, {}, NightVision::Worn::HousingOf(hinge)},
+                  [&](int i) { return now[i].m; });
+            return now;
+        };
+        for (const float lowered : {0.0f, 0.5f, 1.0f}) {
+            float optic[16], turned[16];
+            NightVision::Worn::OpticMatrix(hinge.place, hinge.up, hinge.lift, band, lowered, optic);
+            Times(optic, skull.m, turned);
+            const Vec side = from(turned, {hinge.side[0], hinge.side[1], hinge.side[2]});
+            const std::vector<Bone> now = reached(lowered, 0.0f, 0.0f);
+            // Its left side is in the palm, short of the fingers' ends.
+            const float* hand = now[arms[0].hand].m;
+            const Vec grip = Row(hand, 3) + Row(hand, 0) * 0.095f + Row(hand, 1) * 0.040f;
+            assert(Near(grip, side, 0.006f) || Length(Row(hand, 3) - Row(now[arms[0].upper].m, 3)) > 0.5f);
+        }
+        if (static_cast<NightVision::Device>(device) >= NightVision::Device::ThermalLow) {
+            const std::vector<Bone> now = reached(1.0f, 1.0f, control.knob ? 0.0f : 0.5f);
+            assert(Near(Row(now[arms[0].digits[1][2]].m, 3), from(view, at), 0.07f)); // the joint before its tip
+            // It goes in as it is pressed, or round by one grip, and is where it was when the next begins.
+            float pressed[16];
+            const auto moved = [&](unsigned turns, float press, Vec v) {
+                NightVision::Worn::Pressed(control, turns, press, pressed);
+                const Vec eyesAt = {NightVision::Worn::kEyes[0], NightVision::Worn::kEyes[1], NightVision::Worn::kEyes[2]};
+                return from(pressed, v + eyesAt) - eyesAt;
+            };
+            const Vec rim = at + Vec{0, 0.01f, 0};
+            assert(Near(moved(0, 0, rim), rim) && Near(moved(0, 0.999f, rim), moved(1, 0, rim)) && Near(moved(10, 0, rim), rim));
+            const float gone = Length(moved(0, 0.5f, rim) - rim);
+            assert(control.knob ? gone > 0.004f && Near(moved(0, 0.5f, at), at) : gone > 0.0015f && gone < 0.0025f);
         }
     }
     // The housing on the head: lowered it stands as the harness does; raised it has turned about its hinge.

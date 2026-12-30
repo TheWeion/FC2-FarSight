@@ -11,6 +11,7 @@ float4 box : register(c8);    // half the picture's own size, in radii; how far 
 float4 stage : register(c13);  // 1 for a display, which moves with the housing; through a tube the world stays where it is
 float4 middle : register(c14);
 float4 slow : register(c16);  // how far into bullet time, and the pulse as it starts
+float4 work : register(c17);  // where the hand is at the button or knob, in heights from the middle; how much is seen there
 sampler2D scene : register(s0);
 sampler2D picture : register(s1);
 sampler2D around : register(s2);
@@ -80,15 +81,18 @@ float4 main(float2 uv : TEXCOORD0) : COLOR
     colour += spill / 7.0 * eye.w * dark * (0.05 * exp(-14.0 * beyond) + 0.012 * exp(-3.0 * beyond));
 
     // Past the housing, the world by the naked eye, out of focus.
+    float2 hand = (place - work.xy) / 0.3;
+    float pool = exp(-dot(hand, hand));
+    float soft = box.z * (1.0 - 0.7 * pool * step(0.001, work.z));
     float3 past = 0.0;
     float2 taps[8] = {float2(1, 0), float2(-1, 0), float2(0, 1), float2(0, -1),
                       float2(0.7, 0.7), float2(-0.7, 0.7), float2(0.7, -0.7), float2(-0.7, -0.7)};
     for (int k = 0; k < 8; k++) {
-        past += tex2D(around, uv + taps[k] * 0.014 * box.z * float2(1.0 / screen.x, 1.0)).rgb;
+        past += tex2D(around, uv + taps[k] * 0.014 * soft * float2(1.0 / screen.x, 1.0)).rgb;
     }
     past = lerp(tex2D(scene, uv).rgb, past / 8.0, saturate(box.z * 2.0));
     float clear = smoothstep(box.w, box.w + 0.32, out_);
-    colour += past * past * eye.z * clear * dark;
+    colour += past * past * max(eye.z * clear, work.z * pool) * dark;
 
     return float4(sqrt(colour), max(eye.w, share));
 }

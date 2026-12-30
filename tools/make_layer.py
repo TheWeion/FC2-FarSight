@@ -32,12 +32,14 @@ SCOPE_MODULES = [("module_nv", 30, 1), ("module_thermal", 55, 2)]
 # And the thermal sights after them, with the holographic one of Weapon Customization's that each takes the place of.
 SIGHTS = [("sight_nato", 50, 2, "nato holo sight"), ("sight_soviet", 30, 1, "soviet holo sight")]
 # Free ids in both worlds' libraries: one a device, then one a module, then two a device worn, then the armoury's crate,
-# one a device in it, and one a sight. A save keeps the ids of what was dropped, so a new one goes last.
+# one a device in it, one a sight, and the switches. A save keeps the ids of what was dropped, so a new one goes last.
 FIRST_ENTITY_ID = 81420
 GUN_LIGHTS = "00000501"
 # The parts src/worn.cpp makes on the player's head.
 WORN = ["band", "optic"]
 CRATE_ID = FIRST_ENTITY_ID + len(DEVICES) + len(SCOPE_MODULES) + len(DEVICES) * len(WORN)
+# What changes the picture on a pair that has more than one, and the piece of housing it is on, which its wearer sees.
+SWITCHES = [(model, part) for model in ("thermal160", "thermal320", "psq20") for part in ("switch", "mount")]
 # What src/scope_model.cpp makes on the gun, by module.
 ON_THE_GUN = ["ScopeModuleNV", "ScopeModuleThermal"]
 SIGHTS_ON_THE_GUN = ["ThermalSightNato", "ThermalSightSoviet"]
@@ -318,7 +320,7 @@ def archetypes(game):
             return path.with_suffix(".xml").read_text(encoding="utf-8")
 
         text = library("entitylibrary")
-        for entity_id in range(FIRST_ENTITY_ID, CRATE_ID + 1 + len(DEVICES) + len(SIGHTS)):
+        for entity_id in range(FIRST_ENTITY_ID, CRATE_ID + 1 + len(DEVICES) + len(SIGHTS) + len(SWITCHES)):
             assert '"disEntityId" type="Int64">%d<' % entity_id not in text
 
         def retail(name, text=text):
@@ -338,10 +340,11 @@ def archetypes(game):
         for first, rows, names in ((first_module, SCOPE_MODULES, ON_THE_GUN), (first_sight, SIGHTS, SIGHTS_ON_THE_GUN)):
             for index, ((model, *_), name) in enumerate(zip(rows, names, strict=True)):
                 write(MODULES / folder / "NightVision" / (name + ".xml"), held(plain, game, first + index, name, model))
-        for index, (model, part) in enumerate((model, part) for model, _, _ in DEVICES for part in WORN):
-            name = "Worn_%s_%s" % (model, part)
-            write(GOGGLES / folder / "NightVision" / (name + ".xml"),
-                  held(plain, game, first_module + len(SCOPE_MODULES) + index, name, model, "_" + part))
+        worn = [(model, part) for model, _, _ in DEVICES for part in WORN]
+        for first, pieces in ((first_module + len(SCOPE_MODULES), worn), (first_sight + len(SIGHTS), SWITCHES)):
+            for index, (model, part) in enumerate(pieces):
+                name = "Worn_%s_%s" % (model, part)
+                write(GOGGLES / folder / "NightVision" / (name + ".xml"), held(plain, game, first + index, name, model, "_" + part))
 
 
 def picture(name):

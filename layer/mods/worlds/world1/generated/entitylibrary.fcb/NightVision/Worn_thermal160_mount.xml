@@ -1,0 +1,75 @@
+    <object hash="256A1FF9">
+      <value name="Name" type="String">Worn_thermal160_mount</value>
+      <object type="Entity">
+        <value name="hidName" type="String">NightVision.Worn_thermal160_mount</value>
+        <value name="disEntityId" type="Int64">81454</value>
+        <value name="text_hidEntityClass" type="String">CEntity</value>
+        <value name="hidEntityClass" type="Hash">50C95067</value>
+        <value name="hidResourceCount" type="UInt32">1</value>
+        <value name="hidPos" type="Vector3">
+          <x>0</x>
+          <y>0</y>
+          <z>0</z>
+        </value>
+        <value name="hidAngles" type="Vector3">
+          <x>0</x>
+          <y>0</y>
+          <z>0</z>
+        </value>
+        <value name="hidPos_precise" type="Vector3">
+          <x>0</x>
+          <y>0</y>
+          <z>0</z>
+        </value>
+        <value name="hidConstEntity" type="Bool">False</value>
+        <object type="Components">
+          <object type="CFileDescriptorComponent">
+            <value name="hidHasAliasName" type="Bool">False</value>
+            <value name="text_fileName" type="String">graphics\objects\nightvision\thermal160\thermal160_mount.xml</value>
+            <value name="fileName" type="Hash">33334079</value>
+            <value name="hidDescriptor" type="Rml">
+              <hidDescriptor>
+                <component class="GraphicComponent" version="2" detail="0">
+                  <object index="0" boneName="BODY_LOD0" bboxMin="-0.018006,0.197546,0.117801" bboxMax="0.044008,0.23954,0.135807" />
+                  <resource fileName="graphics\objects\nightvision\thermal160\thermal160_mount.xbg" bboxMin="-0.018006,0.197546,0.117801" bboxMax="0.044008,0.23954,0.135807" />
+                  <skeleton name="BODY" pos="0,0,0" rot="1,-0,-0,-0" />
+                </component>
+              </hidDescriptor>
+            </value>
+          </object>
+          <object type="CGraphicComponent">
+            <value name="hidHasAliasName" type="Bool">False</value>
+            <value name="bCastShadow" type="Bool">True</value>
+            <value name="bReceiveShadow" type="Bool">True</value>
+            <value name="bCastAmbientShadow" type="Bool">True</value>
+            <value name="olgLightGroup" type="Hash">00000501</value>
+            <value name="bAllowCullBySize" type="Bool">False</value>
+            <value name="agAmbientGroup" type="Hash">00000000</value>
+            <value name="bBehaveLikeAPickup" type="Bool">False</value>
+            <value name="bShowInReflection" type="Bool">True</value>
+            <value name="bAlwaysShowInReflection" type="Bool">False</value>
+            <value name="bOverrideLODSphere" type="Bool">False</value>
+            <value name="fLODSphereRadius" type="Float">0</value>
+            <value name="hidSkyOcclusion0" type="Hash">FFFFFFFF</value>
+            <value name="hidSkyOcclusion1" type="Hash">FFFFFFFF</value>
+            <value name="hidSkyOcclusion2" type="Hash">FFFFFFFF</value>
+            <value name="hidSkyOcclusion3" type="Hash">FFFFFFFF</value>
+            <value name="hidGroundColor" type="Hash">FFFFFFFF</value>
+            <value name="hidObjectHeight" type="Float">3</value>
+            <value name="hidHeightAbove" type="Float">0</value>
+            <value name="hidHasAmbientValues" type="Bool">False</value>
+            <object type="object">
+              <value name="hidIndex" type="UInt32">0</value>
+              <value name="text_objModel" type="String">graphics\objects\nightvision\thermal160\thermal160_mount.xbg</value>
+              <value name="objModel" type="Hash">2379853E</value>
+              <value name="hidMeshName" type="String"></value>
+              <value name="text_hidNodeName" type="String">BODY</value>
+              <value name="hidNodeName" type="Hash">ED3DE606</value>
+              <value name="text_hidNodeNameLOD0" type="String">BODY_LOD0</value>
+              <value name="hidNodeNameLOD0" type="Hash">DF9E28F4</value>
+              <value name="hidDetailObject" type="Bool">False</value>
+            </object>
+          </object>
+        </object>
+      </object>
+    </object>
