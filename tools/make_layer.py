@@ -384,6 +384,8 @@ def pictures(game, layer, names):
         game.run("xbt", "build", dds, "-o", target)
     rows = "".join('    <Material name="hud_icon_%s" texture="\\textures\\%s\\hud_icon_%s.png" REGION="0 0 1 1" />\n'
                    % (name, folder.replace("/", "\\"), name) for name in names)
+    lists = {f.parent.parent.name + f.parent.parent.parent.name: f
+             for archive in ("common", "patch") for f in game.files(archive, r"ui\_depload.xml")}
     for hud in (f for f in game.files("common", r"ui\hud.mgb") if f.name == "hud.mgb"):
         xml = hud.with_suffix(".xml")
         game.run("mgb", "decode", hud, "-o", xml)
@@ -393,6 +395,25 @@ def pictures(game, layer, names):
         game.run("mgb", "verify", xml)
         pack = hud.relative_to(next(p for p in hud.parents if p.name == "localized"))
         game.run("mgb", "fragments", xml, "--base", hud, "--out", layer / "ui/localized" / pack)
+        # A picture that is not among what the package has loaded with it is drawn before it is read, as whatever was read last.
+        resource = re.search(r'\t<CMagmaConfigUIResource ID="[^"]*\\hud\.mgb\.desc" crc_ID="(\d+)".*?\n(?=\t</CMagmaConfigUIResource>)',
+                             lists[hud.parent.parent.name + hud.parent.parent.parent.name].read_text(encoding="utf-8"), re.S)
+        files = ["ui\\textures\\%s\\hud_icon_%s.xbt" % (folder.replace("/", "\\"), name) for name in names]
+        write(layer / "ui/localized" / pack.with_name("_depload.xml") / ("hud.mgb.desc.%s.xml" % resource[1]),
+              resource[0] + "".join('\t\t<CTextureResource ID="%s" crc_ID="%d" />\n' % (file, zlib.crc32(file.encode())) for file in files)
+              + "\t</CMagmaConfigUIResource>\n")
+
+
+def answers(game):
+    """The names of a page's buttons, and what each says, are in a file beside the package, read whole: so it has the messages of
+    both layers. A page that is not there has a button that closes the page and not the message box, and the player is stuck."""
+    for file in (f for f in game.files("common", r"ui\weapon_bazaar.mgb") if f.name == "weapon_bazaar.mgb.desc"):
+        text = file.read_text(encoding="utf-8")
+        first = re.search(r"([ \t]*)<MESSAGEBOX_BAZAAR_AD1>.*?</MESSAGEBOX_BAZAAR_AD1>\r?\n", text, re.S)
+        assert "Generic;OK" in first[0]
+        ours = "".join(first[0].replace("BAZAAR_AD1", "BAZAAR_NV%d" % n) for n in range(1, len(PAGES) + 1))
+        write(GOGGLES / "ui/localized" / file.relative_to(next(p for p in file.parents if p.name == "localized")),
+              text[:first.end()] + ours + text[first.end():])
 
 
 def check_buttons(text):
@@ -478,6 +499,7 @@ def main():
         archetypes(game)
         pictures(game, GOGGLES, [name for name, _, _ in DEVICES])
         pictures(game, MODULES, [name for name, *_ in SCOPE_MODULES + SIGHTS])
+        answers(game)
         for layer, numbers in said.items():
             adverts(game, layer, numbers)
 

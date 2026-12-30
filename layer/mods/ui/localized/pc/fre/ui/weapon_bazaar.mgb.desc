@@ -1,0 +1,124 @@
+<package>
+	<configuration>
+		<MESSAGEBOX_BAZAAR_AD1>
+			<navbar>
+				<default>
+					<b_prompt1 text="Generic;OK" show="1" icon_xenon="UI\360.mgb;360_a" icon_ps3="UI\ps3.mgb;ps3_cross" />
+				</default>
+			</navbar>
+		</MESSAGEBOX_BAZAAR_AD1>
+		<MESSAGEBOX_BAZAAR_NV1>
+			<navbar>
+				<default>
+					<b_prompt1 text="Generic;OK" show="1" icon_xenon="UI\360.mgb;360_a" icon_ps3="UI\ps3.mgb;ps3_cross" />
+				</default>
+			</navbar>
+		</MESSAGEBOX_BAZAAR_NV1>
+		<MESSAGEBOX_BAZAAR_NV2>
+			<navbar>
+				<default>
+					<b_prompt1 text="Generic;OK" show="1" icon_xenon="UI\360.mgb;360_a" icon_ps3="UI\ps3.mgb;ps3_cross" />
+				</default>
+			</navbar>
+		</MESSAGEBOX_BAZAAR_NV2>
+		<MESSAGEBOX_BAZAAR_NV3>
+			<navbar>
+				<default>
+					<b_prompt1 text="Generic;OK" show="1" icon_xenon="UI\360.mgb;360_a" icon_ps3="UI\ps3.mgb;ps3_cross" />
+				</default>
+			</navbar>
+		</MESSAGEBOX_BAZAAR_NV3>
+		<MESSAGEBOX_BAZAAR_NV4>
+			<navbar>
+				<default>
+					<b_prompt1 text="Generic;OK" show="1" icon_xenon="UI\360.mgb;360_a" icon_ps3="UI\ps3.mgb;ps3_cross" />
+				</default>
+			</navbar>
+		</MESSAGEBOX_BAZAAR_NV4>
+		<MESSAGEBOX_BAZAAR_NV5>
+			<navbar>
+				<default>
+					<b_prompt1 text="Generic;OK" show="1" icon_xenon="UI\360.mgb;360_a" icon_ps3="UI\ps3.mgb;ps3_cross" />
+				</default>
+			</navbar>
+		</MESSAGEBOX_BAZAAR_NV5>
+		<MESSAGEBOX_BAZAAR_NV6>
+			<navbar>
+				<default>
+					<b_prompt1 text="Generic;OK" show="1" icon_xenon="UI\360.mgb;360_a" icon_ps3="UI\ps3.mgb;ps3_cross" />
+				</default>
+			</navbar>
+		</MESSAGEBOX_BAZAAR_NV6>
+		<MESSAGEBOX_BAZAAR_AD2>
+			<navbar>
+				<default>
+					<b_prompt1 text="Generic;OK" show="1" icon_xenon="UI\360.mgb;360_a" icon_ps3="UI\ps3.mgb;ps3_cross" />
+				</default>
+			</navbar>
+		</MESSAGEBOX_BAZAAR_AD2>
+		<MESSAGEBOX_BAZAAR_AD3>
+			<navbar>
+				<default>
+					<b_prompt1 text="Generic;OK" show="1" icon_xenon="UI\360.mgb;360_a" icon_ps3="UI\ps3.mgb;ps3_cross" />
+				</default>
+			</navbar>
+		</MESSAGEBOX_BAZAAR_AD3>
+		<MESSAGEBOX_BAZAAR_AD4>
+			<navbar>
+				<default>
+					<b_prompt1 text="Generic;OK" show="1" icon_xenon="UI\360.mgb;360_a" icon_ps3="UI\ps3.mgb;ps3_cross" />
+				</default>
+			</navbar>
+		</MESSAGEBOX_BAZAAR_AD4>
+		<MESSAGEBOX_BAZAAR_AD5>
+			<navbar>
+				<default>
+					<b_prompt1 text="Generic;OK" show="1" icon_xenon="UI\360.mgb;360_a" icon_ps3="UI\ps3.mgb;ps3_cross" />
+				</default>
+			</navbar>
+		</MESSAGEBOX_BAZAAR_AD5>
+		<MESSAGEBOX_BAZAAR_AD6>
+			<navbar>
+				<default>
+					<b_prompt1 text="Generic;OK" show="1" icon_xenon="UI\360.mgb;360_a" icon_ps3="UI\ps3.mgb;ps3_cross" />
+				</default>
+			</navbar>
+		</MESSAGEBOX_BAZAAR_AD6>
+		<MESSAGEBOX_BAZAAR_AD7>
+			<navbar>
+				<default>
+					<b_prompt1 text="Generic;OK" show="1" icon_xenon="UI\360.mgb;360_a" icon_ps3="UI\ps3.mgb;ps3_cross" />
+				</default>
+			</navbar>
+		</MESSAGEBOX_BAZAAR_AD7>
+		<MESSAGEBOX_BAZAAR_AD8>
+			<navbar>
+				<default>
+					<b_prompt1 text="Generic;OK" show="1" icon_xenon="UI\360.mgb;360_a" icon_ps3="UI\ps3.mgb;ps3_cross" />
+				</default>
+			</navbar>
+		</MESSAGEBOX_BAZAAR_AD8>
+		<MESSAGEBOX_BAZAAR_AD9>
+			<navbar>
+				<default>
+					<b_prompt1 text="Generic;OK" show="1" icon_xenon="UI\360.mgb;360_a" icon_ps3="UI\ps3.mgb;ps3_cross" />
+				</default>
+			</navbar>
+		</MESSAGEBOX_BAZAAR_AD9>
+	</configuration>
+	<dependencies>
+		<CMagmaConfigUIResource ID="ui\localized\pc\fre\ui\weapon_bazaar.mgb.desc" crc_ID="77332058" version="2">
+			<CMagmaUIResource ID="ui\localized\pc\fre\ui\weapon_bazaar.mgb" crc_ID="652785690" />
+			<CMagmaConfigUIResource ID="ui\localized\pc\fre\ui\360.mgb.desc" crc_ID="2730945738" />
+			<CMagmaConfigUIResource ID="ui\localized\pc\fre\ui\fonts.mgb.desc" crc_ID="417927282" />
+			<CMagmaConfigUIResource ID="ui\localized\pc\fre\ui\common.mgb.desc" crc_ID="971726415" />
+			<CMagmaConfigUIResource ID="ui\localized\pc\fre\ui\ps3.mgb.desc" crc_ID="2836629348" />
+			<CMagmaConfigUIResource ID="ui\localized\pc\fre\ui\hud.mgb.desc" crc_ID="276450068" />
+			<CTextureResource ID="ui\textures\hud\check_computer.xbt" crc_ID="3048588334" />
+			<CTextureResource ID="ui\textures\hud\lock.xbt" crc_ID="2863055252" />
+			<CTextureResource ID="ui\textures\common\patern_old_pc.xbt" crc_ID="2882082740" />
+			<CTextureResource ID="ui\textures\common\icon_cart.xbt" crc_ID="1445437738" />
+			<CTextureResource ID="ui\textures\common\icon_diamond.xbt" crc_ID="1385833399" />
+		</CMagmaConfigUIResource>
+	</dependencies>
+</package>
