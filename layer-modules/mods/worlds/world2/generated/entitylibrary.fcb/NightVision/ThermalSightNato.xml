@@ -62,11 +62,88 @@
               <value name="hidIndex" type="UInt32">0</value>
               <value name="text_objModel" type="String">graphics\objects\nightvision\sight_nato\sight_nato.xbg</value>
               <value name="objModel" type="Hash">E2E0CBAB</value>
-              <value name="hidMeshName" type="String"></value>
+              <value name="hidMeshName" type="String">BODY</value>
               <value name="text_hidNodeName" type="String">BODY</value>
               <value name="hidNodeName" type="Hash">ED3DE606</value>
               <value name="text_hidNodeNameLOD0" type="String">BODY_LOD0</value>
               <value name="hidNodeNameLOD0" type="Hash">DF9E28F4</value>
+              <value name="hidDetailObject" type="Bool">False</value>
+            </object>
+            <object type="object">
+              <value name="hidIndex" type="UInt32">1</value>
+              <value name="text_objModel" type="String">graphics\objects\nightvision\sight_nato\sight_nato.xbg</value>
+              <value name="objModel" type="Hash">E2E0CBAB</value>
+              <value name="hidMeshName" type="String">BODY1</value>
+              <value name="text_hidNodeName" type="String">BODY</value>
+              <value name="hidNodeName" type="Hash">ED3DE606</value>
+              <value name="text_hidNodeNameLOD0" type="String">BODY1_LOD0</value>
+              <value name="hidNodeNameLOD0" type="Hash">0ED90889</value>
+              <value name="hidDetailObject" type="Bool">False</value>
+            </object>
+            <object type="object">
+              <value name="hidIndex" type="UInt32">2</value>
+              <value name="text_objModel" type="String">graphics\objects\nightvision\sight_nato\sight_nato.xbg</value>
+              <value name="objModel" type="Hash">E2E0CBAB</value>
+              <value name="hidMeshName" type="String">BODY2</value>
+              <value name="text_hidNodeName" type="String">BODY</value>
+              <value name="hidNodeName" type="Hash">ED3DE606</value>
+              <value name="text_hidNodeNameLOD0" type="String">BODY2_LOD0</value>
+              <value name="hidNodeNameLOD0" type="Hash">884D7A27</value>
+              <value name="hidDetailObject" type="Bool">False</value>
+            </object>
+            <object type="object">
+              <value name="hidIndex" type="UInt32">3</value>
+              <value name="text_objModel" type="String">graphics\objects\nightvision\sight_nato\sight_nato.xbg</value>
+              <value name="objModel" type="Hash">E2E0CBAB</value>
+              <value name="hidMeshName" type="String">BODY3</value>
+              <value name="text_hidNodeName" type="String">BODY</value>
+              <value name="hidNodeName" type="Hash">ED3DE606</value>
+              <value name="text_hidNodeNameLOD0" type="String">BODY3_LOD0</value>
+              <value name="hidNodeNameLOD0" type="Hash">4311A982</value>
+              <value name="hidDetailObject" type="Bool">False</value>
+            </object>
+            <object type="object">
+              <value name="hidIndex" type="UInt32">4</value>
+              <value name="text_objModel" type="String">graphics\objects\nightvision\sight_nato\sight_nato.xbg</value>
+              <value name="objModel" type="Hash">E2E0CBAB</value>
+              <value name="hidMeshName" type="String">RAIL</value>
+              <value name="text_hidNodeName" type="String">BODY</value>
+              <value name="hidNodeName" type="Hash">ED3DE606</value>
+              <value name="text_hidNodeNameLOD0" type="String">RAIL_LOD0</value>
+              <value name="hidNodeNameLOD0" type="Hash">54188A5F</value>
+              <value name="hidDetailObject" type="Bool">False</value>
+            </object>
+            <object type="object">
+              <value name="hidIndex" type="UInt32">5</value>
+              <value name="text_objModel" type="String">graphics\objects\nightvision\sight_nato\sight_nato.xbg</value>
+              <value name="objModel" type="Hash">E2E0CBAB</value>
+              <value name="hidMeshName" type="String">RAIL1</value>
+              <value name="text_hidNodeName" type="String">BODY</value>
+              <value name="hidNodeName" type="Hash">ED3DE606</value>
+              <value name="text_hidNodeNameLOD0" type="String">RAIL1_LOD0</value>
+              <value name="hidNodeNameLOD0" type="Hash">4F56F44B</value>
+              <value name="hidDetailObject" type="Bool">False</value>
+            </object>
+            <object type="object">
+              <value name="hidIndex" type="UInt32">6</value>
+              <value name="text_objModel" type="String">graphics\objects\nightvision\sight_nato\sight_nato.xbg</value>
+              <value name="objModel" type="Hash">E2E0CBAB</value>
+              <value name="hidMeshName" type="String">RAIL2</value>
+              <value name="text_hidNodeName" type="String">BODY</value>
+              <value name="hidNodeName" type="Hash">ED3DE606</value>
+              <value name="text_hidNodeNameLOD0" type="String">RAIL2_LOD0</value>
+              <value name="hidNodeNameLOD0" type="Hash">C9C286E5</value>
+              <value name="hidDetailObject" type="Bool">False</value>
+            </object>
+            <object type="object">
+              <value name="hidIndex" type="UInt32">7</value>
+              <value name="text_objModel" type="String">graphics\objects\nightvision\sight_nato\sight_nato.xbg</value>
+              <value name="objModel" type="Hash">E2E0CBAB</value>
+              <value name="hidMeshName" type="String">RAIL3</value>
+              <value name="text_hidNodeName" type="String">BODY</value>
+              <value name="hidNodeName" type="Hash">ED3DE606</value>
+              <value name="text_hidNodeNameLOD0" type="String">RAIL3_LOD0</value>
+              <value name="hidNodeNameLOD0" type="Hash">029E5540</value>
               <value name="hidDetailObject" type="Bool">False</value>
             </object>
           </object>

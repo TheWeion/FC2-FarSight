@@ -78,7 +78,8 @@ The model has its housing four times, `BODY` and `BODY1` to `BODY3`, each more w
 of the gun's reliability (`0x0012E9F0`, over its most at `+0x24`, `+0x10`), from three quarters, half and a quarter down. Scratches and
 chips come first, then dents and rust, on steel alone: the castings are aluminium and take a pale bloom instead, and rubber neither. With
 `Thermal sights wear with the gun` off it is always the first. The AN/PAS-23's clamp needs a Picatinny rail: the AR-16 and the M249 have
-their own, and the others get `RAIL`, in the same states, where Weapon Customization's red dot had its own.
+their own, and the others get `RAIL`, in the same states, where Weapon Customization's red dot had its own. The engine hides and
+shows the entries of an archetype's graphic component, not a model's parts, so each part has an entry (`parted` in `tools/make_layer.py`).
 
 Its screen is round, 18.5 mm in radius and 74 mm behind that middle: `kSightRadius` and `kSightNearer` in `src/scope_rules.h`,
 `SCREEN_RADIUS` and `SCREEN` in `art/devices.py`. Where it is seen comes from the draw of the sight's own model, known by its number of

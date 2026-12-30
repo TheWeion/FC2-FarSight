@@ -129,10 +129,22 @@ namespace {
             const std::string bytes((std::istreambuf_iterator<char>(file)), {});
             const uint32_t corners = 3 * (SightOf(sight).body + SightOf(sight).glass);
             assert(bytes.find(std::string(reinterpret_cast<const char*>(&corners), 4)) != std::string::npos);
-            // Every state of it is in the file by its name, and the rail with NATO's.
+            // Every state of it is in the file by its name, and the rail with NATO's; and each has its own entry in the game's
+            // library, as no part of an entry can be hidden without the rest.
             for (const std::string state : {"", "1", "2", "3"}) {
                 assert(bytes.find("BODY" + state + "_LOD0") != std::string::npos);
                 assert((bytes.find("RAIL" + state + "_LOD0") != std::string::npos) == (sight == NatoSight));
+                for (const std::string world : {"world1", "world2"}) {
+                    std::ifstream library("layer-modules/mods/worlds/" + world + "/generated/entitylibrary.fcb/NightVision/" +
+                                          (sight == NatoSight ? "ThermalSightNato.xml" : "ThermalSightSoviet.xml"));
+                    const std::string entries((std::istreambuf_iterator<char>(library)), {});
+                    const auto listed = [&](const std::string& part) {
+                        return entries.find("\"hidMeshName\" type=\"String\">" + part + "<") != std::string::npos &&
+                               entries.find("\"text_hidNodeNameLOD0\" type=\"String\">" + part + "_LOD0<") != std::string::npos;
+                    };
+                    assert(listed("BODY" + state) && listed("RAIL" + state) == (sight == NatoSight));
+                    assert(entries.find("\"hidMeshName\" type=\"String\"><") == std::string::npos);
+                }
             }
         }
         assert(Scope::SightFor("aiming-overhaul\\reticles\\red-dot.png") == NatoSight &&

@@ -312,6 +312,22 @@ def held(plain, game, entity_id, name, model, part=""):
     return value(text, "olgLightGroup", "Hash", GUN_LIGHTS)
 
 
+def parted(text, model):
+    """The same with an entry for each part of the model, which src/scope.cpp shows some of: the engine draws an entry as one, and one
+    without a mesh's name is the whole model."""
+    data = (GOGGLES / "graphics/objects/nightvision" / model / (model + ".xbg")).read_bytes()
+    parts = sorted({name.decode() for name in re.findall(rb"((?:BODY|RAIL)\d?)_LOD0", data)})
+    whole = re.compile(r'( *)<object type="object">\n.*?\n\1</object>\n', re.S)
+    assert len(parts) > 1 and len(whole.findall(text)) == 1
+
+    def entry(index, part):
+        one = value(whole.search(text)[0], "hidIndex", "UInt32", str(index))
+        one = value(one, "hidMeshName", "String", part)
+        one = value(one, "text_hidNodeNameLOD0", "String", part + "_LOD0")
+        return value(one, "hidNodeNameLOD0", "Hash", crc(part + "_LOD0"))
+    return whole.sub(lambda _: "".join(entry(index, part) for index, part in enumerate(parts)), text)
+
+
 def archetypes(game):
     for world in ("world1", "world2"):
         def library(name):
@@ -339,7 +355,8 @@ def archetypes(game):
         first_module, first_sight = FIRST_ENTITY_ID + len(DEVICES), CRATE_ID + 1 + len(DEVICES)
         for first, rows, names in ((first_module, SCOPE_MODULES, ON_THE_GUN), (first_sight, SIGHTS, SIGHTS_ON_THE_GUN)):
             for index, ((model, *_), name) in enumerate(zip(rows, names, strict=True)):
-                write(MODULES / folder / "NightVision" / (name + ".xml"), held(plain, game, first + index, name, model))
+                text = held(plain, game, first + index, name, model)
+                write(MODULES / folder / "NightVision" / (name + ".xml"), parted(text, model) if rows is SIGHTS else text)
         worn = [(model, part) for model, _, _ in DEVICES for part in WORN]
         for first, pieces in ((first_module + len(SCOPE_MODULES), worn), (first_sight + len(SIGHTS), SWITCHES)):
             for index, (model, part) in enumerate(pieces):
