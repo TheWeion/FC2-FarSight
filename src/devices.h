@@ -73,8 +73,8 @@ enum Part : int { kModes, kUp, kDown, kParts };
 struct Control {
     bool knob;
     float at[3], out[3]; // where a finger meets it, and which way it stands out
-    // As the wearer sees it himself, beside the picture that would hide it: where, and how far it is turned to him, an axis
-    // times its angle.
+    // As the wearer sees it himself, beside the picture, which is wider with two tubes and would show it: where, and how far it is
+    // turned to him, an axis times its angle.
     float own[3], turned[3];
 };
 constexpr Control ControlOf(Device device, int part = kModes) {
@@ -82,17 +82,18 @@ constexpr Control ControlOf(Device device, int part = kModes) {
         return {true, {0.0805f, 0.0383f, 0}, {0.834f, -0.552f, 0}, {0.080f, 0.105f, -0.004f}, {0, 0, -0.415f}};
     }
     if (part != kModes && device == Device::ThermalHigh) {
-        return {false, {-0.0011f, 0.040f, 0.0294f}, {-0.707f, 0, 0.707f}, {-0.090f, 0.107f, -0.004f}, {1.107f, 0.373f, 0.576f}};
+        return part == kUp ? Control{false, {-0.0011f, 0.040f, 0.0294f}, {-0.707f, 0, 0.707f}, {-0.090f, 0.107f, -0.004f}, {1.107f, 0.373f, 0.576f}}
+                           : Control{false, {-0.0011f, 0.057f, 0.0294f}, {-0.707f, 0, 0.707f}, {-0.094f, 0.113f, 0.012f}, {1.107f, 0.373f, 0.576f}};
     }
     if (part != kModes && device == Device::Fusion) {
         return {true, {0.0702f, 0.074f, 0.033f}, {1, 0, 0}, {0.080f, 0.105f, -0.004f}, {0, 0, -1.0f}};
     }
     return device == Device::ThermalLow    ? Control{false, {0.018f, 0.100f, 0.026f}, {0, -0.158f, 0.987f}, {-0.092f, 0.110f, 0.004f}, {1.15f, 0, 0}}
            : device == Device::ThermalHigh ? Control{false, {-0.0011f, 0.0485f, 0.0294f}, {-0.707f, 0, 0.707f}, {-0.092f, 0.110f, 0.004f}, {1.107f, 0.373f, 0.576f}}
-           : device == Device::Gen1        ? Control{true, {0.076f, 0.048f, 0.004f}, {1, 0, 0}, {0.080f, 0.105f, -0.004f}, {0, 0, -1.0f}}
-           : device == Device::Gen2        ? Control{true, {0, 0.064f, -0.017f}, {0, 1, 0}, {0.080f, 0.105f, -0.004f}, {0, 0, -2.571f}}
-           : device == Device::Gen3        ? Control{true, {-0.0475f, 0.091f, 0.002f}, {-0.305f, 0.952f, 0}, {0.080f, 0.105f, -0.004f}, {0, 0, -2.881f}}
-           : device == Device::Gen3Dual    ? Control{true, {0, 0.0865f, 0.017f}, {0, 1, 0}, {0.080f, 0.105f, -0.004f}, {0, 0, -2.571f}}
+           : device == Device::Gen1        ? Control{true, {0.076f, 0.048f, 0.004f}, {1, 0, 0}, {0.099f, 0.108f, -0.004f}, {0, 0, -1.0f}}
+           : device == Device::Gen2        ? Control{true, {0, 0.064f, -0.017f}, {0, 1, 0}, {0.122f, 0.124f, -0.005f}, {0, 0, -2.571f}}
+           : device == Device::Gen3        ? Control{true, {-0.0475f, 0.091f, 0.002f}, {-0.305f, 0.952f, 0}, {0.083f, 0.105f, -0.004f}, {0, 0, -2.881f}}
+           : device == Device::Gen3Dual    ? Control{true, {0, 0.0865f, 0.017f}, {0, 1, 0}, {0.119f, 0.122f, -0.005f}, {0, 0, -2.571f}}
                                            : Control{true, {0.072f, 0.078f, 0.006f}, {1, 0, 0}, {0.080f, 0.105f, -0.004f}, {0, 0, -1.0f}};
 }
 
@@ -100,14 +101,14 @@ constexpr Control ControlOf(Device device, int part = kModes) {
 // top of the others.
 constexpr Control ControlOf(Module module, int part = kModes) {
     if (part != kModes && module != Module::NightVision) {
-        const float side = part == kUp ? 1.0f : -1.0f;
-        return module == Module::Thermal   ? Control{false, {part == kUp ? 0.013f : 0.0f, 0.032f, 0.0384f}, {0, 0, 1}, {}, {1.3f, -0.2f, 0.5f}}
-               : module == Module::NatoSight ? Control{false, {side * 0.0056f, -0.022f, 0.0221f}, {0, 0, 1}, {}, {}}
-                                             : Control{false, {side * 0.0044f, -0.020f, 0.0227f}, {0, 0, 1}, {}, {}};
+        const bool up = part == kUp;
+        return module == Module::Thermal   ? Control{false, {up ? 0.013f : 0.0f, 0.032f, 0.0384f}, {0, 0, 1}, {}, {1.3f, -0.2f, 0.5f}}
+               : module == Module::NatoSight ? Control{false, {0.0068f, up ? -0.0268f : -0.0412f, 0.0221f}, {0, 0, 1}, {}, {}}
+                                             : Control{false, {up ? 0.0086f : -0.0086f, -0.020f, 0.0227f}, {0, 0, 1}, {}, {}};
     }
     return module == Module::NightVision ? Control{true, {-0.048f, 0.038f, -0.020f}, {-1, 0, 0}, {}, {0, -0.137f, 3.139f}}
            : module == Module::Thermal   ? Control{false, {-0.013f, 0.032f, 0.0384f}, {0, 0, 1}, {}, {1.3f, -0.2f, 0.5f}}
-           : module == Module::NatoSight ? Control{false, {0, -0.041f, 0.0223f}, {0, 0, 1}, {}, {}}
+           : module == Module::NatoSight ? Control{false, {-0.0062f, -0.034f, 0.0223f}, {0, 0, 1}, {}, {}}
                                          : Control{false, {0, -0.0404f, 0.0232f}, {0, 0, 1}, {}, {}};
 }
 
@@ -121,7 +122,7 @@ struct SightSpec {
     float noise;          // 0 to 1
     uint32_t body, glass; // how many triangles its model has of each, by which its draw is known
 };
-inline constexpr SightSpec kSights[] = {{"4  Sight: AN/PAS-23 thermal", 240, 30, 0.25f, 3713, 116}, {"4  Sight: Katran-2 thermal", 120, 25, 0.4f, 4957, 96}};
+inline constexpr SightSpec kSights[] = {{"4  Sight: AN/PAS-23 thermal", 240, 30, 0.25f, 3611, 116}, {"4  Sight: Katran-2 thermal", 120, 25, 0.4f, 4895, 96}};
 constexpr bool IsSight(Module module) { return module >= Module::NatoSight; }
 constexpr const SightSpec& SightOf(Module module) { return kSights[static_cast<size_t>(module) - static_cast<size_t>(Module::NatoSight)]; }
 

@@ -15,12 +15,12 @@ namespace {
         uint8_t entity[4] = {};
         bool loaded = false;
     };
-    Slot g_slots[10];
+    Slot g_slots[12];
     uint8_t g_playerEntity[4], g_pawn[0x20], g_data[0x600], g_graphic[0x40], g_model[0x40], g_helper[0x20], g_geometry[0x20];
     uint8_t* g_pawnNow = g_pawn;
     uint8_t* g_models[2] = {nullptr, g_model};
     size_t Index(const Attachment* attachment) {
-        const Attachment* const all[] = {&g_band, &g_optic, &g_control[0], &g_own[0], &g_ownControl[0], &g_heldBand, &g_heldOptic, &g_control[1], &g_own[1], &g_ownControl[1]};
+        const Attachment* const all[] = {&g_band, &g_optic, &g_control[0], &g_own[0], &g_ownControl[0], &g_heldBand, &g_heldOptic, &g_control[1], &g_own[1], &g_ownControl[1], &g_control[2], &g_ownControl[2]};
         return static_cast<size_t>(std::find(std::begin(all), std::end(all), attachment) - std::begin(all));
     }
     Slot& Of(const uint8_t* entity) {
@@ -43,7 +43,7 @@ uint8_t* Attachment::Show(uint8_t* parent, const char* archetype, uint32_t bone,
         slot = {};
         return nullptr;
     }
-    assert(bone == (Index(this) < 3 || Index(this) == 7 ? FCSE::Crc32("Head") : FCSE::Crc32("Camera")));
+    assert(bone == (Index(this) < 3 || Index(this) == 7 || Index(this) == 10 ? FCSE::Crc32("Head") : FCSE::Crc32("Camera")));
     slot.loaded = slot.archetype == archetype; // the frame after it is asked for
     slot.visible &= slot.loaded;
     slot.archetype = archetype;
@@ -135,6 +135,16 @@ int main() {
         assert(std::equal(std::begin(was[0].place), std::end(was[0].place), g_slots[4].place) && std::equal(std::begin(was[0].ahead), std::end(was[0].ahead), g_slots[4].ahead));
         assert(!std::equal(std::begin(was[1].place), std::end(was[1].place), g_slots[9].place) || !std::equal(std::begin(was[1].ahead), std::end(was[1].ahead), g_slots[9].ahead));
     }
+    // The Renegade has two keys for it, and to darken it the other goes in.
+    controls.part = kDown;
+    controls.press = 0.0f;
+    update(Device::ThermalHigh, 1.0f);
+    update(Device::ThermalHigh, 1.0f);
+    assert(g_slots[11].archetype == std::string("NightVision.Worn_thermal320_dim") && g_slots[11].visible && g_slots[9].visible);
+    const float dim = g_slots[11].place[0], bright = g_slots[9].place[0];
+    controls.press = 0.5f;
+    update(Device::ThermalHigh, 1.0f);
+    assert(g_slots[11].place[0] != dim && g_slots[9].place[0] == bright);
     controls.part = kModes;
     controls.across = controls.press = 0.0f;
     update(Device::Gen3, 1.0f);

@@ -2,7 +2,7 @@
 turns about its hinge, made of the same pieces as the ones lying down and so with their maps.
 blender -b -P art/worn.py -- <work folder>, with every body in <work folder>/bodies as jackall-cli packs it.
 Writes <name>_band.fc2model and <name>_optic.fc2model there, <name>_switch, what works its picture, and <name>_mount, the piece of housing
-that is on, which the wearer sees; <name>_dial where the brightness has its own, and <name>_rest where that is on another piece; and
+that is on, which the wearer sees; <name>_dial where the brightness has its own, <name>_dim where less of it has another, and <name>_rest where that is on another piece; and
 src/worn_data.h."""
 import json
 import math
@@ -21,7 +21,7 @@ from mathutils.bvhtree import BVHTree
 
 import devices
 import export
-from kit import BAND, OPTIC, SWITCH, UP, Kit
+from kit import BAND, DOWN, OPTIC, SWITCH, UP, Kit
 
 HEADER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "worn_data.h")
 HEADS = ("andrehyppolite", "frankbilders", "hakimechebbi", "josipidromeno", "martyalencar", "paulferenc", "quarbani", "warrenclyde", "xianyongbai")
@@ -274,7 +274,7 @@ def shape(name, work, fit):
     known = np.array(sorted(maps))
     made, bare = {}, 0
     stems = [(BAND, "band"), (OPTIC, "optic"), (SWITCH, "switch"), (OPTIC, "mount")]
-    stems += [(UP, "dial")] * (UP in shown) + [(OPTIC, "rest")] * (name in RESTS)
+    stems += [(UP, "dial")] * (UP in shown) + [(DOWN, "dim")] * (DOWN in shown) + [(OPTIC, "rest")] * (name in RESTS)
     boxes = {"mount": MOUNTS, "rest": RESTS}
     for part, stem in stems:
         bm = kit.bm.copy()

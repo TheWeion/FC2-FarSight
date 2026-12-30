@@ -64,6 +64,7 @@ namespace {
                          control.knob, {at[0], at[1], at[2]}, number(8), number(9)};
         motion.loose = sight && argc > 10 && argv[10][0] == 'l';
         motion.turned = sight ? Vec{control.turned[0], control.turned[1], control.turned[2]} : NightVision::Worn::Lying(control, own);
+        motion.out = NightVision::Worn::Out(control, own && !sight);
         motion.manner = NightVision::HandlingOf(device).manner;
         motion.latched = number(12);
         motion.seated = number(13);
@@ -173,8 +174,9 @@ int main(int argc, char** argv) {
             for (int step = 0; step <= 360; step++) {
                 const auto part = [&](int from) { return std::clamp(static_cast<float>(step - from) / 80.0f, 0.0f, 1.0f); };
                 std::vector<Bone> now = posed;
-                Reach(arms, left, right, camera.m, {held, part(0), part(80), knob, control, part(160), step <= 320 ? part(240) : part(320)},
-                      [&](int i) { return now[i].m; });
+                Motion motion = {held, part(0), part(80), knob, control, part(160), step <= 320 ? part(240) : part(320)};
+                motion.out = {0, 0, 1};
+                Reach(arms, left, right, camera.m, motion, [&](int i) { return now[i].m; });
                 const auto place = [&](int i) { return Row(now[i].m, 3); };
                 if (step == 0) {
                     assert(std::equal(now.begin(), now.end(), posed.begin(), [](const Bone& a, const Bone& b) { return std::equal(a.m, a.m + 16, b.m); }));
@@ -220,11 +222,11 @@ int main(int argc, char** argv) {
                     before = now;
                 }
                 if (step == 280) {
-                    // The hand goes round with a knob; at a button it stays, and a finger bends.
+                    // The hand goes round with a knob; to a button it goes straight in, but for an arm at its full length.
                     const auto turned = [&](int bone) {
                         return Length(AxisAngle(Between(Row(before[bone].m, 0), Row(before[bone].m, 1), Row(now[bone].m, 0), Row(now[bone].m, 1))));
                     };
-                    assert(knob ? turned(hand) > 0.4f : turned(hand) < 1e-3f && turned(arms[0].digits[1][2]) > 0.2f);
+                    assert(knob ? turned(hand) > 0.4f : turned(hand) < 1e-3f && std::fabs(Dot(Row(before[hand].m, 3) - place(hand), Row(camera.m, 2)) - kOffKey) < 1e-3f);
                 }
             }
             const Vec held0 = Row(posed[arms[0].hand].m, 3) - Row(posed[arms[1].hand].m, 3);
@@ -253,6 +255,27 @@ int main(int argc, char** argv) {
             const Vec fore = Unit(place(arms[0].hand) - place(arms[0].fore), {}), brought = place(arms[1].hand) - Row(posed[arms[1].hand].m, 3);
             assert(Dot(fore, Row(now[arms[0].hand].m, 0)) > std::cos(kWristBends + 0.02f) - (ahead > 0.0f && !loose ? 0.1f : 0.0f));
             assert(loose && ahead > 0.0f ? Length(brought) > 0.05f && Length(brought) < 0.35f && brought.y < 0.0f : Length(brought) < 1e-4f);
+        }
+    }
+    // The finger waits straight off its key and goes straight in: another is as near as a finger is wide.
+    for (const NightVision::Module module : {NightVision::Module::Thermal, NightVision::Module::NatoSight, NightVision::Module::SovietSight}) {
+        for (int part = 0; part < NightVision::kParts; part++) {
+            const NightVision::Control control = NightVision::ControlOf(module, part);
+            const Bone gun = At(0.05f, 0.24f, 1.45f);
+            const auto tip = [&](float press) {
+                std::vector<Bone> now = posed;
+                Motion motion = {Held::Sight, 1.0f, 0.0f, false, {control.at[0], control.at[1], control.at[2]}, 1.0f, press};
+                motion.turned = {control.turned[0], control.turned[1], control.turned[2]};
+                motion.out = {control.out[0], control.out[1], control.out[2]};
+                Reach(arms, left, right, gun.m, motion, [&](int i) { return now[i].m; });
+                return Row(now[arms[0].digits[1][2]].m, 3);
+            };
+            const Vec in = tip(0.5f) - tip(0.0f), out = Vec{control.out[0], control.out[1], control.out[2]};
+            assert(Near(in, out * -kOffKey, 0.0015f));
+            for (int other = 0; other < part; other++) {
+                const NightVision::Control next = NightVision::ControlOf(module, other);
+                assert(std::hypot(next.at[0] - control.at[0], next.at[1] - control.at[1]) > 0.0125f);
+            }
         }
     }
     // Seen by others: whatever the head does, the hand goes to where the housing on it is, up and down, and to the very button or knob.
@@ -325,7 +348,7 @@ int main(int argc, char** argv) {
             last = now;
         }
         assert(Length(kept) > 0.0f);
-        for (const int part : {NightVision::kModes, NightVision::kUp}) {
+        for (const int part : {NightVision::kModes, NightVision::kUp, NightVision::kDown}) {
             const NightVision::Control control = NightVision::ControlOf(static_cast<NightVision::Device>(device), part);
             const Vec at = {control.at[0], control.at[1], control.at[2]};
             const std::vector<Bone> now = reached(1.0f, 1.0f, control.knob ? 0.0f : 0.5f, control);

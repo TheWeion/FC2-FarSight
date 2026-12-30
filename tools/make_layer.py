@@ -43,6 +43,7 @@ SWITCHES = [(model, part) for model in ("thermal160", "thermal320", "psq20") for
 KNOBS = [(model, part) for model in ("pnv57e", "pvs5", "pvs7", "pvs15") for part in ("switch", "mount")]
 # And the brightness's, where that has its own, on the same piece of housing or another.
 DIALS = [("thermal160", "dial"), ("thermal160", "rest"), ("thermal320", "dial"), ("psq20", "dial")]
+DIMS = [("thermal320", "dim")]
 # What src/scope_model.cpp makes on the gun, by module.
 ON_THE_GUN = ["ScopeModuleNV", "ScopeModuleThermal"]
 SIGHTS_ON_THE_GUN = ["ThermalSightNato", "ThermalSightSoviet"]
@@ -340,7 +341,7 @@ def archetypes(game):
             return path.with_suffix(".xml").read_text(encoding="utf-8")
 
         text = library("entitylibrary")
-        for entity_id in range(FIRST_ENTITY_ID, CRATE_ID + 1 + len(DEVICES) + len(SIGHTS) + len(SWITCHES) + len(on_the_gun) + len(KNOBS) + len(DIALS) + 2 * len(on_the_gun)):
+        for entity_id in range(FIRST_ENTITY_ID, CRATE_ID + 1 + len(DEVICES) + len(SIGHTS) + len(SWITCHES) + len(on_the_gun) + len(KNOBS) + len(DIALS) + 2 * len(on_the_gun) + len(DIMS)):
             assert '"disEntityId" type="Int64">%d<' % entity_id not in text
 
         def retail(name, text=text):
@@ -363,7 +364,8 @@ def archetypes(game):
                 write(MODULES / folder / "NightVision" / (name + ".xml"), parted(text, model) if rows is SIGHTS else text)
         worn = [(model, part) for model, _, _ in DEVICES for part in WORN]
         for first, pieces in ((first_module + len(SCOPE_MODULES), worn), (first_sight + len(SIGHTS), SWITCHES),
-                              (first_sight + len(SIGHTS) + len(SWITCHES) + len(on_the_gun), KNOBS + DIALS)):
+                              (first_sight + len(SIGHTS) + len(SWITCHES) + len(on_the_gun), KNOBS + DIALS),
+                              (first_sight + len(SIGHTS) + len(SWITCHES) + 3 * len(on_the_gun) + len(KNOBS) + len(DIALS), DIMS)):
             for index, (model, part) in enumerate(pieces):
                 name = "Worn_%s_%s" % (model, part)
                 write(GOGGLES / folder / "NightVision" / (name + ".xml"), held(plain, game, first + index, name, model, "_" + part))

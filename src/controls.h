@@ -24,8 +24,11 @@ struct Keys {
 // What a way is multiplied by when it is not to another mode but to a darker or a brighter picture.
 constexpr int kBright = 2;
 constexpr bool IsBrightness(int way) { return way == kBright || way == -kBright; }
-// What works it on each: a tube has one knob and no modes, thermal goggles have one thing for more and less, and what is on a gun two keys.
-constexpr int PartOf(Device device, int way) { return IsBrightness(way) && device != kNone && (SpecOf(device).modes & Has(Mode::Thermal)) != 0 ? kUp : kModes; }
+// What works it on each: a tube has one knob and no modes, thermal goggles have another knob for more and less or two keys, and what is on
+// a gun two keys.
+constexpr int PartOf(Device device, int way) {
+    return !IsBrightness(way) || device == kNone || (SpecOf(device).modes & Has(Mode::Thermal)) == 0 ? kModes : way > 0 || device != Device::ThermalHigh ? kUp : kDown;
+}
 constexpr int PartOf(Module module, int way) { return !IsBrightness(way) || module == Module::NightVision ? kModes : way > 0 ? kUp : kDown; }
 
 // A button pressed or a knob turned with the hand at it, and again while its key is held.

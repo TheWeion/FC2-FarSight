@@ -63,7 +63,17 @@ static void CheckParts() {
         }
         assert(c.gain == 2 && c.part == (thermal ? kUp : kModes) && c.pressed[c.part] == 1 && c.reach == 0.0f && by == thermal);
         Run(c, carried, 3.0f, {.palette = -kBright});
-        assert(c.gain == 1 && c.pressed[c.part] == 0);
+        // A knob goes back; two keys are one each.
+        const bool keyed = PartOf(device, -kBright) != PartOf(device, kBright);
+        assert(c.gain == 1 && c.part == PartOf(device, -kBright) && c.pressed[c.part] == (keyed ? -1 : 0) && keyed == (device == Device::ThermalHigh));
+        // What he sees of it himself is beside the picture, however wide two tubes make that, by more than half its own size.
+        const Spec& spec = SpecOf(device);
+        const float picture = (std::min)(0.48f * spec.fieldOfView / 40.0f, 0.49f) * (spec.tubes == 2 ? 1.36f : 1.0f);
+        for (int part = 0; part < kParts; part++) {
+            const Control control = ControlOf(device, part);
+            const float out = 0.866f * std::fabs(control.own[0]) / control.own[1];
+            assert(out > picture + 0.18f && out < 0.86f);
+        }
     }
 }
 static void CheckSight() {

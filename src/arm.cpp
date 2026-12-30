@@ -114,7 +114,7 @@ namespace {
     // Aiming Overhaul moves the camera off its bone as he leans, and all else on that bone with the arms besides, as when the gun
     // is low after a sprint. So the view is where the camera was put: the bone then, the camera, and how many frames ago.
     std::atomic<const uint8_t*> g_cameraBinding = nullptr;
-    std::atomic<const uint8_t*> g_own[6] = {}; // the pieces of housing he sees and what he has in his hand, which belong to the view and not to the arms
+    std::atomic<const uint8_t*> g_own[7] = {}; // the pieces of housing he sees and what he has in his hand, which belong to the view and not to the arms
     Matrix g_viewBone, g_viewCamera;
     int g_viewAge = 100;
     Matrix g_paper; // where the left hand would have the paper, now that the right one has it alone
