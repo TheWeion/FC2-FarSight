@@ -36,7 +36,8 @@ With Shift the same keys turn the brightness by the same button or knob, on ever
 it was when the key went down, so letting go of it first does not turn a held key into the other thing. Shift is the game's sprint too: a run
 it has begun goes on meanwhile, and one is not begun while the hand is away.
 
-The hand turns about what it touches until the wrist is bent by no more than 26 degrees (`kWristBends`). At 70, as it was, the skin was
+The hand turns about what it touches until the wrist is bent by no more than 26 degrees (`kWristBends`); going
+round with a knob adds up to 13 for a moment. At 70, as it was, the skin was
 dragged up to 33 mm through what is worn on the wrist, as Wristwatch's watch is; now by 12 at most, where the game's own poses have 9. That
 watch hangs from the last but one of the forearm's twist bones, so those are turned by the shares the game gives them.
 
