@@ -70,6 +70,7 @@ namespace {
 #ifndef _WIN32
 int main() { TestRules(); }
 #else
+#include "attachment.h"
 #include "engine.h"
 #include "gear.h"
 #include "scope.h"
@@ -521,5 +522,24 @@ int main(int argc, char** argv) {
     Scope::Unload();
     assert(Scope::FrameLens().radius == 0 && Scope::Prompt() == nullptr);
     std::puts("scope drop: ok");
+
+    // Set down in the world, as the armoury's crate is: bound to nothing, moved only when it is to be, taken away by its id.
+    static Attachment crate;
+    const int removed = g_removed;
+    const float place[16] = {0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 1282, 3105, 29, 1};
+    assert(crate.Put("NightVision.Crate", place) == g_model.entity && g_spawned == "NightVision.Crate");
+    assert(g_matrix[1] == 1 && g_matrix[12] == 1282 && g_matrix[14] == 29 && (Field<uint32_t>(g_model.entity, 0x70) & 0x400) == 0);
+    std::memset(g_matrix, 0, sizeof(g_matrix));
+    g_spawned.clear();
+    assert(crate.Put("NightVision.Crate", place) == g_model.entity && g_spawned.empty() && g_matrix[12] == 0);
+    Field<void*>(g_model.binding, 0x18) = nullptr;
+    assert(crate.Put(nullptr, place) == nullptr && g_removed == removed + 1 && crate.Entity() == nullptr);
+    assert(crate.Put(nullptr, place) == nullptr && g_removed == removed + 1);
+    // Picked up: the game has taken it away itself.
+    crate.Put("NightVision.Crate", place);
+    Field<void*>(g_model.proxy, 0xC) = nullptr;
+    crate.Forget();
+    assert(crate.Entity() == nullptr && g_removed == removed + 1 && Field<int32_t>(g_model.proxy, 8) == 1);
+    std::puts("crate on the game's image: ok");
 }
 #endif

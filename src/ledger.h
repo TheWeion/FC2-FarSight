@@ -86,15 +86,21 @@ struct Ledger {
         virtual bool Unbuy(Device device) = 0;
         // Puts a pair on the ground. False when it cannot.
         virtual bool Place(Device device) = 0;
+        // Whether what is bought is kept for the player to pick up, not handed over at once.
+        virtual bool Keeps() = 0;
 
     protected:
         ~World() = default;
     };
 
+    // What has become of the shop's record: none seen, its pair handed over, or its pair waiting to be picked up. Saved as
+    // these numbers; one from before there was any waiting has only the first two.
+    enum class Sale { None, Done, Waiting };
+
     struct Pair {
         int carried = 0;
         int listed = 0;      // of those, the ones Items showed when it was last settled
-        bool bought = false; // the shop's record has been credited
+        Sale sale = Sale::None;
         bool operator==(const Pair&) const = default;
     };
     std::array<Pair, kDevices> pairs;
@@ -107,7 +113,7 @@ struct Ledger {
         for (Pair& pair : ledger.pairs) {
             pair.carried = Items::Number(Items::Word(text));
             pair.listed = Items::Number(Items::Word(text));
-            pair.bought = Items::Number(Items::Word(text)) != 0;
+            pair.sale = static_cast<Sale>((std::min)(Items::Number(Items::Word(text)), 2));
         }
         return ledger;
     }
@@ -115,7 +121,7 @@ struct Ledger {
     std::string Text() const {
         std::string text;
         for (const Pair& pair : pairs) {
-            text += std::to_string(pair.carried) + ' ' + std::to_string(pair.listed) + (pair.bought ? " 1 " : " 0 ");
+            text += std::to_string(pair.carried) + ' ' + std::to_string(pair.listed) + ' ' + std::to_string(static_cast<int>(pair.sale)) + ' ';
         }
         return text;
     }
@@ -128,9 +134,27 @@ struct Ledger {
         return carried;
     }
 
-    // Settle after either of these: it lists what changed.
+    // Bought, and not yet picked up.
+    uint32_t Waiting() const {
+        uint32_t waiting = 0;
+        for (size_t i = 0; i < kDevices; i++) {
+            waiting |= pairs[i].sale == Sale::Waiting ? 1u << i : 0;
+        }
+        return waiting;
+    }
+
+    // Settle after any of these: it lists what changed.
     // Picked up off the ground.
     void Take(Device device) { pairs[static_cast<size_t>(device)].carried++; }
+
+    // Picked up where it was waiting, which it can be once.
+    void Collect(Device device) {
+        Pair& pair = pairs[static_cast<size_t>(device)];
+        if (pair.sale == Sale::Waiting) {
+            pair.sale = Sale::Done;
+            pair.carried++;
+        }
+    }
 
     bool Drop(Device device, World& world) {
         Pair& pair = pairs[static_cast<size_t>(device)];
@@ -141,15 +165,17 @@ struct Ledger {
         return true;
     }
 
-    // Credits new purchases, drops what was dropped from Items, takes in what was added there, and lists the
+    // Sets new purchases aside or hands them over, drops what was dropped from Items, takes in what was added there, and lists the
     // rest. A record that is missing means nothing: a loading save may not have brought it back yet.
     void Settle(std::string& items, World& world) {
         for (size_t i = 0; i < kDevices; i++) {
             const Device device = static_cast<Device>(i);
             Pair& pair = pairs[i];
-            if (!pair.bought && world.Bought(device)) {
-                pair.bought = true;
-                pair.carried++;
+            if (pair.sale == Sale::None && world.Bought(device)) {
+                pair.sale = Sale::Waiting;
+            }
+            if (!world.Keeps()) {
+                Collect(device);
             }
             int change = Items::Count(items, kSpecs[i].item) - pair.listed;
             pair.carried += (std::max)(change, 0);
@@ -159,8 +185,8 @@ struct Ledger {
             }
             // With the last one gone the shop sells it again. If its record stays, so does the mark: a pair that
             // cannot be bought twice is better than one credited every frame.
-            if (pair.carried == 0 && pair.bought && world.Unbuy(device)) {
-                pair.bought = false;
+            if (pair.carried == 0 && pair.sale == Sale::Done && world.Unbuy(device)) {
+                pair.sale = Sale::None;
             }
             if (Items::Count(items, kSpecs[i].item) != pair.carried) {
                 Items::Set(items, kSpecs[i].item, pair.carried);

@@ -21,6 +21,8 @@ namespace {
     // On a pickup: which device it is, from its archetype, and whether it has been taken.
     constexpr const char* kDeviceKey = "NightVision.Device";
     constexpr const char* kTakenKey = "NightVision.Taken";
+    // On one that waits in the crate, from its archetype.
+    constexpr const char* kBoughtKey = "NightVision.Bought";
 
     // By Device: the archetypes tools/make_layer.py writes.
     constexpr const char* kArchetypes[] = {
@@ -99,7 +101,9 @@ namespace {
     bool g_installed = false;
     bool g_canDrop = false;
     bool g_all = false;
+    bool g_crate = false;
     uint32_t g_carried = 0;
+    uint32_t g_waiting = 0;
     bool g_modules[std::size(kModuleIds)] = {};
 
     const FCSE_EntityDataAPI& Data() { return *FCSE::ApiPointer()->EntityData; }
@@ -199,6 +203,7 @@ namespace {
             return true;
         }
         bool Place(Device device) override { return g_canDrop && Spawn(device, player); }
+        bool Keeps() override { return g_crate; }
     };
 
     // Reads the ledger, lets `change` at it, settles it and writes back what is new.
@@ -224,6 +229,7 @@ namespace {
             Data().SetString(player, kItemsKey, items.c_str());
         }
         g_carried = ledger.Carried();
+        g_waiting = ledger.Waiting();
         for (size_t i = 1; i < std::size(kModuleIds); i++) {
             g_modules[i] = game.wallet != nullptr && FindBought(game.wallet, kModuleIds[i]) != nullptr;
         }
@@ -241,8 +247,10 @@ namespace {
         if (ours) {
             // Saved with the pickup, should a save bring the taken one back.
             Data().SetInt(entity, kTakenKey, 1);
+            int32_t bought = 0;
+            const bool crate = Data().GetInt(entity, kBoughtKey, &bought);
             Settle(player, [&](Ledger& ledger, Game&) {
-                ledger.Take(static_cast<Device>(device));
+                crate ? ledger.Collect(static_cast<Device>(device)) : ledger.Take(static_cast<Device>(device));
                 return true;
             });
         }
@@ -250,7 +258,7 @@ namespace {
     }
 }
 
-bool Install() {
+bool Install(bool crate) {
     g_installed = Player::g_terminal && g_lock && Player::g_component;
     if (!g_installed) {
         FCSE::Logf("gear: the player was not found in this build, so nothing can be bought");
@@ -262,6 +270,7 @@ bool Install() {
     if (!g_canDrop) {
         FCSE::Logf("gear: the game's pickups were not found in this build, so nothing can be dropped");
     }
+    g_crate = crate && g_canDrop;
     return g_canDrop;
 }
 
@@ -275,12 +284,15 @@ void Tick() {
 
 void Unload() {
     g_carried = 0;
+    g_waiting = 0;
     for (bool& module : g_modules) {
         module = false;
     }
 }
 
 uint32_t Carried() { return g_all ? (1u << kDevices) - 1 : g_carried; }
+
+uint32_t Waiting() { return g_waiting; }
 
 bool Owns(Module module) { return module != Module::None && (g_all || g_modules[static_cast<size_t>(module)]); }
 

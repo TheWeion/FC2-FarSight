@@ -19,12 +19,23 @@ A picture is a material in the game's ten `ui/hud.mgb` files, over a 128 x 32 te
 
 The shop writes a bought name into the player's `CEconomyComponent`, which the save holds, and does not sell it again while it is there.
 What is carried is our own count, in `NightVision.Gear` on the player's entity: for each device, how many are carried, how many
-Inventory Overhaul's list last showed, and whether the bought name has been counted. FCSE saves it with the game.
+Inventory Overhaul's list last showed, and what became of the bought name: 0 none, 1 handed over, 2 waiting. FCSE saves it with the game.
 
 - A bought name is counted once. A missing name never takes a pair away.
+- What is bought waits in the armoury until it is picked up there. Pairs from a save before that are carried as they were.
 - When the last of a pair goes, its name is taken out of the shop's record, so it can be bought again.
 - The modules are not dropped; the bought name is all there is to them.
 - **Unlock all** only changes the answers given to the rest of the plugin. Nothing is written, and an unlocked pair cannot be dropped.
+
+## In the armoury
+
+`src/crate.cpp` puts an open weapon crate, the game's own model, on the floor of the armoury the player is within 60 m of, with each
+waiting pair in it. All ten armouries are one room, so one spot, given from the AK-47 on the wall, does for all. It goes when the
+player is 80 m away, and comes back if something still waits.
+
+The crate has no persist component and the pairs in it have persist level 0, so no save keeps them; they are made again from the
+ledger. A pair in it has `NightVision.Bought`, by which picking it up is told from picking up a dropped one. Where the game's build
+does not allow any of this, what is bought is handed over at once. The scope modules never wait: they are not objects.
 
 ## Dropped
 
@@ -44,7 +55,7 @@ Overhaul, so it can be added to a running game.
 
 ## Ids
 
-Entity ids 81420 to 81426 are the pickups and 81427 and 81428 the modules on the gun, and 81429 to 81442 the goggles worn, harness and housing. A mod that uses the same ones clashes.
+Entity ids 81420 to 81426 are the pickups and 81427 and 81428 the modules on the gun, and 81429 to 81442 the goggles worn, harness and housing, 81443 the crate and 81444 to 81450 the pairs in it. A mod that uses the same ones clashes.
 
 ## The layer
 

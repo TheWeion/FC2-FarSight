@@ -5,12 +5,15 @@
 
 namespace NightVision::Gear {
 
-bool Install();
+// `crate` is whether what is bought can wait in the armoury (crate.h).
+bool Install(bool crate);
 // Everything here is the game thread's. Tick once a frame: settles purchases and what Inventory Overhaul dropped.
 void Tick();
 void Unload();
 // Bits by Device; every one with `unlock all` on.
 uint32_t Carried();
+// Bought and not yet picked up.
+uint32_t Waiting();
 bool Owns(Module module);
 // Puts it on the ground at the player's feet, where it can be picked up again.
 bool Drop(Device device);

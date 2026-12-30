@@ -26,11 +26,13 @@ DEVICES = [("pnv57e", 10, 1), ("pvs5", 20, 1), ("pvs7", 35, 1), ("pvs15", 50, 2)
            ("thermal160", 30, 1), ("thermal320", 60, 2), ("psq20", 90, 2)]
 # By Module, None left out.
 SCOPE_MODULES = [("module_nv", 30, 1), ("module_thermal", 55, 2)]
-# Free ids in both worlds' libraries: one a device, then one a module, then two a device worn.
+# Free ids in both worlds' libraries: one a device, then one a module, then two a device worn, then the armoury's crate and
+# one a device in it.
 FIRST_ENTITY_ID = 81420
 GUN_LIGHTS = "00000501"
 # The parts src/worn.cpp makes on the player's head.
 WORN = ["band", "optic"]
+CRATE_ID = FIRST_ENTITY_ID + len(DEVICES) + len(SCOPE_MODULES) + len(DEVICES) * len(WORN)
 # What src/scope_model.cpp makes on the gun, by module.
 ON_THE_GUN = ["ScopeModuleNV", "ScopeModuleThermal"]
 
@@ -258,20 +260,37 @@ def drawn_as(text, game, name, model, entity_id, part=""):
     return text
 
 
-def pickup(tape, game, index, model):
-    """The Predecessor's tape, a mission pickup that stays in the save, drawn as one of ours."""
-    text = drawn_as(tape, game, "OA_MissionPickups.MissionPickups.NightVision_" + model, model, FIRST_ENTITY_ID + index)
+def pickup(tape, game, index, model, bought=False):
+    """The Predecessor's tape, a mission pickup that stays in the save, drawn as one of ours. One `bought` lies in the
+    armoury's crate, which src/crate.cpp fills afresh, and no save may keep it."""
+    text = drawn_as(tape, game, "OA_MissionPickups.MissionPickups.NightVision_%s%s" % (model, "_bought" if bought else ""), model,
+                    CRATE_ID + 1 + index if bought else FIRST_ENTITY_ID + index)
+    if bought:
+        text = value(text, "selLevel", "UInt32", "0")
     # Lit and glinting as a placed pickup is.
     text = value(text, "olgLightGroup", "Hash", "00000081")
     text = value(text, "bBehaveLikeAPickup", "Bool", "True")
     # Which device it is, for the plugin.
     text, count = re.subn(r"\n( *)</object>\n *</object>\n *</object>\s*$", lambda m: (
         '\n{0}  <object type="CFCSEDataComponent">\n{0}    <object type="NightVision.Device">\n'
-        '{0}      <value name="Int" type="Int32">{1}</value>\n{0}    </object>\n{0}  </object>'
-    ).format(m[1], index) + m[0].rstrip() + "\n", text)
+        '{0}      <value name="Int" type="Int32">{1}</value>\n{0}    </object>\n{2}{0}  </object>'
+    ).format(m[1], index, '{0}    <object type="NightVision.Bought">\n{0}      <value name="Int" type="Int32">1</value>\n{0}    </object>\n'
+             .format(m[1]) if bought else "") + m[0].rstrip() + "\n", text)
     assert count == 1
     # What is left of the tape is the solid it is touched by, about the size of a pair of goggles.
     assert set(re.findall(r"[^\\>\"]*ictaphone\.\w+", text)) == {"Dictaphone.hkx", "dictaphone.hkx"}
+    return text
+
+
+def crate(retail):
+    """The game's open crate of assault rifles with nothing in it, which stands and is seen, and no more. Only the library
+    that the game never opens has it."""
+    text = value(retail, "Name", "String", "Crate")
+    text = value(text, "hidName", "String", "NightVision.Crate")
+    text = value(text, "disEntityId", "Int64", str(CRATE_ID))
+    for component in ("CPickupContainer", "CPickupContainerNetworkComponent", "CPersistComponent"):
+        text, count = re.subn(r'( *)<object type="%s">\n.*?\n\1</object>\n' % component, "", text, flags=re.S)
+        assert count == 1, component
     return text
 
 
@@ -285,13 +304,16 @@ def held(plain, game, index, name, model, part=""):
 
 def archetypes(game):
     for world in ("world1", "world2"):
-        library = next(f for f in game.files("worlds/worlds", world + r"\generated\entitylibrary.fcb"))
-        game.run("fcb", "decode", library)
-        text = library.with_suffix(".xml").read_text(encoding="utf-8")
-        for index in range(len(DEVICES) + len(SCOPE_MODULES) + len(DEVICES) * len(WORN)):
-            assert '"disEntityId" type="Int64">%d<' % (FIRST_ENTITY_ID + index) not in text
+        def library(name):
+            path = game.files("worlds/worlds", world + r"\generated\%s.fcb" % name)[0]
+            game.run("fcb", "decode", path)
+            return path.with_suffix(".xml").read_text(encoding="utf-8")
 
-        def retail(name):
+        text = library("entitylibrary")
+        for entity_id in range(FIRST_ENTITY_ID, CRATE_ID + 1 + len(DEVICES)):
+            assert '"disEntityId" type="Int64">%d<' % entity_id not in text
+
+        def retail(name, text=text):
             at = text.index('"hidName" type="String">%s<' % name)
             start = text.rindex('    <object hash="256A1FF9">', 0, at)
             return text[start:text.index("\n    </object>", start) + len("\n    </object>\n")]
@@ -299,8 +321,10 @@ def archetypes(game):
         folder = pathlib.Path("worlds") / world / "generated/entitylibrary.fcb"
         tape = retail("OA_MissionPickups.MissionPickups.PartnerMissionTape")
         for index, (model, _, _) in enumerate(DEVICES):
-            write(GOGGLES / folder / "OA_MissionPickups/MissionPickups" / ("NightVision_%s.xml" % model),
-                  pickup(tape, game, index, model))
+            for bought in (False, True):
+                write(GOGGLES / folder / "OA_MissionPickups/MissionPickups" / ("NightVision_%s%s.xml" % (model, "_bought" if bought else "")),
+                      pickup(tape, game, index, model, bought))
+        write(GOGGLES / folder / "NightVision/Crate.xml", crate(retail("pickups.WeaponsCrate.AK47Crate", library("entitylibrary_full"))))
         plain = retail("gadgets.ObjectiveIcons.Diamond")
         for index, (model, _, _) in enumerate(SCOPE_MODULES):
             write(MODULES / folder / "NightVision" / (ON_THE_GUN[index] + ".xml"), held(plain, game, index, ON_THE_GUN[index], model))

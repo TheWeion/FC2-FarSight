@@ -59,6 +59,7 @@ start scope-game host scope "tests/scope.cpp src/scope.cpp src/scope_frame.cpp s
 start gear-game host gear "tests/gear.cpp src/gear.cpp" ""
 start arm-game host arm tests/arm_game.cpp ""
 start worn-game host worn tests/worn.cpp ""
+start crate-game host crate tests/crate.cpp ""
 start goggles-game host goggles "tests/goggles.cpp -ld3d9" ""
 start heat-game host heat "tests/heat.cpp -ld3dx9_36 -ld3d9" build-tests/heat.png
 finish

@@ -1,4 +1,5 @@
-// A model of the layer's, made as an entity of its own and bound to a bone of another's. No save holds one.
+// A model of the layer's, made as an entity of its own and bound to a bone of another's, or set down in the world. No save
+// holds one: a bound one is left out of it, and one that is not has an archetype whose persist level is none.
 #pragma once
 
 #include <cstdint>
@@ -19,6 +20,8 @@ public:
     // Once a frame on the game thread: `archetype`, a literal, on `parent`'s bone of that name's CRC-32, at `matrix` in the
     // bone's space. Null for either takes it off. The entity once it is there, or null while it loads.
     uint8_t* Show(uint8_t* parent, const char* archetype, uint32_t bone, const float (&matrix)[16]);
+    // The same, but bound to nothing and `matrix` in the world's space.
+    uint8_t* Put(const char* archetype, const float (&matrix)[16]);
     // Lets go of it as the world, which frees it, unloads.
     void Forget();
     uint8_t* Entity() const;
@@ -28,6 +31,8 @@ public:
     static void DrawAs(uint8_t* parent, uint8_t* entity);
 
 private:
+    uint8_t* Keep(const uint8_t* parent, const char* archetype);
+    void SetMatrix(uint8_t* entity, const float (&matrix)[16]);
     void TakeOff();
     void Ask();
 
@@ -36,6 +41,7 @@ private:
     uint8_t* m_proxy = nullptr;
     unsigned long long m_asked = 0;
     bool m_warned = false;
+    bool m_set = false; // whether it has been given m_matrix
     float m_matrix[16] = {};
 };
 

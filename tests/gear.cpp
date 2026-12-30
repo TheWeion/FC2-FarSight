@@ -18,7 +18,7 @@ namespace {
             std::array<int, kDevices> ground{};
             std::string ledger, items;
         } now;
-        bool canPlace = true, canUnbuy = true;
+        bool canPlace = true, canUnbuy = true, keeps = false;
 
         bool Bought(Device device) override { return now.wallet.count(device) != 0; }
         bool Unbuy(Device device) override { return canUnbuy && (now.wallet.erase(device), true); }
@@ -26,6 +26,7 @@ namespace {
             now.ground[static_cast<size_t>(device)] += canPlace;
             return canPlace;
         }
+        bool Keeps() override { return keeps; }
 
         // As gear.cpp does it: everything is read from the save's own text and written back.
         template <class Fn>
@@ -46,6 +47,10 @@ namespace {
             now.ground[static_cast<size_t>(device)]--;
             Settle([&](Ledger& ledger) { return ledger.Take(device), true; });
         }
+        void Collect(Device device) {
+            Settle([&](Ledger& ledger) { return ledger.Collect(device), true; });
+        }
+        bool Waits(Device device) const { return (Ledger::Parse(now.ledger).Waiting() & Bit(device)) != 0; }
         int Carried(Device device) const { return Ledger::Parse(now.ledger).pairs[static_cast<size_t>(device)].carried; }
         int Row(Device device) const { return Items::Count(now.items, SpecOf(device).item); }
         // Inventory Overhaul's X, and its Give.
@@ -122,19 +127,61 @@ namespace {
         assert(game.Carried(pvs7) == 1);
     }
 
-    // Any order at all: every pair paid for is carried or on the ground, and the lists agree.
+    // Bought and left in the armoury until it is picked up.
+    void Armoury() {
+        const Device pvs7 = Device::Gen3;
+        Game game;
+        game.keeps = true;
+        game.now.wallet = {pvs7};
+        game.Tick();
+        game.Tick();
+        assert(game.Waits(pvs7) && game.Carried(pvs7) == 0 && game.Row(pvs7) == 0 && game.Bought(pvs7) && !game.Drop(pvs7));
+        // Once, however often it is touched; a save from before it was picked up has it waiting again.
+        const Game::Saved save = game.now;
+        game.Collect(pvs7);
+        game.Collect(pvs7);
+        assert(!game.Waits(pvs7) && game.Carried(pvs7) == 1 && game.Row(pvs7) == 1);
+        game.now = save;
+        game.Tick();
+        assert(game.Waits(pvs7) && game.Carried(pvs7) == 0);
+        // Another off the ground meanwhile: dropping that one does not put the waiting one on sale again.
+        game.now.ground[2] = 1;
+        game.PickUp(pvs7);
+        assert(game.Drop(pvs7) && game.Bought(pvs7) && game.Waits(pvs7));
+        game.Collect(pvs7);
+        assert(game.Drop(pvs7) && !game.Bought(pvs7) && !game.Waits(pvs7));
+        // One from a ledger of the last version was handed over already.
+        game = {};
+        game.keeps = true;
+        game.now.wallet = {Device::Gen1};
+        game.now.ledger = "1 1 1 ";
+        game.now.items = "item NightVision.PNV-57E 1 0\n";
+        game.Tick();
+        assert(!game.Waits(Device::Gen1) && game.Carried(Device::Gen1) == Items::Count(game.now.items, SpecOf(Device::Gen1).item));
+        // Where nothing can be kept, what waits is handed over.
+        game = {};
+        game.keeps = true;
+        game.now.wallet = {pvs7};
+        game.Tick();
+        game.keeps = false;
+        game.Tick();
+        assert(!game.Waits(pvs7) && game.Carried(pvs7) == 1);
+    }
+
+    // Any order at all: every pair paid for is carried, on the ground or waiting, and the lists agree.
     void Orders() {
         std::mt19937 random(7);
         for (int run = 0; run < 3000; run++) {
             Game game;
             const bool overhaul = run % 2 == 0;
+            game.keeps = run % 4 < 2;
             std::array<int, kDevices> paid{}, savedPaid{};
             Game::Saved save = game.now;
             for (int step = 0; step < 60; step++) {
                 const Device device = static_cast<Device>(random() % kDevices);
                 const size_t at = static_cast<size_t>(device);
                 game.canPlace = random() % 4 != 0;
-                switch (random() % 8) {
+                switch (random() % 9) {
                 case 0:
                 case 1:
                     // The shop sells nothing it has on record.
@@ -159,6 +206,11 @@ namespace {
                     game.now = save;
                     paid = savedPaid;
                     break;
+                case 7:
+                    if (game.Waits(device)) {
+                        game.Collect(device);
+                    }
+                    break;
                 default: break;
                 }
                 if (random() % 2 == 0) {
@@ -169,9 +221,9 @@ namespace {
             game.Tick();
             for (size_t i = 0; i < kDevices; i++) {
                 const Device device = static_cast<Device>(i);
-                assert(game.Carried(device) + game.now.ground[i] == paid[i]);
+                assert(game.Carried(device) + game.now.ground[i] + game.Waits(device) == paid[i]);
                 assert(game.Row(device) == game.Carried(device));
-                assert(game.Carried(device) > 0 || !game.Bought(device));
+                assert(game.Carried(device) > 0 || game.Waits(device) || !game.Bought(device));
             }
         }
     }
@@ -181,6 +233,7 @@ namespace {
     void TestLedger() {
         Text();
         Story();
+        Armoury();
         Orders();
         std::puts("gear: ok");
     }
@@ -392,7 +445,16 @@ namespace {
         Gear::Tick();
         const int written = g_writes;
         Gear::Tick();
-        assert(g_writes == written && Gear::Carried() == (gen3 | low));
+        // It waits, and is not carried, until the pair in the crate is picked up: once.
+        assert(g_writes == written && Gear::Carried() == 0 && Gear::Waiting() == (gen3 | low));
+        assert(Items() == "item Oil_can 1 0\n");
+        for (const char* device : {"2", "2", "4"}) {
+            g_pickup.values = {{"NightVision.Device", device}, {"NightVision.Bought", "1"}};
+            assert(Pick(g_someone) == 1 && Pick(g_player) == 1);
+            assert(Gear::Waiting() == (*device == '2' ? low : 0));
+        }
+        g_picks = 0;
+        assert(Gear::Carried() == (gen3 | low));
         assert(Items() == "item Oil_can 1 0\nitem NightVision.PVS-7 1 0\nitem NightVision.X200xp 1 0\n");
         assert(!Gear::Owns(Module::NightVision));
 
@@ -450,9 +512,9 @@ namespace {
         g_hasWallet = true;
         Buy("nvg gen2");
         Gear::Tick();
-        assert(Gear::Carried() == Bit(Device::Gen2));
+        assert(Gear::Carried() == 0 && Gear::Waiting() == Bit(Device::Gen2));
         Gear::Unload();
-        assert(Gear::Carried() == 0);
+        assert(Gear::Waiting() == 0);
     }
 
     // A module's name is too long to be held in place.
@@ -464,7 +526,7 @@ namespace {
         std::memcpy(bought.text, &name, sizeof name);
         bought.length = bought.capacity = 16;
         Gear::Tick();
-        assert(Gear::Owns(Module::NightVision) && !Gear::Owns(Module::Thermal) && Gear::Carried() == Bit(Device::Gen2));
+        assert(Gear::Owns(Module::NightVision) && !Gear::Owns(Module::Thermal) && Gear::Waiting() == Bit(Device::Gen2));
     }
 }
 
@@ -513,7 +575,7 @@ int main(int argc, char** argv) {
     Fake(0x48EC40, FakeFilter);
     Fake(0x48DD30, FakeRay);
     g_originals[0x147900] = reinterpret_cast<void*>(&FakePick);
-    assert(Gear::Install());
+    assert(Gear::Install(true));
     Run();
     Modules();
     std::puts("gear on the game's image: ok");

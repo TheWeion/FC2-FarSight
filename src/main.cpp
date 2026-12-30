@@ -1,11 +1,13 @@
 // FC2 Night Vision - night vision and thermal goggles, and modules for scopes. See README.md.
 #include "arm.h"
 #include "controls.h"
+#include "crate.h"
 #include "detect.h"
 #include "engine.h"
 #include "gear.h"
 #include "heat.h"
 #include "input.h"
+#include "player.h"
 #include "scope.h"
 #include "screen.h"
 #include "sound.h"
@@ -100,6 +102,7 @@ namespace {
         TickShutter(seconds);
         Arm::Update(g_controls.reach, g_controls.lowered);
         Worn::Update(g_controls.wearing, g_controls.lowered);
+        Crate::Update(Player::Entity(), Gear::Waiting());
         Scope::Tick();
         const Screen::Lens lens = Scope::Lens();
         // A purely thermal picture has its night vision tube, lamp and all, switched off.
@@ -130,6 +133,7 @@ namespace {
         Scope::Unload();
         Arm::Unload();
         Worn::Unload();
+        Crate::Unload();
         Gear::Unload();
         Heat::Want(false);
         Screen::Set({});
@@ -161,7 +165,7 @@ extern "C" __declspec(dllexport) bool FCSE_Load(const FCSE_PluginAPI* api) {
     }
     // A hook is live from here, so the plugin has to stay loaded whatever happens next.
     Input::Install();
-    Gear::Install();
+    Gear::Install(Crate::Install());
     Sound::Install();
     Detect::Install();
     Heat::Install();

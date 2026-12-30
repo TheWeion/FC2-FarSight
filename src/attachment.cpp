@@ -158,6 +158,7 @@ void Attachment::Forget() {
     }
     m_parent = nullptr;
     m_archetype = nullptr;
+    m_set = false;
 }
 
 void Attachment::TakeOff() {
@@ -192,13 +193,10 @@ void Attachment::Ask() {
     m_asked = GetTickCount64();
 }
 
-uint8_t* Attachment::Show(uint8_t* parent, const char* archetype, uint32_t bone, const float (&matrix)[16]) {
+// The entity, asked for when it is not the one there is; null until it is there.
+uint8_t* Attachment::Keep(const uint8_t* parent, const char* archetype) {
     if (!g_ready) {
         return nullptr;
-    }
-    if (parent == nullptr || archetype == nullptr) {
-        parent = nullptr;
-        archetype = nullptr;
     }
     if (parent != m_parent || archetype != m_archetype) {
         TakeOff();
@@ -217,6 +215,37 @@ uint8_t* Attachment::Show(uint8_t* parent, const char* archetype, uint32_t bone,
         return nullptr;
     }
     g_wait(entity);
+    return entity;
+}
+
+void Attachment::SetMatrix(uint8_t* entity, const float (&matrix)[16]) {
+    if (std::exchange(m_set, true) && std::equal(matrix, matrix + 16, m_matrix)) {
+        return;
+    }
+    // The engine reads it with aligned loads.
+    alignas(16) float aligned[16];
+    std::copy_n(matrix, 16, aligned);
+    std::copy_n(matrix, 16, m_matrix);
+    g_setMatrix(entity, nullptr, aligned, nullptr);
+}
+
+uint8_t* Attachment::Put(const char* archetype, const float (&matrix)[16]) {
+    uint8_t* entity = Keep(nullptr, archetype);
+    if (entity != nullptr) {
+        SetMatrix(entity, matrix);
+    }
+    return entity;
+}
+
+uint8_t* Attachment::Show(uint8_t* parent, const char* archetype, uint32_t bone, const float (&matrix)[16]) {
+    if (parent == nullptr || archetype == nullptr) {
+        parent = nullptr;
+        archetype = nullptr;
+    }
+    uint8_t* entity = Keep(parent, archetype);
+    if (entity == nullptr) {
+        return nullptr;
+    }
     const bool bound = (Field<uint32_t>(entity, kFlags) & kBound) != 0;
     if (!bound) {
         if (bone == kRoot && !RootOf(parent, bone)) {
@@ -226,14 +255,9 @@ uint8_t* Attachment::Show(uint8_t* parent, const char* archetype, uint32_t bone,
         ++Field<int32_t>(m_proxy, kHolders);
         g_bind(parent, nullptr, m_proxy, &bone, 0, 0);
         g_wait(entity);
+        m_set = false;
     }
-    if (!bound || !std::equal(matrix, matrix + 16, m_matrix)) {
-        // The engine reads it with aligned loads.
-        alignas(16) float aligned[16];
-        std::copy_n(matrix, 16, aligned);
-        std::copy_n(matrix, 16, m_matrix);
-        g_setMatrix(entity, nullptr, aligned, nullptr);
-    }
+    SetMatrix(entity, matrix);
     return entity;
 }
 
