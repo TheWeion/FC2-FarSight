@@ -7,7 +7,8 @@ again on the way, they turn back with the hand still on them.
 
 `]` brings the hand up the same way, then over to what changes the picture (0.22 s), and works it (0.36 s): the rubber button on top of
 the X200xp and the Renegade-320, the knob on the right of the AN/PSQ-20, as `ControlOf` in `src/devices.h` has them and `art/devices.py`
-models them. The picture changes half way through. Pressed again while the hand is there it presses again, up to five times ahead.
+models them. The picture changes half way through. Pressed again while the hand is there it presses again, up to five times ahead. The
+button goes in 2 mm under the finger, and the knob goes round by one of its ten grips with the hand and stays there.
 
 `src/arm.cpp` hooks the two functions that pose a skeleton, `0x003322C0` and the job `0x0064EC50`. Once the player's is posed, both
 arms are turned (`src/arm_pose.h`), and before it is posed again each bone that still is as it was left gets its own pose back, so
@@ -17,7 +18,11 @@ neither the game nor Aiming Overhaul, which turns the same bones in the same pla
   and follows it round the hinge. Two limbs, the elbow kept down and out, the wrist's twist spread along the forearm.
 - **The right hand** lowers the gun, muzzle down, and the gun goes with it because it hangs from that hand.
 - **At the button** a finger comes over the top of the housing; **the knob** is taken from below between thumb and finger and turned.
-  In his own view the housing is not drawn, so the hand works a few centimetres aside of the real place, out of the picture.
+- **Where the goggles are** depends on who looks. Seen by others, the hand goes to the housing on his head: from the `Head` bone, by
+  the hinge and the left side of that very pair (`src/worn_data.h`), and to its real button or knob. In his own view it goes by the
+  `Camera` bone, and works a few centimetres aside of the real place, out of the picture (`own` in `ControlOf`).
+- **The elbow** has a bone of its own, `L Elbow`, which carries the sleeve about the joint and hangs from the pelvis. It is put at the
+  bent elbow with half of the bend, as the game's own rule for it has it. Left behind, it drew the sleeve out into a spike.
 - **Paper**, which is the map and Inventory Overhaul's notebook, hangs from the left hand. While that is away the right one carries it:
   `0x005530F0`, which places what hangs from a bone, is hooked, and the paper is put where the right hand has it. It sags a little.
 
@@ -39,7 +44,10 @@ names each map it stopped for, once: `the goggles' keys rest while the game's ke
 ## The goggles
 
 `src/worn.cpp` makes two entities of the layer's, `NightVision.Worn_<model>_band` and `_optic`, and binds them to the bone `Head`, once
-the player is seen from outside (`0x80` in the pawn's effective flags is his own view). In his own view they are hidden. The
+the player is seen from outside (`0x80` in the pawn's effective flags is his own view). In his own view they are hidden. A pair that
+changes its picture has a third, `_switch`, its button or knob. He sees that himself too, on `_mount`, a piece of the housing: two more,
+bound to the bone `Camera` and turned toward him, shown only while his hand is over at it. The dark beside the picture is lit softly
+there meanwhile (`work` in `light_eyepiece_ps.hlsl`), or he would see none of it. The
 housing turns about its hinge as the goggles are lowered; the hinges are in `src/worn_data.h`, which `art/` writes.
 
 The models fit one head, and each of the nine playable characters' brows is up to 16 mm from it: `kWearers` has the shifts, found by the
@@ -50,6 +58,6 @@ player's model. Another body gets none, and `fcse.log` says so.
 ## Not known without the game
 
 - Whether the hands' way suits every weapon's pose: it was drawn with an AK-47, the notebook, the map, a jeep's wheel, a
-  mounted gun, a passenger's seat and an airboat.
+  mounted gun, a passenger's seat and an airboat; as others see it, on Warren Clyde standing with an AK-47, at ease and ready.
 - Whether any state the hands wait for lasts longer than it should.
 - Whether the harness stays put as the head moves: it was fitted in the rest pose.

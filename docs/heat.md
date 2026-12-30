@@ -29,7 +29,7 @@ Only while a thermal picture is wanted:
 | Water, falls, foam and wakes | `water`, `waterriver`; `particle` with one of six textures | 0.34 to 0.26 |
 | Bare skin, hides of animals | `mesh_skin`, eyes | 0.94 |
 | Clothing, hair, hats; chickens and birds | skinned `mesh_cloth`, `mesh_hair`, skinned `aaa` | 0.60 to 0.76 |
-| Engine, exhausts | vehicle draws near the `EngineSmoke` and `Exhaust` bones, once it runs, smokes or burns | up to 0.8 and 1 |
+| Engine, exhausts | the vehicle's surface near the `EngineSmoke` and `Exhaust` bones, once it runs, smokes or burns | up to 0.8 and 1 |
 | Barrel | the gun's draws near its muzzle | up to 1 |
 | Fire, flashes, sparks | additive `particle` | their red light |
 
@@ -42,6 +42,13 @@ grains are smaller than the waves they see by. What glows is what smokes: the ga
 (`0x00105D60`, `+0x118`), and while one is, the engine is hot, running or not. Water does not let them through and shows its own warmth
 ([FLIR](https://www.flir.com/discover/professional-tools/how-does-emissivity-affect-thermal-imaging/)), so a fall is as cool as the river. The spray at
 its foot has smoke's texture in the game and is not drawn.
+
+The engine's glow goes by how far each point of the car's surface is from the engine, so the bonnet and grille glow and what is behind or
+under them does not. The `EngineSmoke` bone sits where the bonnet meets the cabin, so the middle is taken 40 cm further out and 15 cm
+lower, and the glow reaches less far toward the cabin.
+
+Bullet Time bends the finished picture in rings behind its rounds. The heat is made apart from that picture, so the same rings are drawn on
+it once more, from the vertices Bullet Time draws them with (`Heat::Ripple`).
 
 ## The gun in hand
 

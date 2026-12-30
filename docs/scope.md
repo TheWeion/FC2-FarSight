@@ -28,6 +28,9 @@ The module's picture is seen through the goggles, as it would be: green through 
 own palette. A real thermal pair would see only the warmth of the scope's glass; here it shows what the module does, as it would be
 no use otherwise. Night vision does not gain the lens up again, nor turn itself down for it.
 
+A thermal pair shows the lens and its reticle on the same display as the rest: as coarse, as noisy and as many times a second
+(`thermal_glass_ps.hlsl`, then `thermal_screen_ps.hlsl`). Drawn sharp on top of that, the sight looked as if it lay over the goggles.
+
 ## The lens
 
 Aiming Overhaul works out the lens on the render thread, with its own inertia, lag and eye relief. Rather than work it
