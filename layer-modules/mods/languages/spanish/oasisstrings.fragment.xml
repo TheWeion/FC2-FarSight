@@ -4,13 +4,13 @@
     <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_NV_DESCRIPTION" value="Accesorio de mira" />
     <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_THERMAL_NAME" value="Módulo térmico para mira" />
     <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_THERMAL_DESCRIPTION" value="Accesorio de mira" />
-    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_NATO_NAME" value="Mira térmica AN/PAS-13" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_NATO_NAME" value="Mira térmica AN/PAS-23" />
     <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_NATO_DESCRIPTION" value="Para armas OTAN con mira holográfica" />
-    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_SOVIET_NAME" value="Mira térmica Shakhin" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_SOVIET_NAME" value="Mira térmica Katran-2" />
     <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_SOVIET_DESCRIPTION" value="Para armas del Pacto de Varsovia con mira holográfica" />
   </section>
   <section name="Tutorial">
     <string enum="COMPUTER_ADVERT_NV5" value="¿Tiene una buena mira? Hágala trabajar de noche. Los módulos nocturno y térmico se fijan delante de cualquier mira con aumento, y uno de cada sirve para todos sus rifles. También funcionan a través de las gafas: vigile el campamento sin fallar el tiro." />
-    <string enum="COMPUTER_ADVERT_NV6" value="Un punto rojo le muestra adónde apunta. Una mira térmica le muestra a quién. La AN/PAS-13 va en armas OTAN y la Shakhin en las del Pacto de Varsovia, donde vaya una mira holográfica. Un punto rojo no desprende calor: con gafas térmicas no lo verá." />
+    <string enum="COMPUTER_ADVERT_NV6" value="Un punto rojo le muestra adónde apunta. Una mira térmica le muestra a quién. La AN/PAS-23 va en armas OTAN y la Katran-2 en las del Pacto de Varsovia, donde vaya una mira holográfica. Un punto rojo no desprende calor: con gafas térmicas no lo verá." />
   </section>
 </oasisstrings>

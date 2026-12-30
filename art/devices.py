@@ -600,70 +600,116 @@ def module_thermal(k):
     k.plate((-37.2, 32, 15), (-1, 0, 0), (0, 0, 1), (22, 9), 2)
 
 
-# The screen of a thermal sight, 44 by 33, 66 behind the middle of the holographic window it replaces: src/scope_rules.h.
-def screen(k, material, rim, wall):
-    """The hood round it, open to the eye, from its lip back to the housing at y -48."""
-    rows = [(-65.8, 44, 33, 12), (-69, 44.6, 33.6, 12), (-71.4, 47, 36, 10), (-71.4, 51, 40, 9), (-69.6, 53, 42, 8),
-            (-60, rim, rim * 0.8, 8), (-52, rim, rim * 0.8, 8), (-46, wall, wall * 0.86, 8)]
-    k.loft([(y, oval(w, h, power, 48)) for y, w, h, power in rows], material)
-    k.slab(oval(43.6, 32.6, 12, 48), -66.2, -65.6, "void", None, 0)
+# A thermal sight's round screen, 74 behind the middle of the holographic window it replaces, and its radius: src/scope_rules.h. Both
+# sights keep to that red dot's room, from y -71 to 10 and down to z -35, but for the eyepiece behind it and 9 more above: a hand that
+# works the gun's bolt passes them as it did the red dot. The real ones are half as long again.
+SCREEN, SCREEN_RADIUS = -74, 18.5
+
+
+def hull(*circles, count=48):
+    """The outline round (x, z, radius) circles, counter-clockwise seen from behind."""
+    points = []
+    for i in range(count):
+        a = TAU * (i + 0.5) / count
+        c, s = math.cos(a), math.sin(a)
+        x, z, r = max(circles, key=lambda o: o[0] * c + o[1] * s + o[2])
+        points.append((x + r * c, z + r * s))
+    return points
+
+
+def eyering(k, material, ribs, depth, front):
+    """The eyepiece: a gripped ring round the screen, from its lip forward to `front`."""
+    r = SCREEN_RADIUS
+    # A turned piece is closed at both ends, so none may begin or end behind the screen.
+    k.lathe([(SCREEN + 0.4, r), (SCREEN - 5, r + 0.1), (SCREEN - 6, r + 0.6), (SCREEN - 6, r + 1.4), (SCREEN - 5, r + 2.2), (SCREEN + 1.6, r + 2.2), (SCREEN + 2, r + 1)], "rubber", count=48)
+    k.lathe([(SCREEN + 1, r + 1.4), (SCREEN + 2, r + 2.6), (front - 1, r + 2.6), (front, r + 1.4)], material, ribs=ribs, depth=depth)
+    k.lathe([(SCREEN + 0.2, r + 0.3), (SCREEN - 0.1, r + 0.3)], "void", count=48)
+
+
+def foot(k, material="anodised"):
+    """What it stands on, where the red dot stood."""
+    k.box((21, 66, 8), (0, -33, -31), material, 1.2)
+    # Down between the guns' tops, the lowest of which, the SPAS-12's, is 44 under the window: in the others it is out of sight.
+    k.box((14, 60, 11), (0, -33, -40), material, 1)
+    for y in (-56, -12):
+        k.box((27, 11, 5), (0, y, -32.6), material, 1)
+        k.lathe([(0, 4.6), (3.4, 4.6), (4.4, 3.6)], "steel", place((13.5, y, -32.6), (1, 0, 0)), 6)
 
 
 def sight_nato(k):
-    """The light weapon's thermal sight: a squared, finned box with its lens low in the front, on a rail grabber."""
-    shell = [(-22, -29), (22, -29), (29, -22), (29, 21), (21, 29), (-21, 29), (-29, 21), (-29, -22)]
-    inner = [(x * 0.94, z * 0.94) for x, z in shell]
-    screen(k, "rubber", 54, 56)
-    k.loft([(-49, inner), (-46, shell), (24, shell), (28, inner)], "olive", bevel=1.4)
-    for i in range(6):
-        k.slab([(x * 1.045, z * 1.035) for x, z in shell], -8 + i * 5, -5.8 + i * 5, "anodised", None, 0.6, 1)
-    k.slab([(x * 0.9, z * 0.9) for x, z in shell], 27, 31, "anodised", None, 1.2)
-    objective(k, 0, 1, 29, 23, GERMANIUM, 9, 22, 18.5)
-    # Three keys on the rear deck, the battery along the right side, the focus knob on the left.
-    k.slab(oval(36, 17, 4, 28), 0, 1.8, "rubber", place((0, -30, 28.8), (0, 0, 1)), 0.7)
-    for x in (-11, 0, 11):
-        k.lathe([(0, 3.7), (1.8, 3.7), (2.5, 3)], "rubber", place((x, -30, 30.4), (0, 0, 1)), 14)
-        k.box((3, 0.6, 0.5), (x, -30, 32.9), "paint_white", 0, 1)
-    k.box((8, 40, 14), (30, -24, -9), "olive", 1.6)
-    battery(k, (36, -44, -9), (0, 1, 0), 9.5, 36, "olive")
-    knob(k, (-29, -26, 3), (-1, 0, 0), 9, 10, 10)
-    k.plate((-29.1, -31, -14), (-1, 0, 0), (0, 0, 1), (22, 11), 4)
+    """The AN/PAS-23 mini thermal monocular: a black moulded body, the batteries in a lobe low on its right, a ribbed ring at each end."""
+    main, lobe = (0, 0, 19.6), (8.5, -16.5, 11.5)
+    def outline(size, main=main, lobe=lobe):
+        return hull((main[0], main[1], main[2] * size), (lobe[0], lobe[1], lobe[2] * size))
+    eyering(k, "polymer", 14, 1.5, -60)
+    k.lathe([(-61, 18.4), (-55, 18.4)], "anodised", count=40)
+    # Its waist, where the two halves of the casting meet.
+    k.loft([(-56.5, outline(0.86)), (-54, outline(0.97)), (-51, outline(1.0)), (-33, outline(1.02)), (-31.6, outline(0.985)), (-30.6, outline(0.985)),
+            (-29.2, outline(1.02)), (-17, outline(1.0)), (-12, outline(0.95)), (-9, outline(0.84))], "polymer")
+    k.lathe([(-10, 17.6), (-6.6, 17.6)], "anodised", count=40)
+    k.lathe([(-7.4, 18), (-6.4, 19.2), (3, 19.2), (4, 18.2)], "polymer", ribs=16, depth=1.4)
+    k.lathe([(3, 17.8), (9.2, 17.8), (10, 17), (10, 15.4), (8.8, 14.8), (4.2, 14.6)], "anodised", count=40)
+    k.lens(14.4, 4.6, GERMANIUM, bulge=0.12, count=32)
+    # The keys on its back: the round one for the menu, the two arrows before it.
+    k.slab(oval(24, 40, 4, 32), 0, 1.6, "rubber", place((0, -32, 18.9), (0, 0, 1)), 0.6)
+    k.lathe([(1, 8.4), (2.6, 8.4), (3.4, 7.4)], "rubber", place((0, -41, 18.9), (0, 0, 1)), 24)
+    for x, z in ((0, 2.6), (-2.6, -1.8), (2.6, -1.8)):
+        k.box((1.5, 0.5, 1.5), (x, -41 + z, 22.4), "paint_white", 0, 1)
     for x in (-1, 1):
-        for z in (-1, 1):
-            k.screw((x * 17, 31, z * 22), (0, 1, 0), 1.8, kind="hex")
-    # Down to the receiver, where the holographic sight's own rail was.
-    k.box((25, 68, 11), (0, -20, -33.8), "anodised", 1.2)
-    for y in (-42, 2):
-        k.box((31, 12, 6), (0, y, -35.4), "anodised", 1)
-        k.lathe([(0, 5.4), (4, 5.4), (5, 4.4)], "steel", place((15.5, y, -35.4), (1, 0, 0)), 6)
+        k.slab(oval(9.4, 13, 5, 20), 1, 3, "rubber", place((x * 5.6, -22, 18.9), (0, 0, 1)), 0.7)
+        k.box((4.6, 1.3, 0.5), (x * 5.6, -22, 22), "paint_white", 0, 1)
+        k.box((1.3, 3.4, 0.5), (x * 7.1, -22, 22), "paint_white", 0, 1)
+    # The battery's knurled cap in front, the laser's window over it, and its button behind.
+    k.lathe([(-10, 10), (-8.4, 10.8), (0, 10.8), (1.4, 9.4)], "polymer", place((8.5, 0, -16.5)), ribs=18, depth=1.0)
+    k.lathe([(-16, 4), (-9.4, 4), (-8.8, 3.2)], "anodised", place((-12.6, 0, 11.6)), 16)
+    k.lens(2.8, -8.7, INFRARED, place((-12.6, 0, 11.6)), bulge=0.1, count=12)
+    k.lathe([(0, 7.4), (2.2, 7.4), (3, 6.4)], "rubber", place((8.5, -55.6, -16.5), (0, -1, 0)), 24)
+    k.cable([(17, -53, -21), (21, -58, -26), (20, -62, -30), (15, -58, -31)], 0.9)
+    k.plate((-19.7, -40, 2), (-1, 0, 0.1), (0, 0, 1), (17, 8.5), 4)
+    for y in (-46, -18):
+        k.screw((-15.2, y, 12.4), (-0.78, 0, 0.62), 1.6, kind="hex")
+    foot(k)
 
 
 def sight_soviet(k):
-    """The Shakhin: a round-shouldered casting in hammered paint on a steel arm that takes the side rail of a Kalashnikov."""
-    shell, inner = oval(60, 57, 3.4, 48), oval(55, 52, 3.4, 48)
-    screen(k, "rubber", 56, 57)
-    # The hood's folds.
-    for y in (-58, -53):
-        k.loft([(y - 1.6, oval(55, 44, 8, 48)), (y - 0.6, oval(59, 48, 8, 48)), (y + 0.6, oval(59, 48, 8, 48)), (y + 1.6, oval(55, 44, 8, 48))], "rubber")
-    k.loft([(-49, inner), (-46, shell), (8, shell), (14, inner)], "hammer")
-    k.lathe([(12, 25), (15, 27), (30, 27), (32, 25.6)], "hammer", place((0, 0, -1)), 40)
-    k.lathe([(31, 26), (32.4, 27.4), (44, 27.4), (45.4, 26)], "bakelite", place((0, 0, -1)), ribs=24, depth=1.5)
-    k.lathe([(45, 25.6), (54, 25.6), (55, 24.6), (55, 22.4), (47, 20.4)], "steel", place((0, 0, -1)), 40)
-    k.lens(20.6, 47.2, GERMANIUM, place((0, 0, -1)), bulge=0.12, count=32)
-    # The battery box on top, its lid held by a wing screw, and the two knobs.
-    k.box((34, 38, 12), (0, -22, 32), "hammer", 2)
-    k.lathe([(0, 5.6), (3, 5.6), (4, 4.6)], "steel", place((0, -3, 32), (0, 1, 0)), 20)
-    k.box((12, 3, 2.2), (0, 2, 32), "steel", 0.6)
-    knob(k, (29.5, -26, 2), (1, 0, 0), 10, 11, 12, "bakelite")
-    knob(k, (29.5, -2, -4), (1, 0, 0), 6.5, 8, 8, "bakelite")
-    k.plate((-30.1, -27, 5), (-1, 0, 0), (0, 0, 1), (22, 11), 5)
-    # The arm: under the housing, out to the left and down the receiver's side to the clamp on its rail.
-    k.slab([(9, -26), (9, -34), (-13, -34), (-17, -40), (-17, -84), (-23, -84), (-23, -38), (-17, -26)], -42, 2, "steel", None, 1)
-    k.box((9, 56, 15), (-21.5, -20, -76), "steel", 1.4)
-    k.lathe([(0, 7), (5, 7), (6, 6)], "steel", place((-26, -20, -76), (-1, 0, 0)), 20)
-    k.sweep([(-29.5, -20, -76), (-31, -8, -75), (-31.4, 14, -73)], [(-4, -1.6), (4, -1.6), (4, 1.6), (-4, 1.6)], "steel", [(-1, 0, 0)] * 3, 4)
-    for y in (-36, -4):
-        k.screw((-23, y, -52), (-1, 0, 0), 2.6)
+    """The Katran-2 on its side: an olive casting in ribbed black rubber, its batteries under the optics, on a steel arm to the
+    Kalashnikov's rail, which in this game is on the right."""
+    main, low = (0, 0, 19.4), (0, -14.5, 18.6)
+    def outline(size, grow=0.0):
+        return hull((main[0], main[1], main[2] * size + grow), (low[0], low[1], low[2] * size + grow))
+    eyering(k, "rubber", 10, 2.2, -62)
+    k.lathe([(-63, 18.2), (-55, 18.2)], "olive", count=40)
+    k.loft([(-57, outline(0.84)), (-53, outline(0.96)), (-50, outline(1.0)), (-12, outline(1.0)), (-8, outline(0.96)), (-5, outline(0.84))], "olive")
+    # The rubber's ribs, open over the top, where the olive shows and a pad of its own lies.
+    for i in range(7):
+        y = -46.5 + i * 5.6
+        ring = [p for p in outline(1.0, 0.9) if p[1] < 14.5]
+        start = max(range(len(ring)), key=lambda n: math.dist(ring[n], ring[n - 1]))
+        ring = ring[start:] + ring[:start]
+        middle = len(ring) // 2
+        ups = [(x, 0, z + 7) for x, z in ring]
+        k.sweep([(x, y, z) for x, z in ring], [(-2.1, -1.2), (2.1, -1.2), (1.7, 0.7), (0.8, 1.2), (-0.8, 1.2), (-1.7, 0.7)], "rubber", ups)
+    k.slab(oval(17, 35, 5, 28), 0, 1.6, "rubber", place((0, -30, 18.6), (0, 0, 1)), 0.7)
+    for i in range(3):
+        for j in range(6):
+            k.lathe([(1.2, 1.1), (2.2, 0.8)], "rubber", place((-5 + 5 * i, -43 + 5.2 * j, 18.6), (0, 0, 1)), 7)
+    # The lens deep in a petalled bumper.
+    k.lathe([(-7, 17.4), (-3, 17.4)], "olive", count=40)
+    k.lathe([(-4, 17), (-2.4, 19.4), (7.6, 19.4), (10, 17.4), (10, 14.4), (7, 13), (0, 12.6)], "rubber", ribs=10, depth=2.6)
+    k.lens(12.4, 0.6, GERMANIUM, bulge=0.12, count=32)
+    # The battery's lid at the front of the lower half, its steel latch, and the socket beside it.
+    k.box((21, 6, 13), (0, -5, -24.5), "olive", 1.6)
+    k.box((9, 2.4, 5), (0, -1.6, -25), "steel", 0.7)
+    k.lathe([(0, 3.4), (2, 3.4), (2.6, 2.8)], "steel", place((-13, -9, -21), (0, 1, 0)), 14)
+    # The arm: under the housing, out to the right and down the receiver's side to the clamp on its rail.
+    k.box((22, 60, 6), (0, -33, -33.4), "steel", 1.2)
+    k.slab([(-6, -31.6), (-6, -37), (12.6, -37), (15, -40), (15, -82), (20.6, -82), (20.6, -37), (15.4, -31.6)], -56, -10, "steel", None, 1)
+    k.box((8, 60, 13), (17.6, -33, -76), "steel", 1.4)
+    k.lathe([(0, 6), (4, 6), (5, 5)], "steel", place((21.4, -33, -76), (1, 0, 0)), 20)
+    k.sweep([(25.6, -33, -76), (27, -22, -75), (27.4, -4, -73)], [(-3.6, -1.4), (3.6, -1.4), (3.6, 1.4), (-3.6, 1.4)], "steel", [(1, 0, 0)] * 3, 4)
+    k.plate((20.7, -33, -59), (1, 0, 0), (0, 0, 1), (22, 11), 5)
+    for y in (-50, -16):
+        k.screw((20.6, y, -47), (1, 0, 0), 2.4)
 
 
 # In the order of src/devices.h, then the two modules and the two sights.

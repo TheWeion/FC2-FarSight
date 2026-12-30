@@ -34,8 +34,8 @@ plate(0, [("VIEWER, NIGHT VISION", 44), ("PART NO  0482-1177-3", 36), ("SER NO  
 plate(1, [("CAUTION", 72), ("DO NOT EXPOSE TO", 42), ("BRIGHT LIGHT WHEN ON", 42)], (190, 158, 58), (30, 28, 26))
 plate(2, [("SER  0077416", 58), ("BATT  2 x AA  1.5 V", 42)], (188, 186, 178), (34, 34, 34), bars=True)
 plate(3, [("ИЗДЕЛИЕ 57-Б", 54), ("БЛОК ПИТАНИЯ", 44), ("№ 4417     26 В", 44), ("1978 г.", 44)], (148, 148, 142), (36, 36, 36))
-plate(4, [("SIGHT, THERMAL", 56), ("LIGHT WEAPON", 44), ("PART NO  0519-3360-1", 36), ("SER NO   01184", 36), ("6.0 VDC", 36)], (46, 47, 44), (184, 180, 166))
-plate(5, [("ПРИЦЕЛ", 56), ("ТЕПЛОВИЗИОННЫЙ", 50), ("№ 0163     6 В", 44), ("2003 г.", 44)], (148, 148, 142), (36, 36, 36))
+plate(4, [("IMAGER, THERMAL", 56), ("MINI   AN/PAS-23", 46), ("PART NO  0519-3360-1", 36), ("SER NO   01184", 36), ("2 x CR123  3.0 VDC", 36)], (40, 41, 40), (184, 180, 166))
+plate(5, [("ТЕПЛОВИЗОР", 56), ("«КАТРАН-2»", 52), ("№ 0163     2 x АА", 44), ("3 В", 44)], (148, 148, 142), (36, 36, 36))
 
 # Four coatings in one square: each a dish of glass, seen dark in the middle, its colour thickening to the rim.
 CELL = 128

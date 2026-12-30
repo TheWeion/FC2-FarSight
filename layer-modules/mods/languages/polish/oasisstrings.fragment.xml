@@ -4,13 +4,13 @@
     <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_NV_DESCRIPTION" value="Akcesorium do lunety" />
     <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_THERMAL_NAME" value="Moduł termowizyjny do lunety" />
     <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_THERMAL_DESCRIPTION" value="Akcesorium do lunety" />
-    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_NATO_NAME" value="Celownik termowizyjny AN/PAS-13" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_NATO_NAME" value="Celownik termowizyjny AN/PAS-23" />
     <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_NATO_DESCRIPTION" value="Do broni NATO z celownikiem holo" />
-    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_SOVIET_NAME" value="Celownik termowizyjny Szachin" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_SOVIET_NAME" value="Celownik termowizyjny Katran-2" />
     <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_SOVIET_DESCRIPTION" value="Do broni Układu Warszawskiego z celownikiem holo" />
   </section>
   <section name="Tutorial">
     <string enum="COMPUTER_ADVERT_NV5" value="Masz dobrą lunetę? Niech pracuje też w nocy. Moduł noktowizyjny i termowizyjny mocuje się przed każdą lunetą z powiększeniem, a po jednym wystarczy na wszystkie twoje karabiny. Działają też przez gogle: pilnuj obozu i nie chybiaj." />
-    <string enum="COMPUTER_ADVERT_NV6" value="Czerwona kropka pokazuje, gdzie celujesz. Celownik termowizyjny pokazuje, do kogo. AN/PAS-13 pasuje do broni NATO, a Szachin do broni Układu Warszawskiego, wszędzie tam, gdzie celownik holo. Kropka nie oddaje ciepła, więc w termowizorze jej nie zobaczysz." />
+    <string enum="COMPUTER_ADVERT_NV6" value="Czerwona kropka pokazuje, gdzie celujesz. Celownik termowizyjny pokazuje, do kogo. AN/PAS-23 pasuje do broni NATO, a Katran-2 do broni Układu Warszawskiego, wszędzie tam, gdzie celownik holo. Kropka nie oddaje ciepła, więc w termowizorze jej nie zobaczysz." />
   </section>
 </oasisstrings>

@@ -21,7 +21,7 @@ The better ones go on sale later in the story. Where the figures come from is in
 - **The hands**: the left one reaches up and swings them down while the right one lowers the gun, or holds on to the map or notebook (`arm.cpp`). Nothing else can be done with them meanwhile. From outside, as with Third Person, the goggles are seen on the head (`worn.cpp`). See [docs/worn.md](docs/worn.md).
 - **Soldiers notice** night vision by its type (`detect.cpp`), with or without Combat Overhaul. Thermals give off nothing. See [docs/detection.md](docs/detection.md).
 - **Scope modules** (`scope.cpp`), night vision for 30 diamonds and thermal for 55, need Aiming Overhaul and Weapon Customization. Hold reload for the selector and press 4. Their picture is seen through goggles too. See [docs/scope.md](docs/scope.md).
-- **Thermal sights** take the place of Weapon Customization's holographic ones: the AN/PAS-13 for 50 diamonds on NATO guns, the Shakhin for 30 on Warsaw Pact ones. Press 4 there too. A red dot gives off no heat, so thermal goggles do not show it.
+- **Thermal sights** take the place of Weapon Customization's holographic ones: the AN/PAS-23 for 50 diamonds on NATO guns, the Katran-2 for 30 on Warsaw Pact ones. Press 4 there too. A red dot gives off no heat, so thermal goggles do not show it.
 - **The shop's computer** has messages about all of it, and Inventory Overhaul's note a picture of each pair (`pages.cpp`).
 - **What you buy** waits in an open weapon crate in the armoury, until you pick it up there (`crate.cpp`). See [docs/items.md](docs/items.md).
 - **Inventory Overhaul** lists the goggles, and drops them from there. See [docs/items.md](docs/items.md).

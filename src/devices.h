@@ -70,11 +70,12 @@ inline constexpr const char* kModuleIds[] = {"", "nvg scope module", "thermal sc
 // The thermal sights, the first from Module::NatoSight on.
 struct SightSpec {
     const char* prompt;
-    float width, height; // the core's pixels
-    float rate;          // frames a second
-    float noise;         // 0 to 1
+    float lines;          // of the core, seen in a round eyepiece as tall
+    float rate;           // frames a second
+    float noise;          // 0 to 1
+    uint32_t body, glass; // how many triangles its model has of each, by which its draw is known
 };
-inline constexpr SightSpec kSights[] = {{"4  Sight: AN/PAS-13 thermal", 320, 240, 30, 0.25f}, {"4  Sight: Shakhin thermal", 160, 120, 25, 0.4f}};
+inline constexpr SightSpec kSights[] = {{"4  Sight: AN/PAS-23 thermal", 240, 30, 0.25f, 4347, 116}, {"4  Sight: Katran-2 thermal", 120, 25, 0.4f, 5209, 96}};
 constexpr bool IsSight(Module module) { return module >= Module::NatoSight; }
 constexpr const SightSpec& SightOf(Module module) { return kSights[static_cast<size_t>(module) - static_cast<size_t>(Module::NatoSight)]; }
 

@@ -4,13 +4,13 @@
     <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_NV_DESCRIPTION" value="スコープ用アクセサリー" />
     <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_THERMAL_NAME" value="スコープ用熱感知モジュール" />
     <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_THERMAL_DESCRIPTION" value="スコープ用アクセサリー" />
-    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_NATO_NAME" value="AN/PAS-13 熱感知サイト" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_NATO_NAME" value="AN/PAS-23 熱感知サイト" />
     <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_NATO_DESCRIPTION" value="ホロサイト付きNATO製銃器用" />
-    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_SOVIET_NAME" value="シャヒーン熱感知サイト" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_SOVIET_NAME" value="カトラン2熱感知サイト" />
     <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_SOVIET_DESCRIPTION" value="ホロサイト付きワルシャワ条約機構製銃器用" />
   </section>
   <section name="Tutorial">
     <string enum="COMPUTER_ADVERT_NV5" value="良いスコープをお持ちですか？夜も働かせましょう。暗視モジュールと熱感知モジュールは、倍率のあるスコープならどれにも前から取り付けられ、1つずつあればすべてのライフルに使えます。ゴーグル越しでも使えます。" />
-    <string enum="COMPUTER_ADVERT_NV6" value="赤い点は自分の狙いを示す。熱感知サイトは相手を示す。AN/PAS-13はNATO製、シャヒーンはワルシャワ条約機構製の銃に、ホロサイトの代わりに付きます。赤い点は熱を出さないので、熱感知ゴーグルでは見えません。" />
+    <string enum="COMPUTER_ADVERT_NV6" value="赤い点は自分の狙いを示す。熱感知サイトは相手を示す。AN/PAS-23はNATO製、カトラン2はワルシャワ条約機構製の銃に、ホロサイトの代わりに付きます。赤い点は熱を出さないので、熱感知ゴーグルでは見えません。" />
   </section>
 </oasisstrings>

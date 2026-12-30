@@ -144,16 +144,21 @@ scale, set from the real ratios beside them.
 - The shutter [freezes the picture for about half a second](https://oem.flir.com/support/support-center/knowledge-base/what-is-the-occasional-clicking-sound-made-by-the-tau2-camera-what-is-ffc/); a later small core does so [every 3 minutes or 3 C of drift](https://groups.google.com/g/flir-lepton/c/vdJ8K3qBdsw). Before it, fixed grain builds up; after it, the picture is clean. In play the freeze was taken for a fault, so only the click and the clean picture are kept.
 - Red hot and ironbow on ] are a liberty for all of these.
 
-The sights that go in a red dot's place. Neither magnifies in the game: [scope.md](scope.md).
+The sights that go in a red dot's place: [scope.md](scope.md).
 
-| | AN/PAS-13(V)1, light weapons | Shakhin |
+| | AN/PAS-23, Insight's Mini Thermal Monocular | Katran-2 (Spektr-AT) |
 |---|---|---|
-| Pixels | 320 x 240 (e) | [160 x 120](https://gunrf.ru/rg_pricel_shakhin_eng.html) |
-| Real field, and power | [15 degrees, 1.55x](https://www.defenseindustrydaily.com/?p=3420) | [5.2 x 3.9 degrees, 3.1x](https://gunrf.ru/rg_pricel_shakhin_eng.html) |
-| Rate used (e) | 30 | 25 |
-| Noise used (e) | 0.25 | 0.4 |
-| Goes on | [a rail](https://en.wikipedia.org/wiki/AN/PAS-13) | [the side rail of a Kalashnikov, by its own bracket](https://gunrf.ru/rg_pricel_shakhin_eng.html) |
-- The display is a small lit rectangle in black, seen by one eye, pixel edges just visible on the 160 (e).
+| In use by 2008 | [on sale in April 2008](https://www.officer.com/command-hq/technology/security-surveillance/thermal-imaging/product/10048956/insight-tech-gear-mtm-v2-thermal-imager) | not known: [its page](https://binomik.ru/index.php?product=3376) has no year |
+| Power | [1x](https://www.officer.com/command-hq/technology/security-surveillance/thermal-imaging/product/10048956/insight-tech-gear-mtm-v2-thermal-imager) | [1x, 2x digital](https://binomik.ru/index.php?product=3376) |
+| Pixels | 240 lines (e) | [160 x 120](https://binomik.ru/index.php?product=3376) |
+| Rate, noise used (e) | 30 Hz, 0.25 | 25 Hz, 0.4 |
+| Size | [a little bigger than a PVS-14](https://www.thefirearmblog.com/blog/2021/07/02/insight-mtm/) | [120 x 98 x 51 mm, up to 0.5 kg](https://binomik.ru/index.php?product=3376) |
+| Looks | black, ribbed ring at each end, keys on top, batteries and laser low on the right | olive, in ribbed black rubber |
+| Goes on | a rail | a bracket of ours on the side rail of a Kalashnikov: in life it is held in the hand |
+
+- Both are 90 mm long here, shorter than in life, to stand where the red dot did, clear of the hands.
+- No thermal sight without magnification is known from the Warsaw Pact's own time. The Shakhin, the usual Russian answer, [magnifies 3.1x](https://gunrf.ru/rg_pricel_shakhin_eng.html) and came after 2008.
+- The display is small, round and lit, in black, pixel edges just visible on the 160 (e).
 
 ## What gives the wearer away
 
@@ -212,7 +217,7 @@ Weapon Customization asks 12-40 for scope mounts, 20-35 for holographic sights, 
 | AN/PSQ-20 | `nvg fusion` | 90 | 2 |
 | Night vision scope module | `nvg scope module` | 30 | 1 |
 | Thermal scope module | `thermal scope module` | 55 | 2 |
-| AN/PAS-13 thermal sight | `nato thermal sight` | 50 | 2 |
-| Shakhin thermal sight | `soviet thermal sight` | 30 | 1 |
+| AN/PAS-23 thermal sight | `nato thermal sight` | 50 | 2 |
+| Katran-2 thermal sight | `soviet thermal sight` | 30 | 1 |
 
 All eleven cost 460. The PSQ-20 is dear on purpose: [first issued in April 2008, at $10,000 to $18,000](https://en.wikipedia.org/wiki/AN/PSQ-20).
