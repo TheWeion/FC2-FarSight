@@ -205,7 +205,7 @@ namespace {
         "explosions.objects.vehicle_land_explo",
         "weapons.cgustav.rocket_explosion", "weapons.cgustav.rocket_trail", "weapons.weapons.grenade", "weapons.weapons.molotov",
         "weapons.weapons.rpg_rocket_eject_loop", "weapons.weapons.rpg_rocket_impact", "weapons.weapons.mortar_shell_impact",
-        "weapons.weapons.flare_gun_loop", "weapons.malfunction.mounted_overheat_medium", "weapons.malfunction.mounted_overheat_high"});
+        "weapons.weapons.flare_gun_loop", "weapons.malfunction.mounted_overheat_low", "weapons.malfunction.mounted_overheat_medium", "weapons.malfunction.mounted_overheat_high"});
     constexpr auto kSprays = Named({"environment.waterfall_gen.waterfall_crash_thin", "environment.waterfall_gen.waterfall_crash_mid",
                                     "environment.waterfall_gen.waterfall_crash_large"});
     // In a system's resource its parameters, which begin with its emitters and how many; and in each of those a pointer to the number
