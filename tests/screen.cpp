@@ -9,6 +9,7 @@
 #include "shaders/nvg_tube_ps.h"
 #include "shaders/picker_plate_ps.h"
 #include "shaders/picker_ps.h"
+#include "shaders/reticle_ps.h"
 #include "shaders/thermal_core_ps.h"
 #include "shaders/thermal_fusion_ps.h"
 #include "shaders/thermal_screen_ps.h"
@@ -71,6 +72,7 @@ static void CheckShaders() {
     HoldToProfile("nvg_tube", kNvgTubePsShader);
     HoldToProfile("picker", kPickerPsShader);
     HoldToProfile("picker_plate", kPickerPlatePsShader);
+    HoldToProfile("reticle", kReticlePsShader);
     HoldToProfile("thermal_core", kThermalCorePsShader);
     HoldToProfile("thermal_fusion", kThermalFusionPsShader);
     HoldToProfile("thermal_screen", kThermalScreenPsShader);
@@ -95,6 +97,7 @@ int main() { CheckShaders(); }
 #include <functional>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 using namespace NightVision;
@@ -115,7 +118,45 @@ namespace {
     alignas(4) uint8_t g_engineDevice[0x40];
     D3DPRESENT_PARAMETERS g_present = {};
 
-    HRESULT __fastcall EngineEndScene(void*, void*) { return g_device->EndScene(); }
+    // Aiming Overhaul's hook, below the plugin's: its reticle, black hairlines and posts, goes to the frame or where it is caught.
+    IDirect3DTexture9* g_reticle = nullptr;
+    IDirect3DSurface9* g_catch = nullptr;
+    bool g_caught = false;
+    Screen::Lens g_sight; // where it is
+    void DrawReticle() {
+        IDirect3DStateBlock9* state = nullptr;
+        IDirect3DSurface9* frame = nullptr;
+        assert(SUCCEEDED(g_device->CreateStateBlock(D3DSBT_ALL, &state)));
+        g_device->GetRenderTarget(0, &frame);
+        g_device->SetRenderTarget(0, g_catch != nullptr ? g_catch : frame);
+        g_caught = g_catch != nullptr;
+        for (const auto& [name, value] : {std::pair{D3DRS_ALPHABLENDENABLE, 1ul}, std::pair{D3DRS_SRCBLEND, 0ul + D3DBLEND_ONE},
+                                          std::pair{D3DRS_DESTBLEND, 0ul + D3DBLEND_INVSRCALPHA}, std::pair{D3DRS_COLORWRITEENABLE, 0xFul},
+                                          std::pair{D3DRS_ZENABLE, 0ul}}) {
+            g_device->SetRenderState(name, value);
+        }
+        g_device->SetPixelShader(nullptr);
+        g_device->SetVertexShader(nullptr);
+        g_device->SetTexture(0, g_reticle);
+        g_device->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+        g_device->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+        g_device->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+        g_device->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
+        const float left = g_sight.x - g_sight.radius - 0.5f, top = g_sight.y - g_sight.radius - 0.5f, side = 2.0f * g_sight.radius;
+        const float quad[4][6] = {{left, top, 0, 1, 0, 0}, {left + side, top, 0, 1, 1, 0}, {left, top + side, 0, 1, 0, 1}, {left + side, top + side, 0, 1, 1, 1}};
+        g_device->SetFVF(D3DFVF_XYZRHW | D3DFVF_TEX1);
+        g_device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(quad[0]));
+        g_device->SetRenderTarget(0, frame);
+        state->Apply();
+        state->Release();
+        frame->Release();
+    }
+    HRESULT __fastcall EngineEndScene(void*, void*) {
+        if (g_reticle != nullptr) {
+            DrawReticle();
+        }
+        return g_device->EndScene();
+    }
     bool __fastcall EngineReset(void*, void*) { return SUCCEEDED(g_device->Reset(&g_present)); }
 
     // The engine's two functions, by the addresses the plugin asks for.
@@ -460,6 +501,10 @@ void Heat::PassEnded(IDirect3DDevice9* device) { g_passes += device == g_device;
 void Heat::Reset() { g_resets++; }
 IDirect3DTexture9* Heat::Texture(IDirect3DDevice9* device, const Screen::Lens&) { return device == g_device ? g_heat : nullptr; }
 Screen::Lens Scope::FrameLens() { return g_lens; }
+bool Scope::CatchReticle(IDirect3DSurface9* into) {
+    g_catch = into;
+    return std::exchange(g_caught, false);
+}
 const char* Scope::Prompt() { return g_prompt; }
 #ifndef REAL_GOGGLES
 void Goggles::Draw(IDirect3DDevice9*, unsigned width, unsigned, Device, float, float light) {
@@ -624,6 +669,52 @@ int main(int argc, char** argv) {
                     assert(std::abs(static_cast<int>(round >> shift & 0xFF) - static_cast<int>(still >> shift & 0xFF)) < 40);
                 }
             }
+            // A sight's black lines are white in thermal, with dark beside them, on whatever is behind and through whatever is worn.
+            assert(SUCCEEDED(g_device->CreateTexture(1024, 1024, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &g_reticle, nullptr)));
+            D3DLOCKED_RECT rows = {};
+            g_reticle->LockRect(0, &rows, nullptr, 0);
+            for (int y = 0; y < 1024; y++) {
+                for (int x = 0; x < 1024; x++) {
+                    const int across = std::abs(x - 512), down = std::abs(y - 512), along = (std::max)(across, down);
+                    const bool line = (std::min)(across, down) < (along > 340 ? 14 : 2) && along > 20 && along < 505;
+                    reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(rows.pBits) + y * rows.Pitch)[x] = line ? 0xFF000000 : 0;
+                }
+            }
+            g_reticle->UnlockRect(0);
+            const float half = 0.175f * static_cast<float>(height);
+            const struct {
+                const char* name;
+                Device device;
+                Mode mode;
+                Module module;
+                Palette palette;
+                float sight; // its size, in the lens's
+            } sights[] = {{"thermalhigh-none", Device::ThermalHigh, Mode::Thermal, Module::None, Palette::WhiteHot, 1.0f},
+                          {"thermalhigh-nvg", Device::ThermalHigh, Mode::Thermal, Module::NightVision, Palette::WhiteHot, 1.0f},
+                          {"thermalhigh-thermal", Device::ThermalHigh, Mode::Thermal, Module::Thermal, Palette::BlackHot, 1.0f},
+                          {"thermallow-holo", Device::ThermalLow, Mode::Thermal, Module::None, Palette::Ironbow, 0.3f},
+                          {"gen3-thermal", Device::Gen3, Mode::NightVision, Module::Thermal, Palette::WhiteHot, 1.0f},
+                          {"bare-thermal", kNone, Mode::NightVision, Module::Thermal, Palette::WhiteHot, 1.0f}};
+            for (const auto& [name, device, mode, module, palette, share] : sights) {
+                g_sight = {module, 0.5f * static_cast<float>(width), 0.5f * static_cast<float>(height), share * half};
+                g_lens = share < 1.0f ? Screen::Lens{} : g_sight;
+                Run(to + "reticle-" + name + size + ".png", scene, 1.5f, device == kNone ? Screen::Look{} : wear(device, mode, palette));
+                // Across the upper hairline, or, where that is less than a pixel, the post above it.
+                int brightest = 0, darkest = 255;
+                for (int x = -8; x <= 8; x++) {
+                    const uint32_t pixel = PixelAt(static_cast<UINT>(static_cast<int>(width / 2) + x), static_cast<UINT>(g_sight.y - (share < 1.0f ? 0.8f : 0.3f) * g_sight.radius));
+                    brightest = (std::max)(brightest, static_cast<int>(pixel >> 8 & 0xFF));
+                    darkest = (std::min)(darkest, static_cast<int>(pixel >> 8 & 0xFF));
+                }
+                std::printf("  the sight, %s: %d against %d\n", name, brightest, darkest);
+                assert(brightest > 150 && brightest - darkest > 110);
+            }
+            // By night vision alone it is left as Aiming Overhaul draws it.
+            g_lens = g_sight = {Module::None, 0.5f * static_cast<float>(width), 0.5f * static_cast<float>(height), half};
+            Run(to + "reticle-gen3-none" + size + ".png", scene, 1.5f, wear(Device::Gen3));
+            assert(g_catch == nullptr && !g_caught);
+            g_lens = {};
+            Release(g_reticle);
             // A thermal pair has its picture as it is switched on, as bright as it will be.
             const auto row = [&] {
                 std::vector<int> greens;

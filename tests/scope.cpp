@@ -5,6 +5,7 @@
 #undef NDEBUG
 #include <cassert>
 #include <cstdio>
+#include <utility>
 
 using namespace NightVision;
 
@@ -22,6 +23,14 @@ namespace {
         const float told[16] = {0.12f, 0.016f, 0.5f, 0, width / height, x, y, radius, 1, 1, 1, 0, 0.1f, -0.05f, 0, 0};
         for (int i = 0; i < 16; i++) {
             constants[i] = told[i];
+        }
+    }
+    // And for a reticle, in pixels.
+    void Reticle(float x, float y, float half, Scope::MarkCorner (&corners)[6]) {
+        constexpr float kCorners[6][2] = {{-1, 1}, {1, 1}, {1, -1}, {1, -1}, {-1, -1}, {-1, 1}};
+        for (int i = 0; i < 6; i++) {
+            const auto& [right, up] = kCorners[i];
+            corners[i] = {x + right * half - 0.5f, y - up * half - 0.5f, 0, 1, (right + 1) / 2, (1 - up) / 2, right, -up};
         }
     }
 
@@ -63,6 +72,21 @@ namespace {
                                             {-0.5f, height - 0.5f, 0, 1, 0, 1}, {width - 0.5f, height - 0.5f, 0, 1, 1, 1}};
             const float none[16] = {};
             assert(!Scope::ReadLens(whole, none, lens));
+            Scope::MarkCorner reticle[6];
+            Reticle(0.5f * width + 3.3f, 0.5f * height, 0.175f * height, reticle);
+            assert(Scope::IsReticle(reticle));
+            // A picture over the whole screen, one laid out another way, and part of an image.
+            for (Scope::MarkCorner& corner : reticle) {
+                corner.x = corner.u * width;
+                corner.y = corner.v * height;
+            }
+            assert(!Scope::IsReticle(reticle));
+            Reticle(100, 100, 50, reticle);
+            std::swap(reticle[0], reticle[4]);
+            assert(!Scope::IsReticle(reticle));
+            Reticle(100, 100, 50, reticle);
+            reticle[2].v = 0.5f;
+            assert(!Scope::IsReticle(reticle));
         }
         assert(Scope::Length(0.0121f) > 0 && Scope::Length(0.0184f) > Scope::Length(0.0156f) && Scope::Length(0.03f) == 0);
         std::puts("scope rules: ok");
@@ -285,9 +309,23 @@ namespace {
         std::memcpy(to, g_constants, sizeof(g_constants));
         return D3D_OK;
     }
+    // The target the device has now, and where the last draw went.
+    IUnknown *g_target = nullptr, *g_drawnTo = nullptr;
+    DWORD g_writes = 7;
+    ULONG STDMETHODCALLTYPE FakeRelease(IUnknown*) { return 1; }
+    void* g_surfaceTable[3] = {nullptr, nullptr, reinterpret_cast<void*>(&FakeRelease)};
+    void** g_frame = g_surfaceTable;
+    void** g_apart = g_surfaceTable;
+    HRESULT STDMETHODCALLTYPE FakeSetTarget(IDirect3DDevice9*, DWORD, IUnknown* target) { g_target = target; return D3D_OK; }
+    HRESULT STDMETHODCALLTYPE FakeGetTarget(IDirect3DDevice9*, DWORD, IUnknown** target) { *target = g_target; return D3D_OK; }
+    HRESULT STDMETHODCALLTYPE FakeViewport(IDirect3DDevice9*, void*) { return D3D_OK; }
+    HRESULT STDMETHODCALLTYPE FakeSetState(IDirect3DDevice9*, D3DRENDERSTATETYPE, DWORD value) { g_writes = value; return D3D_OK; }
+    HRESULT STDMETHODCALLTYPE FakeGetState(IDirect3DDevice9*, D3DRENDERSTATETYPE, DWORD* value) { *value = g_writes; return D3D_OK; }
     int g_draws = 0;
     HRESULT STDMETHODCALLTYPE FakeDraw(IDirect3DDevice9*, D3DPRIMITIVETYPE, UINT, const void*, UINT) {
         ++g_draws;
+        g_drawnTo = g_target;
+        assert(g_target != reinterpret_cast<IUnknown*>(&g_apart) || g_writes == 0xF);
         return D3D_OK;
     }
     __attribute__((noinline)) HRESULT STDMETHODCALLTYPE DrawEntry(IDirect3DDevice9*, D3DPRIMITIVETYPE, UINT, const void*, UINT) {
@@ -472,6 +510,11 @@ int main(int argc, char** argv) {
     void* table[119] = {};
     table[83] = reinterpret_cast<void*>(&DrawEntry);
     table[110] = reinterpret_cast<void*>(&FakeGetConstants);
+    table[37] = reinterpret_cast<void*>(&FakeSetTarget);
+    table[38] = reinterpret_cast<void*>(&FakeGetTarget);
+    table[47] = table[48] = reinterpret_cast<void*>(&FakeViewport);
+    table[57] = reinterpret_cast<void*>(&FakeSetState);
+    table[58] = reinterpret_cast<void*>(&FakeGetState);
     void** device = table;
     uint8_t engineDevice[0x40] = {};
     Field<void*>(engineDevice, 0x38) = &device;
@@ -491,6 +534,22 @@ int main(int argc, char** argv) {
     Present();
     assert(Scope::Lens().radius == 0 && g_presented == 3);
     direct3D->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(quad[0]));
+
+    // The reticle goes to the frame, or where it is asked to go, and leaves the device as it was.
+    Scope::MarkCorner reticle[6];
+    Reticle(2000, 768, 280, reticle);
+    const auto frame = reinterpret_cast<IUnknown*>(&g_frame), apart = reinterpret_cast<IUnknown*>(&g_apart);
+    g_target = frame;
+    const auto Mark = [&] { direct3D->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 2, reticle, sizeof(reticle[0])); };
+    Mark();
+    assert(g_drawnTo == frame && !Scope::CatchReticle(reinterpret_cast<IDirect3DSurface9*>(apart)));
+    direct3D->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(quad[0]));
+    assert(g_drawnTo == frame);
+    Mark();
+    assert(g_drawnTo == apart && g_target == frame && g_writes == 7);
+    assert(Scope::CatchReticle(nullptr) && !Scope::CatchReticle(nullptr));
+    Mark();
+    assert(g_drawnTo == frame);
 
     // On its irons or a holographic sight the gun has no module's picture, and the scope back brings it back.
     g_rifle.component[0x85] = 0;

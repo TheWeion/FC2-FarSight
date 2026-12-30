@@ -13,6 +13,7 @@
 #include "shaders/picker_atlas.h"
 #include "shaders/picker_plate_ps.h"
 #include "shaders/picker_ps.h"
+#include "shaders/reticle_ps.h"
 #include "shaders/thermal_core_ps.h"
 #include "shaders/thermal_fusion_ps.h"
 #include "shaders/thermal_screen_ps.h"
@@ -57,11 +58,11 @@ namespace {
     constexpr std::array<Wear, kDevices> kWear = {{
         {0.0f, 1.42f, 1.5f, 0.80f},
         {0.0f, 1.50f, 0.6f, 0.18f},
-        {0.12f, 1.30f, 0.25f, 0.05f},
-        {0.20f, 1.16f, 0.2f, 0.04f},
-        {0.26f, 1.40f, 0.0f, 0.03f},
-        {0.26f, 1.30f, 0.0f, 0.03f},
-        {0.26f, 1.24f, 0.2f, 0.04f},
+        {0.002f, 1.30f, 0.25f, 0.05f},
+        {0.003f, 1.16f, 0.2f, 0.04f},
+        {0.003f, 1.40f, 0.0f, 0.03f},
+        {0.003f, 1.30f, 0.0f, 0.03f},
+        {0.003f, 1.24f, 0.2f, 0.04f},
     }};
 
     // The constants every shader shares, by register.
@@ -87,7 +88,7 @@ namespace {
 
     // The render thread's, made on first use and let go as the device resets.
     IDirect3DStateBlock9* g_state = nullptr;
-    enum Shader { kLight, kBlur, kMeter, kHalo, kTube, kEyepiece, kCore, kThermal, kFusion, kPlate, kPicker, kShaders };
+    enum Shader { kLight, kBlur, kMeter, kHalo, kTube, kEyepiece, kCore, kThermal, kFusion, kPlate, kPicker, kReticle, kShaders };
     IDirect3DPixelShader9* g_shaders[kShaders] = {};
     IDirect3DTexture9* g_noise = nullptr;
     IDirect3DTexture9* g_pattern = nullptr;
@@ -99,6 +100,9 @@ namespace {
     };
     // The game's picture, its light at a quarter, and that blurred.
     Target g_scene, g_light, g_blurs[2], g_halo;
+    // A sight's marks, caught on their way to the frame, and whether there are any this frame.
+    Target g_marks;
+    bool g_marked = false;
     // Set when the device refuses one of them, so it is not asked every frame.
     bool g_refused = false;
 
@@ -141,7 +145,7 @@ namespace {
         Release(g_pattern);
         Release(g_atlas);
         Release(g_read);
-        for (Target* target : {&g_scene, &g_light, &g_blurs[0], &g_blurs[1], &g_halo}) {
+        for (Target* target : {&g_scene, &g_light, &g_blurs[0], &g_blurs[1], &g_halo, &g_marks}) {
             Release(target->texture);
             *target = {};
         }
@@ -255,7 +259,7 @@ namespace {
         constexpr const uint32_t* kCode[kShaders] = {kLightPsShader,         kLightBlurPsShader,    kLightMeterPsShader,
                                                      kLightHaloPsShader,     kNvgTubePsShader,      kLightEyepiecePsShader,
                                                      kThermalCorePsShader,   kThermalScreenPsShader, kThermalFusionPsShader,
-                                                     kPickerPlatePsShader,   kPickerPsShader};
+                                                     kPickerPlatePsShader,   kPickerPsShader,       kReticlePsShader};
         HRESULT made = device->CreateStateBlock(D3DSBT_ALL, &g_state);
         int shader = 0;
         for (; shader < kShaders && SUCCEEDED(made); shader++) {
@@ -427,6 +431,16 @@ namespace {
         g_constants.area = area;
     }
 
+    // The sight's marks over a thermal picture, on the whole of what is drawn into.
+    void DrawMarks(IDirect3DDevice9* device, const D3DSURFACE_DESC& desc) {
+        device->SetRenderState(D3DRS_COLORWRITEENABLE, 0x7);
+        device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+        Bind(device, {g_marks.texture});
+        DrawQuad(device, kReticle, {0, 0, static_cast<float>(desc.Width), static_cast<float>(desc.Height)}, {0, 0, 1, 1});
+        device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+        device->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
+    }
+
     // The picture a device shows, into the newest of g_eye->pictures, and the eyepiece over the frame. `to` is where on the
     // screen it is, in pixels; `blend` leaves what is round it.
     bool DrawPicture(IDirect3DDevice9* device, IDirect3DSurface9* frame, const D3DSURFACE_DESC& desc, const Spec& spec,
@@ -482,6 +496,9 @@ namespace {
         if (mode == Mode::Thermal) {
             RenderCore(device, spec, on, seconds);
             Render(device, g_eye->pictures[newest], kThermal, {g_eye->core.texture, g_eye->heatMeters[g_eye->carried.heatMeter].texture, g_scene.texture});
+            if (g_marked) {
+                DrawMarks(device, desc);
+            }
         } else {
             g_constants.stage = {g_constants.middle[3] / g_constants.screen[0], g_constants.middle[3]};
             Render(device, g_halo, kHalo, {g_light.texture, g_eye->lightMeters[g_eye->carried.lightMeter].texture});
@@ -800,6 +817,13 @@ namespace {
 
     void DrawOver(IDirect3DDevice9* device, IDirect3DSurface9* frame, const Shown& shown) {
         const Device aimed = shown.look.aimed;
+        if (g_marked && !(shown.worn && shown.look.mode == Mode::Thermal)) {
+            // A thermal module's own; goggles go over it.
+            Apart(device, frame, [&](const D3DSURFACE_DESC& desc) {
+                g_constants.screen = {static_cast<float>(desc.Width) / static_cast<float>(desc.Height), 1.0f / static_cast<float>(desc.Height)};
+                DrawMarks(device, desc);
+            });
+        }
         if (!shown.worn && g_picker <= 0.0f && shown.prompt == nullptr && aimed == kNone) {
             return;
         }
@@ -821,6 +845,19 @@ namespace {
                 DrawPrompt(device, desc, SpecOf(aimed).label, kBelowHand);
             }
         });
+    }
+
+    // Where the sight's marks are to go instead of the frame: in thermal alone, once the goggles are down. Null for nowhere.
+    IDirect3DSurface9* Marks(IDirect3DDevice9* device, IDirect3DSurface9* frame, const Shown& shown) {
+        const bool goggles = shown.worn && shown.look.mode == Mode::Thermal && shown.look.lowered >= 1.0f;
+        IDirect3DSurface9* marks = nullptr;
+        D3DSURFACE_DESC desc = {};
+        frame->GetDesc(&desc);
+        if ((goggles || (Through() && g_lens.module == Module::Thermal)) && Make(device) &&
+            Ensure(device, g_marks, desc.Width, desc.Height, D3DFMT_A8R8G8B8) && SUCCEEDED(g_marks.texture->GetSurfaceLevel(0, &marks))) {
+            device->ColorFill(marks, nullptr, 0);
+        }
+        return marks;
     }
 
     // The pass that finishes the picture is the one into the back buffer with no depth bound; the interface is
@@ -853,13 +890,14 @@ namespace {
         const Shown shown = Settle();
         // Aiming Overhaul draws its reticle in its own hook on this pass: over a scope's picture, which goes on
         // first, but before the wearer's goggles, which go on after it in a scene of their own.
-        static const bool aiming = GetModuleHandleA("AimingOverhaul.dll") != nullptr;
+        g_marked = false;
         DrawUnder(device, frame, shown);
-        if (!aiming) {
-            DrawOver(device, frame, shown);
-        }
+        IDirect3DSurface9* marks = Marks(device, frame, shown);
+        Scope::CatchReticle(marks);
         const HRESULT ended = g_originalEndScene(self, unused);
-        if (aiming && SUCCEEDED(device->BeginScene())) {
+        g_marked = Scope::CatchReticle(nullptr);
+        Release(marks);
+        if (SUCCEEDED(device->BeginScene())) {
             DrawOver(device, frame, shown);
             device->EndScene();
         }

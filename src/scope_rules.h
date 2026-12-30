@@ -34,6 +34,25 @@ struct Corner {
     float x, y, z, rhw, u, v;
 };
 
+// And one of its marks, whose last two say where in the lens or on the screen it is.
+struct MarkCorner {
+    float x, y, z, rhw, u, v, s, t;
+};
+
+// Aiming Overhaul's reticle, a scope's or a holographic sight's: a square of two triangles with the whole of an image on it.
+inline bool IsReticle(const MarkCorner (&corners)[6]) {
+    constexpr float kImage[6][2] = {{0, 0}, {1, 0}, {1, 1}, {1, 1}, {0, 1}, {0, 0}};
+    const float side = corners[2].x - corners[0].x;
+    for (int i = 0; i < 6; i++) {
+        const MarkCorner& at = corners[i];
+        if (at.u != kImage[i][0] || at.v != kImage[i][1] || !(std::fabs(at.x - corners[0].x - at.u * side) <= 0.01f * side) ||
+            !(std::fabs(at.y - corners[0].y - at.v * side) <= 0.01f * side)) {
+            return false;
+        }
+    }
+    return side > 0.0f;
+}
+
 // Aiming Overhaul's glass: a square of the screen round the lens and two pixels past it, mapped as part of the
 // whole screen, with the second register of `constants` holding the screen's shape and the lens's centre, off
 // the middle, and radius in screen heights, and the fourth where in the picture its centre looks, off that one's middle in

@@ -7,6 +7,7 @@
 
 #include <atomic>
 #include <mutex>
+#include <utility>
 
 namespace {
     using namespace NightVision;
@@ -29,9 +30,33 @@ namespace {
     std::atomic<Module> g_fitted{Module::None};
     // The render thread's.
     Scope::Circle g_drawn;
+    IDirect3DSurface9* g_marks = nullptr; // where a reticle goes instead, held by who asked
+    bool g_caught = false;
     // Between the render thread and the game's.
     std::mutex g_lock;
     Scope::Circle g_last;
+
+    HRESULT DrawApart(IDirect3DDevice9* device, D3DPRIMITIVETYPE type, UINT count, const void* vertices, UINT stride) {
+        IDirect3DSurface9* frame = nullptr;
+        D3DVIEWPORT9 viewport = {};
+        DWORD writes = 0xF;
+        device->GetViewport(&viewport);
+        device->GetRenderState(D3DRS_COLORWRITEENABLE, &writes);
+        if (FAILED(device->GetRenderTarget(0, &frame)) || FAILED(device->SetRenderTarget(0, g_marks))) {
+            if (frame != nullptr) {
+                frame->Release();
+            }
+            return g_originalDraw(device, type, count, vertices, stride);
+        }
+        device->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
+        const HRESULT drawn = g_originalDraw(device, type, count, vertices, stride);
+        g_caught = true;
+        device->SetRenderState(D3DRS_COLORWRITEENABLE, writes);
+        device->SetRenderTarget(0, frame);
+        device->SetViewport(&viewport);
+        frame->Release();
+        return drawn;
+    }
 
     HRESULT STDMETHODCALLTYPE DrawDetour(IDirect3DDevice9* device, D3DPRIMITIVETYPE type, UINT count,
                                          const void* vertices, UINT stride) {
@@ -43,6 +68,10 @@ namespace {
                 Scope::ReadLens(*static_cast<const Scope::Corner(*)[4]>(vertices), constants, lens)) {
                 g_drawn = lens;
             }
+        }
+        if (g_marks != nullptr && type == D3DPT_TRIANGLELIST && count == 2 && stride == sizeof(Scope::MarkCorner) && vertices != nullptr &&
+            Scope::IsReticle(*static_cast<const Scope::MarkCorner(*)[6]>(vertices))) {
+            return DrawApart(device, type, count, vertices, stride);
         }
         return g_originalDraw(device, type, count, vertices, stride);
     }
@@ -72,6 +101,11 @@ namespace {
 }
 
 bool NightVision::Scope::InstallFrame() { return Hook(g_present, &PresentDetour, &g_originalPresent); }
+
+bool NightVision::Scope::CatchReticle(IDirect3DSurface9* into) {
+    g_marks = into;
+    return std::exchange(g_caught, false);
+}
 
 void NightVision::Scope::SetFitted(Module module) { g_fitted = module; }
 

@@ -48,6 +48,14 @@ its folders, and folders in the order the system lists them: ship the plugin as 
 
 With "Scope in the glass" off in Aiming Overhaul there is no glass, and a module shows nothing.
 
+## The reticle in thermal
+
+Most reticles are thin black lines, which are lost on a dark thermal picture, and thermal goggles would show nothing of any. So
+while thermal goggles are down, or a thermal module is on the scope, Aiming Overhaul's reticle is caught on its way to the frame:
+a `DrawPrimitiveUP` of two triangles making a square, 32 bytes a corner, with the whole of an image on it. It goes to a picture of
+its own instead, and `reticle_ps.hlsl` draws it from there in white with a dark edge. A holographic sight's dot is drawn the same
+way and is caught too. By night vision alone it stays as Aiming Overhaul draws it.
+
 ## The model
 
 The module is an entity of its own, made from `NightVision.ScopeModuleNV` or `NightVision.ScopeModuleThermal` in the
