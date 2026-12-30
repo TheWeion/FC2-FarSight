@@ -26,6 +26,7 @@
 #include <array>
 #include <cmath>
 #include <mutex>
+#include <numbers>
 #include <random>
 #include <utility>
 #include <vector>
@@ -366,19 +367,22 @@ namespace {
         device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(quad[0]));
     }
 
-    // The same on the four corners of the thermal sight's screen.
+    // The same on the thermal sight's screen: a circle in the square its corners are of.
     void DrawWindow(IDirect3DDevice9* device, Shader shader) {
-        constexpr int kOrder[4][3] = {{0, 0, 0}, {1, 1, 0}, {3, 0, 1}, {2, 1, 1}};
-        float quad[4][6];
-        for (size_t i = 0; i < 4; i++) {
-            const auto [corner, u, v] = kOrder[i];
-            const float from[] = {g_window->corners[corner][0] - 0.5f, g_window->corners[corner][1] - 0.5f, 0.0f, 1.0f, static_cast<float>(u), static_cast<float>(v)};
-            std::copy_n(from, 6, quad[i]);
+        constexpr int kSides = 48;
+        const auto& at = g_window->corners;
+        float fan[kSides + 2][6]; // the middle, then once round
+        for (int i = 0; i < kSides + 2; i++) {
+            const float angle = 2.0f * std::numbers::pi_v<float> * static_cast<float>(i) / kSides, out = i == 0 ? 0.0f : 0.5f;
+            const float u = 0.5f + out * std::cos(angle), v = 0.5f + out * std::sin(angle);
+            const auto place = [&](int k) { return std::lerp(std::lerp(at[0][k], at[1][k], u), std::lerp(at[3][k], at[2][k], u), v) - 0.5f; };
+            const float from[] = {place(0), place(1), 0.0f, 1.0f, u, v};
+            std::copy_n(from, 6, fan[i]);
         }
         device->SetPixelShader(g_shaders[shader]);
         device->SetPixelShaderConstantF(0, g_constants.screen.data(), sizeof(Constants) / sizeof(Float4));
         device->SetFVF(D3DFVF_XYZRHW | D3DFVF_TEX1);
-        device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(quad[0]));
+        device->DrawPrimitiveUP(D3DPT_TRIANGLEFAN, kSides, fan, sizeof(fan[0]));
     }
 
     // Fills `target` with what the shader makes of the textures.
@@ -461,13 +465,6 @@ namespace {
         device->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
     }
 
-    // The size of the thermal sight's screen, by its longest sides: seen aslant only one of the two shrinks.
-    float SightHeight() {
-        const auto& at = g_window->corners;
-        const auto side = [&](int a, int b) { return std::hypot(at[a][0] - at[b][0], at[a][1] - at[b][1]); };
-        return (std::max)(0.5f * (side(0, 3) + side(1, 2)), 0.375f * (side(0, 1) + side(3, 2)));
-    }
-
     // Copies the frame for the shaders to read.
     bool CopyFrame(IDirect3DDevice9* device, IDirect3DSurface9* frame) {
         IDirect3DSurface9* copy = nullptr;
@@ -486,13 +483,12 @@ namespace {
     void RenderSight(IDirect3DDevice9* device, IDirect3DSurface9* frame, const D3DSURFACE_DESC& desc, float seconds) {
         const SightSpec& sight = SightOf(g_onGun);
         Spec spec = SpecOf(Device::ThermalHigh);
-        spec.thermalWidth = sight.width;
-        spec.thermalHeight = sight.height;
+        spec.thermalWidth = spec.thermalHeight = sight.lines;
         spec.thermalRate = sight.rate;
         spec.thermalNoise = sight.noise;
         g_eye = &g_sight;
         IDirect3DTexture9* heat = Heat::WithoutGun();
-        const bool made = Ensure(device, g_sight.core, static_cast<UINT>(sight.width), static_cast<UINT>(sight.height), D3DFMT_A16B16G16R16F) &&
+        const bool made = Ensure(device, g_sight.core, static_cast<UINT>(sight.lines), static_cast<UINT>(sight.lines), D3DFMT_A16B16G16R16F) &&
                           Ensure(device, g_sight.heatMeters[0], 1, 1, D3DFMT_A16B16G16R16F) &&
                           Ensure(device, g_sight.heatMeters[1], 1, 1, D3DFMT_A16B16G16R16F) &&
                           (heat != nullptr || (Ensure(device, g_scene, desc.Width, desc.Height, desc.Format) && CopyFrame(device, frame)));
@@ -504,8 +500,8 @@ namespace {
         random.discard(3);
         std::uniform_real_distribution<float> any(0.0f, 1.0f);
         g_constants.random = {any(random), any(random), any(random), any(random)};
-        const float width = static_cast<float>(desc.Width), height = static_cast<float>(desc.Height), tall = SightHeight();
-        g_constants.area = {(g_window->aim[0] - tall * 2.0f / 3.0f) / width, (g_window->aim[1] - 0.5f * tall) / height, tall * 4.0f / 3.0f / width, tall / height};
+        const float width = static_cast<float>(desc.Width), height = static_cast<float>(desc.Height), tall = g_window->Size();
+        g_constants.area = {(g_window->aim[0] - 0.5f * tall) / width, (g_window->aim[1] - 0.5f * tall) / height, tall / width, tall / height};
         g_sight.carried.lens += seconds;
         RenderCore(device, spec, 10.0f + g_sight.carried.lens, seconds, heat);
         g_sight.carried.fresh = false;
@@ -516,13 +512,13 @@ namespace {
         const Constants before = g_constants;
         const SightSpec& sight = SightOf(g_onGun);
         const auto& at = g_window->corners;
-        const float tall = SightHeight();
+        const float tall = g_window->Size();
         // An eyepiece shows nothing from far to its side.
         const float across = std::hypot(at[1][0] - at[0][0], at[1][1] - at[0][1]), down = std::hypot(at[3][0] - at[0][0], at[3][1] - at[0][1]);
-        const float facing = (std::min)(0.75f * across, down) / tall;
+        const float facing = (std::min)(across, down) / tall;
         g_constants.power = {Smooth(g_sight.carried.lens / 0.2f) * Smooth((facing - 0.35f) / 0.3f)};
         g_constants.phosphor = white;
-        g_constants.core = {sight.width, sight.height};
+        g_constants.core = {sight.lines, sight.lines};
         g_constants.palette = {};
         g_constants.palette[static_cast<size_t>(palette) % g_constants.palette.size()] = 1.0f;
         g_constants.area = {0, 0, 1, 1};

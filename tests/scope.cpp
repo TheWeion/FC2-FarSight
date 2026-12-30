@@ -5,6 +5,9 @@
 #undef NDEBUG
 #include <cassert>
 #include <cstdio>
+#include <fstream>
+#include <iterator>
+#include <string>
 #include <utility>
 
 using namespace NightVision;
@@ -34,7 +37,7 @@ namespace {
         }
     }
 
-    // And for a holographic sight's dot, in the middle of a window: its top, right, bottom and left, positive inside.
+    // And for a holographic sight's dot.
     void Dot(float x, float y, float half, Scope::MarkCorner (&corners)[6]) {
         Reticle(x, y, half, corners);
         for (Scope::MarkCorner& corner : corners) {
@@ -42,17 +45,6 @@ namespace {
             corner.t = corner.y + 0.5f;
         }
     }
-    void Edges(const float (&at)[4][2], float (&edges)[4][4]) {
-        for (int i = 0; i < 4; i++) {
-            const float (&a)[2] = at[i], (&b)[2] = at[(i + 1) % 4];
-            const float along[2] = {b[0] - a[0], b[1] - a[1]}, length = std::hypot(along[0], along[1]);
-            edges[i][0] = -along[1] / length;
-            edges[i][1] = along[0] / length;
-            edges[i][2] = -(edges[i][0] * a[0] + edges[i][1] * a[1]);
-            edges[i][3] = 0;
-        }
-    }
-
     bool Near(float a, float b) { return std::fabs(a - b) < 0.1f; }
 
     void TestRules() {
@@ -107,23 +99,37 @@ namespace {
             reticle[2].v = 0.5f;
             assert(!Scope::IsReticle(reticle));
         }
-        // A holographic sight's dot is no scope's reticle, and its window is read, tilted too, but not from its front.
+        // A holographic sight's dot is no scope's reticle.
         Scope::MarkCorner dot[6];
         Reticle(960, 540, 189, dot);
         assert(!Scope::IsDot(dot));
         Dot(1000, 520, 6, dot);
         assert(Scope::IsReticle(dot) && Scope::IsDot(dot));
-        const float corners[4][2] = {{900, 450}, {1100, 470}, {1090, 620}, {890, 600}};
-        const float front[4][2] = {{1100, 470}, {900, 450}, {890, 600}, {1090, 620}};
-        float edges[4][4];
-        Edges(corners, edges);
+        // The thermal sight's screen, half a metre before the eye: the camera's right, up and ahead are x, z and y.
+        const float view[4][4] = {{1, 0, 0, 0}, {0, 0, 2, 0}, {0, 1, 0, 0}, {0, 1, 0, 0}};
+        float model[3][4] = {{1, 0, 0, 0}, {0, 1, 0, 0.5f + Scope::kSightNearer}, {0, 0, 1, 0.1f}};
         Scope::Window window;
-        assert(Scope::ReadWindow(dot, edges, window) && Near(window.aim[0], 1000) && Near(window.aim[1], 520));
+        assert(Scope::PlaceScreen(view, model, 2000, 1000, window.corners));
+        const float half = 1000 * Scope::kSightRadius / 0.5f;
         for (int i = 0; i < 4; i++) {
-            assert(Near(window.corners[i][0], corners[i][0]) && Near(window.corners[i][1], corners[i][1]));
+            assert(Near(window.corners[i][0], 1000 + (i == 1 || i == 2 ? half : -half)) && Near(window.corners[i][1], 300 + (i > 1 ? half : -half)));
         }
-        Edges(front, edges);
-        assert(!Scope::ReadWindow(dot, edges, window));
+        assert(Near(window.Size(), 2 * half));
+        // Aslant it is as large, from its front or behind the eye it is not seen.
+        std::swap(model[0][0], model[1][0]);
+        model[0][0] = 0.6f, model[0][1] = 0.8f, model[1][0] = -0.8f, model[1][1] = 0.6f;
+        assert(Scope::PlaceScreen(view, model, 2000, 1000, window.corners) && std::fabs(window.Size() / (2 * half) - 1) < 0.15f);
+        model[0][0] = -1, model[0][1] = 0, model[1][0] = 0, model[1][1] = -1;
+        assert(!Scope::PlaceScreen(view, model, 2000, 1000, window.corners));
+        model[0][0] = 1, model[1][1] = 1, model[1][3] = 0;
+        assert(!Scope::PlaceScreen(view, model, 2000, 1000, window.corners));
+        // A sight's draw is known by its triangles: all of its nearest level's corners are counted in the file.
+        for (const auto& [sight, name] : {std::pair{NatoSight, "sight_nato"}, std::pair{SovietSight, "sight_soviet"}}) {
+            std::ifstream file(std::string("layer/mods/graphics/objects/nightvision/") + name + "/" + name + ".xbg", std::ios::binary);
+            const std::string bytes((std::istreambuf_iterator<char>(file)), {});
+            const uint32_t corners = 3 * (SightOf(sight).body + SightOf(sight).glass);
+            assert(bytes.find(std::string(reinterpret_cast<const char*>(&corners), 4)) != std::string::npos);
+        }
         assert(Scope::SightFor("aiming-overhaul\\reticles\\red-dot.png") == NatoSight &&
                Scope::SightFor("weapon-customization\\reticles\\green-dot.png") == SovietSight && Scope::SightFor("mil-dot.png") == None);
 
@@ -259,12 +265,6 @@ namespace {
         std::snprintf(buffer, capacity, "%s", g_dot);
         return true;
     }
-    int g_told = 0;
-    unsigned int SendFn(const char* channel, const void*, size_t) {
-        assert(std::strcmp(channel, "AimingOverhaul.GunChanged") == 0);
-        ++g_told;
-        return 1;
-    }
     // The rifle's parts, of which the second is its holographic sight, and whether each is drawn.
     uint8_t g_parts[2][0x34];
     uint8_t* g_partList[2] = {g_parts[0], g_parts[1]};
@@ -368,10 +368,10 @@ namespace {
     }
 
     // The device: the constants bound, and its draw, the slot of which the plugin hooks.
-    float g_constants[16], g_edges[4][4];
+    float g_constants[16];
     HRESULT STDMETHODCALLTYPE FakeGetConstants(IDirect3DDevice9*, UINT from, float* to, UINT count) {
-        assert(from < 2 && count == 4);
-        std::memcpy(to, from == 0 ? g_constants : g_edges[0], sizeof(g_constants));
+        assert(from == 0 && count == 4);
+        std::memcpy(to, g_constants, sizeof(g_constants));
         return D3D_OK;
     }
     // The target the device has now, and where the last draw went.
@@ -524,7 +524,6 @@ int main(int argc, char** argv) {
     api.Hook = &HookFn;
     api.EntityData = &data;
     api.Listen = &ListenFn;
-    api.Send = &SendFn;
     assert(FCSE::Bind(&api) && Scope::Install());
     std::puts("scope install: ok");
 
@@ -637,15 +636,12 @@ int main(int argc, char** argv) {
     Scope::Tick();
     std::puts("scope lens: ok");
 
-    // On its holographic sight the rifle takes the thermal one of its side: the other is put away, and its window is the new one's screen.
+    // On its holographic sight the rifle takes the thermal one of its side: the other is put away.
     g_rifle.component[0x85] = 0;
     g_rifle.Count() = 0;
-    constexpr const char* kWindow[] = {"X", "Y", "Z", "HalfWidth", "HalfHeight"};
-    constexpr float kHolo[] = {0.0044f, 0.1599f, 0.1796f, 0.0138f, 0.0091f};
-    const auto Holo = [&](int i) -> float& { return g_rifle.values[std::string("AimingOverhaul.HoloWindow.") + kWindow[i]]; };
-    for (int i = 0; i < 5; i++) {
-        g_rifle.values[std::string("WeaponCustomization.HoloWindow.") + kWindow[i]] = Holo(i) = kHolo[i];
-    }
+    g_rifle.values["WeaponCustomization.HoloWindow.X"] = 0.0044f;
+    g_rifle.values["WeaponCustomization.HoloWindow.Y"] = 0.1599f;
+    g_rifle.values["WeaponCustomization.HoloWindow.Z"] = 0.1796f;
     g_rifle.values["AimingOverhaul.Holo"] = 1;
     g_dot = "aiming-overhaul\\reticles\\red-dot.png";
     Field<void*>(g_rifle.graphic, 0x30) = g_partList;
@@ -656,36 +652,42 @@ int main(int argc, char** argv) {
     assert(SightOf() == 0 && Scope::Prompt() == nullptr && g_shown[1] && !Scope::ThermalSight()); // not bought
     g_owned = 0b1110;
     Scope::Tick();
-    assert(std::strstr(Scope::Prompt(), "red dot") != nullptr && g_told == 0);
+    assert(std::strstr(Scope::Prompt(), "red dot") != nullptr);
     Press();
-    assert(SightOf() == 1 && std::strstr(Scope::Prompt(), "PAS-13") != nullptr && Scope::ThermalSight());
+    assert(SightOf() == 1 && std::strstr(Scope::Prompt(), "PAS-23") != nullptr && Scope::ThermalSight());
     assert(g_spawned == "NightVision.ThermalSightNato" && g_rifle.Count() == 1 && Near(g_matrix[13] * 100, 15.99f) && Near(g_matrix[14] * 100, 17.96f));
-    assert(g_shown[0] && !g_shown[1] && g_told == 1 && Near(Holo(1) * 100, 9.39f) && Near(Holo(3) * 100, 2.2f) && Holo(2) == kHolo[2]);
-    // Weapon Customization sets the gun up again: put right, and said once.
-    Holo(1) = kHolo[1];
+    assert(g_shown[0] && !g_shown[1]);
+    // Weapon Customization sets the gun up again: put right.
     g_shown[1] = true;
     Scope::Tick();
-    Scope::Tick();
-    assert(!g_shown[1] && g_told == 2 && Near(Holo(1) * 100, 9.39f));
-    // Its dot is not drawn, and says where the screen is until the frame is over.
+    assert(!g_shown[1]);
+    // Its screen is seen until the frame is over. The dot is not drawn, and says where the gun points, from then on.
     Scope::MarkCorner dot[6];
-    Dot(1920, 800, 6, dot);
-    const float corners[4][2] = {{1800, 710}, {2040, 710}, {2040, 890}, {1800, 890}};
-    Edges(corners, g_edges);
+    Dot(1900, 760, 6, dot);
+    const float view[4][4] = {{1, 0, 0, 0}, {0, 0, 2, 0}, {0, 1, 0, 0}, {0, 1, 0, 0}};
+    const float model[3][4] = {{1, 0, 0, 0}, {0, 1, 0, 0.5f}, {0, 0, 1, 0}};
     const auto DrawDot = [&] {
         const int before = g_draws;
         assert(SUCCEEDED(direct3D->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 2, dot, sizeof(dot[0]))));
         return g_draws - before;
     };
     Module sight = Module::None;
-    assert(Scope::FrameWindow(sight) == nullptr && DrawDot() == 0);
-    const Scope::Window* window = Scope::FrameWindow(sight);
-    assert(window != nullptr && sight == Module::NatoSight && Near(window->corners[2][0], 2040) && Near(window->corners[2][1], 890));
+    assert(Scope::FrameWindow(sight) == nullptr);
+    const Scope::Window* window = Scope::SightDrawn(view, model, 3840, 1600);
+    assert(window != nullptr && window == Scope::FrameWindow(sight) && sight == Module::NatoSight && window->corners[2][0] > 1920);
+    assert(Near(window->aim[0], 1920) && Near(window->aim[1], 800)); // no dot at the hip
+    assert(DrawDot() == 0 && Near(window->aim[0], 1900) && Near(window->aim[1], 760));
     Present();
     assert(Scope::FrameWindow(sight) == nullptr);
+    window = Scope::SightDrawn(view, model, 3840, 1600);
+    assert(Near(window->aim[0], 1900) && Near(window->aim[1], 760));
+    Present();
+    window = Scope::SightDrawn(view, model, 3840, 1600);
+    assert(Near(window->aim[0], 1920));
+    Present();
     // Off again: all as it was. A red dot is drawn as ever, but gives off no heat.
     Press();
-    assert(SightOf() == 0 && g_shown[1] && Holo(1) == kHolo[1] && Holo(3) == kHolo[3] && g_told == 3 && !Scope::ThermalSight());
+    assert(SightOf() == 0 && g_shown[1] && !Scope::ThermalSight());
     assert(std::strstr(Scope::Prompt(), "red dot") != nullptr && g_rifle.Count() == 0);
     assert(DrawDot() == 1 && Scope::FrameWindow(sight) == nullptr);
     Scope::CatchReticle(reinterpret_cast<IDirect3DSurface9*>(apart));
@@ -696,7 +698,7 @@ int main(int argc, char** argv) {
     assert(Scope::Prompt() == nullptr);
     g_owned = 0b11110;
     Press();
-    assert(g_spawned == "NightVision.ThermalSightSoviet" && std::strstr(Scope::Prompt(), "Shakhin") != nullptr);
+    assert(g_spawned == "NightVision.ThermalSightSoviet" && std::strstr(Scope::Prompt(), "Katran-2") != nullptr);
     // Back on its scope the gun shows the module it had.
     g_rifle.values["AimingOverhaul.Holo"] = 0;
     g_rifle.component[0x85] = 1;

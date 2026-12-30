@@ -144,6 +144,9 @@ namespace {
     constexpr uint32_t kTransform = 0x1234;
 
     int g_engineDraws = 0;
+    // The thermal sight on the gun, and the screen its model was found to have. It looks at the living man's face.
+    Module g_sight = Module::None;
+    Scope::Window g_window;
     // What Aiming Overhaul does to the gun as it is aimed: how far it is moved up, how much the world is magnified past it,
     // and whether a lens shows that world, when the gun's depth goes to a surface of its own and not to the scene's.
     float g_raised = 0.0f, g_zoom = 1.0f;
@@ -154,7 +157,8 @@ namespace {
         g_engineDraws++;
         IDirect3DDevice9* device = Field<IDirect3DDevice9*>(self, 0x38);
         const auto draw = [&] {
-            return device->DrawIndexedPrimitive(type == 0 ? D3DPT_TRIANGLELIST : D3DPT_TRIANGLESTRIP, base, least, vertices, start, count);
+            // Each is a box, whatever its model is said to have.
+            return device->DrawIndexedPrimitive(type == 0 ? D3DPT_TRIANGLELIST : D3DPT_TRIANGLESTRIP, base, least, vertices, start, (std::min)(count, 12u));
         };
         D3DVIEWPORT9 viewport;
         device->GetViewport(&viewport);
@@ -480,7 +484,8 @@ namespace {
 
     // One draw as the engine makes it: its permutation, its parameters, then the draw. A box from corner to corner,
     // about a place which the world matrix gives in two parts.
-    void Box(uint64_t permutation, const Vec& place, const Vec& least, const Vec& most, D3DCOLORVALUE colour, IDirect3DPixelShader9* pixel) {
+    void Box(uint64_t permutation, const Vec& place, const Vec& least, const Vec& most, D3DCOLORVALUE colour, IDirect3DPixelShader9* pixel,
+             uint32_t triangles = 12) {
         const bool skinned = (permutation & Bit(20)) != 0;
         const Vec part = {0.125f, 0.25f, 0.5f};
         Field<uint64_t>(g_manager, 0x30) = permutation;
@@ -489,6 +494,9 @@ namespace {
         Field<float>(g_provider, 0x44) = place.y - part.y;
         Field<float>(g_provider, 0x54) = place.z - part.z;
         Field<Vec>(g_provider, 0x78) = part;
+        for (int i = 0; i < 3; i++) {
+            Field<float>(g_provider, 0x28 + 20 * i) = 1.0f;
+        }
         const uint8_t* providers[] = {g_other, g_provider};
         reinterpret_cast<ParametersFn>(g_detours.at(0x41B130))(g_other, nullptr, providers, 2);
         const Vec half = {(most.x - least.x) / 2, (most.y - least.y) / 2, (most.z - least.z) / 2};
@@ -506,7 +514,7 @@ namespace {
         g_device->SetStreamSource(0, g_box, 0, 20);
         g_device->SetIndices(g_boxIndices);
         const std::vector<DWORD> before = Snapshot();
-        reinterpret_cast<DrawIndexedFn>(g_detours.at(0x423AF0))(g_wrapper, nullptr, 0, 0, 0, 24, 0, 12);
+        reinterpret_cast<DrawIndexedFn>(g_detours.at(0x423AF0))(g_wrapper, nullptr, 0, 0, 0, 24, 0, triangles);
         assert(Snapshot() == before);
         // What was kept must not depend on what comes after.
         const float junk[60][4] = {};
@@ -551,6 +559,13 @@ namespace {
     // A scope's lens, which looks a little beside itself: at the living man's face.
     const Screen::Lens kGlass = {Module::None, 670.0f, 340.0f, 126.0f, 640.0f - 187.2f, 360.0f};
 
+    // Before that face, half a metre off.
+    Vec SightPlace() {
+        const Vec& face = g_alive.place;
+        const float away = 0.5f / 6.0f;
+        return FromEye((face.x - kEye.x - kEyePart.x) * away, 0.5f, (face.z + 1.6f - kEye.z - kEyePart.z) * away - g_raised);
+    }
+
     constexpr float kFlameX = 2.0f;
     // The frame's passes in the engine's order.
     void Frame(const View& main, const View& reflection, const View& scope, const View& late) {
@@ -567,6 +582,10 @@ namespace {
                 // Its rear sight, well above the barrel.
                 Box(56 | Bit(15), g_gunThing.place, {-0.02f, -0.1f, 0.04f}, {0.02f, -0.08f, 0.07f}, {0.1f, 0.1f, 0.1f, 1}, g_flat);
                 Box(53 | kSkinning | Bit(15), FromEye(0.25f, 0.45f, -0.25f), {-0.05f, -0.08f, -0.05f}, {0.05f, 0.08f, 0.05f}, {0.4f, 0.25f, 0.2f, 1}, g_flat);
+                if (g_sight != Module::None) {
+                    // Its housing, all round where it looks.
+                    Box(1 | Bit(15), SightPlace(), {-0.03f, -0.07f, -0.03f}, {0.03f, 0.01f, 0.03f}, {0.1f, 0.1f, 0.1f, 1}, g_flat, SightOf(g_sight).body);
+                }
                 if (g_lensUp) {
                     // Depth just behind the gun all round where the lens looks, which hides the magnified world there.
                     const LONG half = static_cast<LONG>(1.1f * kGlass.radius) + 4;
@@ -632,14 +651,14 @@ namespace {
             return red[at.y * kWidth + at.x] / 255.0f;
         }
     };
-    Picture Read(const char* file, const Screen::Lens& lens = {}) {
+    Picture Read(const char* file, const Screen::Lens& lens = {}, bool gun = true) {
         // As screen.cpp leaves the device.
         g_device->BeginScene();
         for (const D3DRENDERSTATETYPE state : {D3DRS_ZENABLE, D3DRS_ZWRITEENABLE, D3DRS_ALPHABLENDENABLE, D3DRS_ALPHATESTENABLE}) {
             g_device->SetRenderState(state, FALSE);
         }
         g_device->SetVertexShader(nullptr);
-        IDirect3DTexture9* heat = Heat::Texture(g_device, lens);
+        IDirect3DTexture9* heat = gun ? Heat::Texture(g_device, lens) : Heat::WithoutGun();
         g_device->EndScene();
         assert(heat != nullptr);
         IDirect3DSurface9 *from = nullptr, *to = nullptr;
@@ -779,6 +798,23 @@ namespace {
         Expect("the receiver, raised", raised.At(Up(Beside(g_gunThing, 0.0f, 0.0f, 0.02f))), 0.1f, 0.52f);
         Expect("where the hand was", bare, 0.1f, 0.52f);
 
+        // A thermal sight sees past its own housing, whose depth is laid before the world is drawn, and its screen is where the gun was moved to.
+        g_sight = Module::NatoSight;
+        g_window = {};
+        Frame(main, reflection, scope, late);
+        const Picture past = Read(file != nullptr ? (std::string(file) + ".past.png").c_str() : nullptr, {}, false);
+        Expect("a face, behind the sight", past.At(Beside(g_alive, 0, 0, 1.6f)), 0.85f, 1.0f);
+        Expect("and the sky over it", past.At(Beside(g_alive, 0, 0, 1.95f)), 0.0f, 0.12f);
+        const Picture before = Read(nullptr);
+        Expect("the sight itself, over both", before.At(Beside(g_alive, 0, 0, 1.6f)), 0.1f, 0.6f);
+        const Vec at = Up(SightPlace());
+        const POINT corner = Pixel({at.x - Scope::kSightRadius, at.y - Scope::kSightNearer, at.z + Scope::kSightRadius});
+        std::printf("  its screen's corner: %.1f %.1f, by the test's own reckoning %ld %ld\n", static_cast<double>(g_window.corners[0][0]),
+                    static_cast<double>(g_window.corners[0][1]), corner.x, corner.y);
+        assert(std::fabs(g_window.corners[0][0] - static_cast<float>(corner.x)) < 1.5f && std::fabs(g_window.corners[0][1] - static_cast<float>(corner.y)) < 1.5f);
+        assert(g_window.corners[2][0] > g_window.corners[0][0] && g_window.corners[2][1] > g_window.corners[0][1]);
+        g_sight = Module::None;
+
         // Through a scope the world is magnified, the gun and what is round the lens are not, and the lens shows no gun.
         g_zoom = 4.0f;
         g_lensUp = true;
@@ -821,6 +857,15 @@ namespace {
             view.depth->Release();
         }
     }
+}
+
+Module Scope::FittedNow() { return g_sight; }
+const Scope::Window* Scope::SightDrawn(const float (&view)[4][4], const float (&model)[3][4], float width, float height) {
+    assert(Scope::PlaceScreen(view, model, width, height, g_window.corners));
+    const POINT face = Pixel(Beside(g_alive, 0, 0, 1.6f));
+    g_window.aim[0] = static_cast<float>(face.x);
+    g_window.aim[1] = static_cast<float>(face.y);
+    return &g_window;
 }
 
 int main(int argc, char** argv) {

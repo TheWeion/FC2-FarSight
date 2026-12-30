@@ -761,8 +761,10 @@ int main(int argc, char** argv) {
                 Run(to + "sight-none" + size + ".png", scene, 1.5f, look);
                 const float beside[2] = {mid[0], mid[1] - 0.75f * tall};
                 const uint32_t plain = PixelAt(static_cast<UINT>(beside[0]), static_cast<UINT>(beside[1]));
+                const float away = slant < 1.0f ? 0.12f * static_cast<float>(height) : 0.0f, half = 0.5f * tall * slant;
+                const UINT cornerX = static_cast<UINT>(mid[0] + away - 0.47f * tall * slant), cornerY = static_cast<UINT>(mid[1] + away + 0.45f * tall);
+                const uint32_t bare = PixelAt(cornerX, cornerY);
                 g_onGun = sight;
-                const float away = slant < 1.0f ? 0.12f * static_cast<float>(height) : 0.0f, half = tall * 2.0f / 3.0f * slant;
                 const float corners[4][2] = {{-half, -0.5f * tall}, {half, -0.5f * tall * slant}, {half, 0.5f * tall * slant}, {-half, 0.5f * tall}};
                 for (int i = 0; i < 4; i++) {
                     g_window.corners[i][0] = mid[0] + away + corners[i][0];
@@ -780,6 +782,11 @@ int main(int argc, char** argv) {
                 g_onGun = Module::None;
                 std::printf("  the thermal sight, %s: its mark is %u, %06x is %06x beside it\n", name, mark, plain, outside);
                 assert(mark > 130);
+                // It is round: past its edge, in the square's own corner, there is nothing of it.
+                const uint32_t corner = PixelAt(cornerX, cornerY);
+                for (int shift = 0; shift < 24; shift += 8) {
+                    assert(std::abs(static_cast<int>(corner >> shift & 0xFF) - static_cast<int>(bare >> shift & 0xFF)) < 40);
+                }
                 for (int shift = 0; shift < 24; shift += 8) {
                     assert(std::abs(static_cast<int>(plain >> shift & 0xFF) - static_cast<int>(outside >> shift & 0xFF)) < 40);
                 }

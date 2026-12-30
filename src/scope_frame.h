@@ -17,8 +17,10 @@ Module FittedNow();
 Screen::Lens FrameLens();
 Screen::Lens LastLens();
 
-// The window of the thermal sight on the gun in hand as Aiming Overhaul has just placed it, or null when it shows none.
+// The screen of the thermal sight on the gun in hand, told as its model is drawn (src/scope_rules.h, PlaceScreen), and as this frame
+// has it; null when it cannot be seen. Its aim is Aiming Overhaul's dot, the last frame's until this one's is drawn.
 struct Window;
+const Window* SightDrawn(const float (&view)[4][4], const float (&model)[3][4], float width, float height);
 const Window* FrameWindow(Module& sight);
 
 // Between a call with a surface and one with null, both the render thread's, the reticle Aiming Overhaul draws goes there with

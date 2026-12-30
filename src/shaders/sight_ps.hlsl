@@ -13,7 +13,7 @@ float Segment(float2 p, float2 from, float2 to)
 float4 main(float2 uv : TEXCOORD0) : COLOR
 {
     // From where the gun points, in the screen's height.
-    float2 p = (uv - 0.5) * float2(4.0 / 3.0, 1.0);
+    float2 p = uv - 0.5;
     float2 side = float2(abs(p.x), p.y);
     float level = Segment(side, float2(0.10, 0.0), float2(0.46, 0.0));
 
@@ -31,9 +31,8 @@ float4 main(float2 uv : TEXCOORD0) : COLOR
     float wide = max(0.0035, 0.55 * stage.y);
     float light = 1.0 - smoothstep(wide, wide + stage.y, away);
     float dark = 0.75 * (1.0 - smoothstep(2.0 * wide, 2.0 * wide + 2.0 * stage.y, away));
-    // The rounded edge of the screen, past which it is black.
-    float2 rim = abs(uv - 0.5) * float2(4.0 / 3.0, 1.0) - float2(0.6067, 0.44);
-    float black = smoothstep(0.035, 0.035 + 2.0 * stage.y, length(max(rim, 0.0)));
+    // The edge of the eyepiece, past which it is black.
+    float black = smoothstep(0.47, 0.47 + 2.0 * stage.y, length(p));
     float cover = max(max(light, dark), black);
     return float4(phosphor.rgb * light * (1.0 - black) * 0.95 / max(cover, 0.001), cover);
 }

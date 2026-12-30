@@ -34,6 +34,7 @@ namespace {
     bool g_caught = false;
     Scope::Window g_window;
     bool g_windowSeen = false;
+    bool g_dotSeen = false, g_dotKnown = false; // Aiming Overhaul's dot, this frame and the last
     // Between the render thread and the game's.
     std::mutex g_lock;
     Scope::Circle g_last;
@@ -75,8 +76,9 @@ namespace {
         if ((sight || g_marks != nullptr) && type == D3DPT_TRIANGLELIST && count == 2 && stride == sizeof(Scope::MarkCorner) && vertices != nullptr) {
             const auto& corners = *static_cast<const Scope::MarkCorner(*)[6]>(vertices);
             if (Scope::IsReticle(corners) && Scope::IsDot(corners)) {
-                float edges[4][4];
-                g_windowSeen = sight && SUCCEEDED(device->GetPixelShaderConstantF(1, edges[0], 4)) && Scope::ReadWindow(corners, edges, g_window);
+                g_window.aim[0] = 0.5f * (corners[0].s + corners[2].s);
+                g_window.aim[1] = 0.5f * (corners[0].t + corners[2].t);
+                g_dotSeen = true;
                 return D3D_OK;
             }
             if (g_marks != nullptr && Scope::IsReticle(corners)) {
@@ -102,6 +104,7 @@ namespace {
         }
         g_drawn = {};
         g_windowSeen = false;
+        g_dotKnown = std::exchange(g_dotSeen, false);
         g_originalPresent(self, unused, window);
     }
 
@@ -116,6 +119,16 @@ bool NightVision::Scope::InstallFrame() { return Hook(g_present, &PresentDetour,
 bool NightVision::Scope::CatchReticle(IDirect3DSurface9* into) {
     g_marks = into;
     return std::exchange(g_caught, false);
+}
+
+const NightVision::Scope::Window* NightVision::Scope::SightDrawn(const float (&view)[4][4], const float (&model)[3][4], float width, float height) {
+    g_windowSeen = PlaceScreen(view, model, width, height, g_window.corners);
+    if (!g_dotKnown) {
+        // Not raised, when shots go to the middle of the picture.
+        g_window.aim[0] = 0.5f * width;
+        g_window.aim[1] = 0.5f * height;
+    }
+    return g_windowSeen ? &g_window : nullptr;
 }
 
 const NightVision::Scope::Window* NightVision::Scope::FrameWindow(Module& sight) {

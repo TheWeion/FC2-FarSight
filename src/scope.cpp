@@ -147,28 +147,13 @@ namespace {
                    : Module::None;
     }
 
-    // Puts a gun's holographic sight away and the thermal one's screen in its window's place, or all of it back: with
-    // `thermal` once a frame, as Weapon Customization sets both anew whenever the gun changes. The middle of its window goes to `at`.
+    // Puts a gun's holographic sight away, or back: with `thermal` once a frame, as Weapon Customization shows it anew whenever the gun
+    // changes. The middle of its window goes to `at`.
     bool Replace(uint8_t* gun, bool thermal, float (&at)[3]) {
-        constexpr const char* kWindow[] = {"HoloWindow.X", "HoloWindow.Y", "HoloWindow.Z", "HoloWindow.HalfWidth", "HoloWindow.HalfHeight"};
-        const auto name = [&](const char* prefix, size_t i) { return std::string(prefix) + kWindow[i]; };
-        float window[std::size(kWindow)] = {};
+        constexpr const char* kWindow[] = {"WeaponCustomization.HoloWindow.X", "WeaponCustomization.HoloWindow.Y", "WeaponCustomization.HoloWindow.Z"};
         for (size_t i = 0; i < std::size(kWindow); i++) {
-            if (!Data().GetFloat(gun, name("WeaponCustomization.", i).c_str(), &window[i])) {
+            if (!Data().GetFloat(gun, kWindow[i], &at[i])) {
                 return false;
-            }
-        }
-        std::copy_n(window, 3, at);
-        if (thermal) {
-            window[1] -= Scope::kSightNearer;
-            window[3] = Scope::kSightHalfWidth;
-            window[4] = Scope::kSightHalfHeight;
-        }
-        bool changed = false;
-        for (size_t i = 0; i < std::size(kWindow); i++) {
-            float now = 0.0f;
-            if (!Data().GetFloat(gun, name("AimingOverhaul.", i).c_str(), &now) || std::fabs(now - window[i]) > 1e-5f) {
-                changed = Data().SetFloat(gun, name("AimingOverhaul.", i).c_str(), window[i]) || changed;
             }
         }
         uint8_t* graphic = Player::Component(gun, FCSE::Crc32("CGraphicComponent"));
@@ -177,9 +162,6 @@ namespace {
             if (part != nullptr && Field<uint32_t>(part, kPartName) == FCSE::Crc32("HOLO_LOD0")) {
                 g_showPart(graphic, nullptr, i, !thermal);
             }
-        }
-        if (changed) {
-            FCSE::ApiPointer()->Send("AimingOverhaul.GunChanged", nullptr, 0);
         }
         g_replaced = thermal ? gun : nullptr;
         return true;

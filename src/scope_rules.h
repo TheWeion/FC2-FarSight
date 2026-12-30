@@ -60,39 +60,45 @@ inline bool IsDot(const MarkCorner (&corners)[6]) {
     return std::all_of(corners, corners + 6, [](const MarkCorner& at) { return std::fabs(at.s - at.x - 0.5f) < 0.1f && std::fabs(at.t - at.y - 0.5f) < 0.1f; });
 }
 
-// A holographic sight's window on the screen, from its top left clockwise as the shooter sees it, and where the gun points: pixels.
-struct Window {
-    float corners[4][2] = {};
-    float aim[2] = {};
-};
-
-// Aiming Overhaul's, out of the draw of its dot: the dot's middle, and the window's top, right, bottom and left in its shader's second
-// to fifth registers, each edge as x, y and an offset, positive inside. False for a window seen from its front or from the side.
-inline bool ReadWindow(const MarkCorner (&dot)[6], const float (&edges)[4][4], Window& window) {
-    window.aim[0] = 0.5f * (dot[0].s + dot[2].s);
-    window.aim[1] = 0.5f * (dot[0].t + dot[2].t);
-    for (int i = 0; i < 4; i++) {
-        const float (&a)[4] = edges[(i + 3) % 4], (&b)[4] = edges[i];
-        const float across = a[0] * b[1] - a[1] * b[0];
-        if (std::fabs(across) < 0.05f) {
-            return false;
-        }
-        window.corners[i][0] = (a[1] * b[2] - b[1] * a[2]) / across;
-        window.corners[i][1] = (b[0] * a[2] - a[0] * b[2]) / across;
-    }
-    const auto& at = window.corners;
-    return (at[1][0] - at[0][0]) * (at[3][1] - at[0][1]) - (at[1][1] - at[0][1]) * (at[3][0] - at[0][0]) > 100.0f;
-}
-
 // The thermal sight that takes a holographic one's place: which side's gun it is on is told by the dot that Weapon Customization
 // gives it, red for NATO's and green for the Soviet ones.
 constexpr Module SightFor(std::string_view dot) {
     return dot.ends_with("red-dot.png") ? Module::NatoSight : dot.ends_with("green-dot.png") ? Module::SovietSight : Module::None;
 }
 
-// Where its screen is, from the middle of the holographic sight's window, in the gun's model space: so much nearer to the eye, at the
-// back of a housing as long, and this large. art/devices.py has the same figures. Metres.
-inline constexpr float kSightNearer = 0.066f, kSightHalfWidth = 0.022f, kSightHalfHeight = 0.0165f;
+// The round screen in its eyepiece, from the middle of the holographic sight's window, in the gun's model space: so much nearer to the
+// eye, and its radius. art/devices.py has the same figures. Metres.
+inline constexpr float kSightNearer = 0.074f, kSightRadius = 0.0185f;
+
+// That screen in the picture, by the square round it from its top left clockwise as the shooter sees it, and where the gun points: pixels.
+struct Window {
+    float corners[4][2] = {};
+    float aim[2] = {};
+    // How large it is: seen aslant only one of the two shrinks.
+    float Size() const {
+        const auto side = [&](int a, int b) { return std::hypot(corners[a][0] - corners[b][0], corners[a][1] - corners[b][1]); };
+        return 0.5f * (std::max)(side(0, 3) + side(1, 2), side(0, 1) + side(3, 2));
+    }
+};
+
+// Where the sight's model puts it: `model` takes the model's places to ones from the camera, and `view` those to the picture, both by
+// rows. False behind the camera, and from its front.
+inline bool PlaceScreen(const float (&view)[4][4], const float (&model)[3][4], float width, float height, float (&corners)[4][2]) {
+    constexpr float kSides[4][2] = {{-1, 1}, {1, 1}, {1, -1}, {-1, -1}};
+    const auto times = [](const float (&row)[4], const float (&at)[3]) { return row[0] * at[0] + row[1] * at[1] + row[2] * at[2] + row[3]; };
+    for (int i = 0; i < 4; i++) {
+        const float at[3] = {kSides[i][0] * kSightRadius, -kSightNearer, kSides[i][1] * kSightRadius};
+        const float from[3] = {times(model[0], at), times(model[1], at), times(model[2], at)};
+        const float ahead = times(view[3], from);
+        if (!(ahead > 0.01f)) {
+            return false;
+        }
+        corners[i][0] = (0.5f + 0.5f * times(view[0], from) / ahead) * width;
+        corners[i][1] = (0.5f - 0.5f * times(view[1], from) / ahead) * height;
+    }
+    const auto& at = corners;
+    return (at[1][0] - at[0][0]) * (at[3][1] - at[0][1]) - (at[1][1] - at[0][1]) * (at[3][0] - at[0][0]) > 100.0f;
+}
 
 // Aiming Overhaul's glass: a square of the screen round the lens and two pixels past it, mapped as part of the
 // whole screen, with the second register of `constants` holding the screen's shape and the lens's centre, off
@@ -109,10 +115,10 @@ inline bool ReadLens(const Corner (&quad)[4], const float (&constants)[16], Circ
     const float height = (quad[3].y - quad[0].y) / down;
     const Circle told = {0.5f * width + constants[5] * height, 0.5f * height + constants[6] * height,
                          constants[7] * height, (0.5f + constants[12]) * width, (0.5f + constants[13]) * height};
-    const auto near = [](float a, float b, float by) { return std::fabs(a - b) <= by; };
-    if (!(told.radius > 0.0f) || !near(constants[4], width / height, 0.01f) ||
-        !near(0.5f * side, told.radius + 2.0f, 1.0f) || !near(0.5f * (quad[0].x + quad[3].x) + 0.5f, told.x, 1.0f) ||
-        !near(0.5f * (quad[0].y + quad[3].y) + 0.5f, told.y, 1.0f)) {
+    const auto close = [](float a, float b, float by) { return std::fabs(a - b) <= by; };
+    if (!(told.radius > 0.0f) || !close(constants[4], width / height, 0.01f) ||
+        !close(0.5f * side, told.radius + 2.0f, 1.0f) || !close(0.5f * (quad[0].x + quad[3].x) + 0.5f, told.x, 1.0f) ||
+        !close(0.5f * (quad[0].y + quad[3].y) + 0.5f, told.y, 1.0f)) {
         return false;
     }
     lens = told;

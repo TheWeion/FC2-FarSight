@@ -2,6 +2,8 @@
 #include "heat.h"
 
 #include "engine.h"
+#include "scope_frame.h"
+#include "scope_rules.h"
 #include "shaders/heat_ps.h"
 #include "shaders/heat_quad_vs.h"
 #include "shaders/heat_spot_ps.h"
@@ -523,10 +525,11 @@ namespace {
     FCSE::Relocation<ParametersFn> g_parameters{FCSE::Uplay(0x0041B130)};
     FCSE::Relocation<const uint32_t*> g_transformType{FCSE::Uplay(0x016080B4)};
     ParametersFn g_originalParameters = nullptr;
-    constexpr ptrdiff_t kWorldX = 0x34, kWorldY = 0x44, kWorldZ = 0x54;
+    constexpr ptrdiff_t kWorld = 0x28, kWorldX = 0x34, kWorldY = 0x44, kWorldZ = 0x54;
     constexpr ptrdiff_t kFraction = 0x78;
     bool g_placed = false;
     Vec g_place = {};
+    const uint8_t* g_transform = nullptr; // that provider, for as long as the draw lasts
 
     // Registers every vertex shader has: the view and projection from the camera, by rows, and the camera's place in two parts.
     constexpr size_t kViewProjection = 0, kCamera = 45, kCameraFraction = 59;
@@ -546,6 +549,7 @@ namespace {
                     g_place = {Field<float>(provider, kWorldX) + part.x, Field<float>(provider, kWorldY) + part.y,
                                Field<float>(provider, kWorldZ) + part.z};
                     g_placed = true;
+                    g_transform = provider;
                 }
             }
         }
@@ -649,6 +653,39 @@ namespace {
         device->SetScissorRect(&scissor);
     }
 
+    // The thermal sight on the gun looks past its own housing, where the gun's depth would keep the world from being drawn. So before
+    // the first of the world's draws against that depth it is cleared there: the gun's colour comes later and needs none of it.
+    const IDirect3DSurface9* g_behind = nullptr;
+    D3DRECT g_looks = {};
+
+    void SightLaid(const Draw& draw) {
+        float view[4][4], model[3][4];
+        const float* registers = &g_constants[draw.constants];
+        std::copy_n(registers + 4 * kViewProjection, 16, view[0]);
+        std::copy_n(&Field<float>(g_transform, kWorld), 12, model[0]);
+        for (int k = 0; k < 3; k++) {
+            model[k][3] = model[k][3] - registers[4 * kCamera + k] - registers[4 * kCameraFraction + k] + (&Field<float>(g_transform, kFraction))[k];
+        }
+        const float width = static_cast<float>(draw.viewport.Width), height = static_cast<float>(draw.viewport.Height);
+        if (const Scope::Window* window = Scope::SightDrawn(view, model, width, height)) {
+            // Half as much again: the gun has moved on a little by the time the picture is taken.
+            const float half = 0.75f * window->Size();
+            const auto at = [half](float middle, float side, float most) { return static_cast<LONG>(std::clamp(middle + side * half, 0.0f, most)); };
+            g_looks = {at(window->aim[0], -1, width), at(window->aim[1], -1, height), at(window->aim[0], 1, width), at(window->aim[1], 1, height)};
+            g_behind = draw.depth;
+            static bool said = false;
+            Once(said, "heat: the thermal sight on the gun is drawn, so its screen has its place");
+        }
+    }
+
+    void ClearBehind(IDirect3DDevice9* device) {
+        D3DVIEWPORT9 viewport;
+        if (g_behind != nullptr && SUCCEEDED(device->GetViewport(&viewport)) && viewport.MaxZ >= kSqueezed && WorldDepth(device) == g_behind) {
+            device->Clear(1, &g_looks, D3DCLEAR_ZBUFFER, 0, 1.0f, 0);
+            g_behind = nullptr;
+        }
+    }
+
     // After a draw, while the device still has all that it was made of: keeps it, if it is of something whose heat differs.
     template <class Again>
     void Look(uint8_t* self, bool indexed, uint32_t type, int32_t base, uint32_t least, uint32_t vertices, uint32_t start,
@@ -735,6 +772,13 @@ namespace {
         if (first && g_viewKnown) {
             std::copy_n(g_view[0], 16, &g_constants[draw.constants + kViewProjection * 4]);
         }
+        if (const Module sight = Scope::FittedNow(); first && IsSight(sight) && g_placed) {
+            const SightSpec& spec = SightOf(sight);
+            // The engine may draw both of its materials as one.
+            if (count == spec.body || count == spec.body + spec.glass) {
+                SightLaid(draw);
+            }
+        }
         g_draws.push_back(std::move(draw));
     }
 
@@ -743,6 +787,9 @@ namespace {
         const bool wanted = g_wanted.load(std::memory_order_relaxed);
         g_viewKnown = false;
         g_drawing = wanted;
+        if (wanted) {
+            ClearBehind(Field<IDirect3DDevice9*>(self, kDevice));
+        }
         const HRESULT result = g_originalDrawIndexed(self, unused, type, base, least, vertices, start, count);
         g_drawing = false;
         if (wanted) {
@@ -761,8 +808,12 @@ namespace {
     }
 
     HRESULT __fastcall DrawDetour(uint8_t* self, void* unused, uint32_t type, uint32_t start, uint32_t count) {
+        const bool wanted = g_wanted.load(std::memory_order_relaxed);
+        if (wanted) {
+            ClearBehind(Field<IDirect3DDevice9*>(self, kDevice));
+        }
         const HRESULT result = g_originalDraw(self, unused, type, start, count);
-        if (g_wanted.load(std::memory_order_relaxed)) {
+        if (wanted) {
             Look(self, false, type, 0, 0, 0, start, count, [&] { g_originalDraw(self, unused, type, start, count); });
         }
         return result;

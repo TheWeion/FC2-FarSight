@@ -66,19 +66,26 @@ They stand where Weapon Customization's holographic sight does, which has to be 
 is on that sight while its `AimingOverhaul.Holo` is 1, and its dot tells its side: `red-dot.png` on NATO guns, `green-dot.png` on
 Warsaw Pact ones. `NightVision.ThermalSight` on the gun's entity is 1 while it is fitted, and is saved and handed on like a module.
 
-While it is fitted, once a frame, as Weapon Customization sets both anew whenever the gun changes:
+While it is fitted, once a frame, as Weapon Customization sets the gun up anew whenever it changes:
 
 - the gun's `HOLO_LOD0` part is hidden. Weapon Customization overrules the engine only on parts it wants hidden, so this holds.
-- `AimingOverhaul.HoloWindow` is set to the sight's screen, 44 by 33 mm and 66 mm nearer to the eye than the window was, so that
-  Aiming Overhaul aims by it and says where it is. `WeaponCustomization.HoloWindow` has what it was, to put back.
-- the sight's model is put on the gun with its origin in the middle of the old window.
+- the sight's model is put on the gun with its origin in the middle of `WeaponCustomization.HoloWindow`.
 
-Aiming Overhaul's draw of the dot has the window's four edges in pixel shader registers 1 to 4, and the dot's middle is where the
-gun points. The draw is dropped, and the screen is drawn on those four corners instead: the heat of the world without the gun, as
-much of it as the screen covers, round that point. So it does not magnify, although the real ones do ([1.55x](https://www.defenseindustrydaily.com/?p=3420)
-and [3.1x](https://gunrf.ru/rg_pricel_shakhin_eng.html)): it is the red dot's place, for short range. Through goggles that are down it is drawn
-into their picture, in the phosphor's green for a tube. It has no depth test, so a hand before it in a reload is behind its picture;
-seen from the side it fades. With the depth not to be read (see [heat.md](heat.md)) it guesses from the frame, where its own housing is in the way.
+Its screen is round, 18.5 mm in radius and 74 mm behind that middle: `kSightRadius` and `kSightNearer` in `src/scope_rules.h`,
+`SCREEN_RADIUS` and `SCREEN` in `art/devices.py`. Where it is seen comes from the draw of the sight's own model, known by its number of
+triangles (`kSights` in `src/devices.h`, which `tests/scope.cpp` holds against the `.xbg`): the matrices bound for that draw put it on the
+screen exactly, at the hip as well. Aiming Overhaul's window does not do for this: it is worked out with the world's field of view, while
+the gun is drawn with the viewmodel's, and the dot is only drawn while aiming. The dot's draw is dropped, and only says where the gun
+points; without one that is the middle of the view.
+
+On the screen is the heat of the world without the gun, as much of it as the screen covers, round that point: it does not magnify, and
+takes the red dot's place at short range. Through goggles that are down it is drawn into their picture, in the phosphor's green for a
+tube. It has no depth test, so a hand before it in a reload is behind its picture; seen from the side it fades. With the depth not to be
+read (see [heat.md](heat.md)) it guesses from the frame, where its own housing is in the way.
+
+The game draws the gun's depth before the world's, so that the world is never shaded behind the gun: there is nothing there for the
+screen to show. Aiming Overhaul leaves the gun out of that pass for its scopes. For a thermal sight that depth is cleared again round the
+screen, before the world's first draw.
 
 ## The model
 
