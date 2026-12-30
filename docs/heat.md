@@ -57,7 +57,12 @@ under them does not. The `EngineSmoke` bone sits where the bonnet meets the cabi
 lower, and the glow reaches less far toward the cabin.
 
 Bullet Time bends the finished picture in rings behind its rounds. The heat is made apart from that picture, so the same rings are drawn on
-it once more, from the vertices Bullet Time draws them with (`Heat::Ripple`).
+it once more, from the vertices Bullet Time draws them with (`Heat::Ripple`), but by a shader of our own (`heat_ripple_ps.hlsl`). Bullet
+Time's also lets the crests catch the light, up to 44% brighter or darker, which stood as bright and dark strips in a thermal picture. Nor
+do the rings write alpha, by which smoke and water know what they cover, or bend the gun's outline into view.
+
+Flashes, smoke and water are drawn after the gun's colour, with which the scene has the gun's depth again. That cut the front sight's shape
+out of a muzzle flash seen through a thermal sight, so each is drawn a second time where only the gun is nearer (`PastGun`).
 
 ## The gun in hand
 

@@ -322,6 +322,9 @@ namespace {
             float2 cell = floor(uv * 8); return float4(colour.rgb * (0.75 + 0.5 * frac(dot(cell, 0.5))), colour.a); }
         float4 Leaf(float2 uv : TEXCOORD0) : COLOR {
             float2 cell = frac(uv * 6) - 0.5; return float4(colour.rgb, dot(cell, cell) < 0.16 ? 1 : 0); }
+        float4 Ripple(float4 at : TEXCOORD0, float4 axes : TEXCOORD1, float4 tint : COLOR0) : COLOR { // as Bullet Time's at its crest
+            float2 bend = at.x / 0.62 * axes.xy * tint.a * 0.42;
+            return float4(tex2D(picture, at.zw - bend).rgb * (1 + tint.a * 0.24), saturate(tint.a * 3)); }
         float4 Flame(float2 uv : TEXCOORD0) : COLOR { float2 d = uv * 2 - 1; return colour * saturate(1.2 - dot(d, d)); }
     )";
 
@@ -352,7 +355,7 @@ namespace {
     )";
 
     IDirect3DVertexShader9 *g_rigid, *g_skinnedShader;
-    IDirect3DPixelShader9 *g_flat, *g_leaf, *g_flame;
+    IDirect3DPixelShader9 *g_flat, *g_leaf, *g_flame, *g_ripple;
     IDirect3DVertexDeclaration9* g_layout;
     IDirect3DVertexBuffer9* g_box;
     IDirect3DIndexBuffer9* g_boxIndices;
@@ -379,6 +382,7 @@ namespace {
         g_flat = Compile<IDirect3DPixelShader9>(kCode3d, "Flat", "ps_3_0");
         g_leaf = Compile<IDirect3DPixelShader9>(kCode3d, "Leaf", "ps_3_0");
         g_flame = Compile<IDirect3DPixelShader9>(kCode3d, "Flame", "ps_3_0");
+        g_ripple = Compile<IDirect3DPixelShader9>(kCode3d, "Ripple", "ps_2_0");
         const D3DVERTEXELEMENT9 elements[] = {{0, 0, D3DDECLTYPE_FLOAT3, 0, D3DDECLUSAGE_POSITION, 0},
                                               {0, 12, D3DDECLTYPE_FLOAT2, 0, D3DDECLUSAGE_TEXCOORD, 0}, D3DDECL_END()};
         g_device->CreateVertexDeclaration(elements, &g_layout);
@@ -609,6 +613,8 @@ namespace {
     // A scope's lens, which looks a little beside itself: at the living man's face.
     const Screen::Lens kGlass = {Module::None, 670.0f, 340.0f, 126.0f, 640.0f - 187.2f, 360.0f};
 
+    // Before the water, as near.
+    Vec OverWater() { return FromEye(-0.139f, 0.5f, -0.033f - g_raised); }
     // Before that face, half a metre off.
     Vec SightPlace() {
         const Vec& face = g_alive.place;
@@ -616,30 +622,52 @@ namespace {
         return FromEye((face.x - kEye.x - kEyePart.x) * away, 0.5f, (face.z + 1.6f - kEye.z - kEyePart.z) * away - g_raised);
     }
 
-    // Bullet Time's rings, by its own hook on the sky's pass: here a bar in the sky and through the wall, as far off as between them.
-    void Ring() {
-        const POINT sky = Pixel(FromEye(1.5f, 7.0f, 1.5f)), wall = Pixel(FromEye(1.5f, 7.0f, 0.0f));
-        const float left = static_cast<float>(sky.x) - 3.0f, top = static_cast<float>(sky.y) - 3.0f, bottom = static_cast<float>(wall.y) + 3.0f;
-        const float a = kFar / (kFar - kNear), z = a - kNear * a / 8.0f;
-        const float corners[6][4] = {{left, top, z, 1}, {left + 6, top, z, 1}, {left, bottom, z, 1},
-                                     {left, bottom, z, 1}, {left + 6, top, z, 1}, {left + 6, bottom, z, 1}};
+    // Of one of Bullet Time's rings, by its own hook on the sky's pass, a bar of the crest from `top` to `bottom`, `away` metres off:
+    // it bends into view there what is seen at `from`, and its own shader lights it too.
+    void Crest(const Vec& top, const Vec& bottom, const Vec& from, float strength, float away) {
+        struct Vertex {
+            float x, y, z, rhw;
+            D3DCOLOR colour;
+            float at[4], axes[4];
+        };
+        const POINT high = Pixel(top), low = Pixel(bottom), seen = Pixel(from);
+        const float left = static_cast<float>(high.x) - 3.0f, a = kFar / (kFar - kNear), z = a - kNear * a / away;
+        const float axis[2] = {static_cast<float>(high.x - seen.x) / (0.42f * strength * kWidth), static_cast<float>(high.y - seen.y) / (0.42f * strength * kHeight)};
+        Vertex corners[6];
+        constexpr int kCorners[6][2] = {{0, 0}, {1, 0}, {0, 1}, {0, 1}, {1, 0}, {1, 1}};
+        for (int i = 0; i < 6; i++) {
+            const float x = left + 6.0f * static_cast<float>(kCorners[i][0]), y = kCorners[i][1] != 0 ? static_cast<float>(low.y) + 3.0f : static_cast<float>(high.y) - 3.0f;
+            corners[i] = {x, y, z, 1.0f, D3DCOLOR_ARGB(static_cast<int>(strength * 255.0f), 255, 255, 255),
+                          {0.62f, 0.0f, (x + 0.5f) / kWidth, (y + 0.5f) / kHeight}, {axis[0], axis[1], 0.0f, 0.0f}};
+        }
         const D3DVIEWPORT9 whole = {0, 0, kWidth, kHeight, 0.0f, 1.0f};
-        const float colour[4] = {1.2f, 0, 0, 1}; // of which that shader leaves three quarters
         g_device->SetViewport(&whole);
         g_device->SetVertexShader(nullptr);
-        g_device->SetPixelShader(g_flat);
-        g_device->SetPixelShaderConstantF(0, colour, 1);
-        g_device->SetFVF(D3DFVF_XYZRHW);
-        g_device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
-        IDirect3DSurface9 *target = nullptr, *now = nullptr;
-        D3DVIEWPORT9 viewport = {};
-        g_device->GetRenderTarget(0, &target);
+        g_device->SetPixelShader(g_ripple);
+        g_device->SetFVF(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX2 | D3DFVF_TEXCOORDSIZE4(0) | D3DFVF_TEXCOORDSIZE4(1));
+        for (const auto& [state, value] : {std::pair{D3DRS_ZWRITEENABLE, 0ul}, std::pair{D3DRS_ALPHABLENDENABLE, 1ul}, std::pair{D3DRS_SRCBLEND, 0ul + D3DBLEND_SRCALPHA},
+                                           std::pair{D3DRS_DESTBLEND, 0ul + D3DBLEND_INVSRCALPHA}}) {
+            g_device->SetRenderState(state, value);
+        }
+        for (const auto& [state, value] : {std::pair{D3DSAMP_MINFILTER, 0ul + D3DTEXF_LINEAR}, std::pair{D3DSAMP_MAGFILTER, 0ul + D3DTEXF_LINEAR}, std::pair{D3DSAMP_MIPFILTER, 0ul + D3DTEXF_NONE},
+                                           std::pair{D3DSAMP_SRGBTEXTURE, 0ul}, std::pair{D3DSAMP_ADDRESSU, 0ul + D3DTADDRESS_CLAMP}, std::pair{D3DSAMP_ADDRESSV, 0ul + D3DTADDRESS_CLAMP}}) {
+            g_device->SetSamplerState(0, state, value);
+        }
+        g_device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 2, corners, sizeof(corners[0]));
+        const std::vector<DWORD> before = Snapshot();
         Heat::Ripple(g_device, corners, 2, sizeof(corners[0]));
-        g_device->GetRenderTarget(0, &now);
-        g_device->GetViewport(&viewport);
-        assert(now == target && viewport.Width == kWidth && viewport.MaxZ == 1.0f);
-        now->Release();
-        target->Release();
+        assert(Snapshot() == before);
+    }
+
+    const Vec kGround = FromEye(-0.9f, 6.0f, -1.6f), kInSmoke = FromEye(2.6f, 5.0f, -1.3f);
+    void Rings() {
+        // Between the wall and the sky.
+        Crest(FromEye(1.5f, 7.0f, 1.5f), FromEye(1.5f, 7.0f, 0.0f), Beside(g_alive, 0, 0, 1.6f), 1.0f, 8.0f);
+        // Nothing is bent there that differs: the ground beside the ground, and it again where smoke comes later.
+        Crest(kGround, kGround, FromEye(-0.95f, 6.0f, -1.6f), 1.0f, 3.0f);
+        Crest(kInSmoke, kInSmoke, FromEye(2.65f, 5.0f, -1.3f), 0.17f, 4.0f);
+        // And the gun, of which the world's heat has no more than where it is.
+        Crest(FromEye(2.2f, 7.0f, 1.5f), FromEye(2.2f, 7.0f, 1.5f), Beside(g_gunThing, 0.0f, -0.09f, 0.055f), 1.0f, 8.0f);
     }
 
     constexpr float kFlameX = 2.0f;
@@ -685,7 +713,14 @@ namespace {
             World(0);
             EndPass();
             Begin(*view, 0.999f, 1.0f, false);
-            EndPass(view == &main ? &Ring : nullptr);
+            EndPass(view == &main ? &Rings : nullptr);
+            if (view == &main && g_sight != Module::None) {
+                // The gun's colour, and its depth again with it.
+                Begin(main, 0.0f, 0.001f, false);
+                Box(1, SightPlace(), {-0.03f, -0.07f, -0.03f}, {0.03f, 0.01f, 0.03f}, {0.1f, 0.1f, 0.1f, 1}, g_flat, SightOf(g_sight).body);
+                Box(56, OverWater(), {-0.02f, 0.0f, -0.02f}, {0.02f, 0.01f, 0.02f}, {0.1f, 0.1f, 0.1f, 1}, g_flat);
+                EndPass();
+            }
             Begin(*view, 0.0f, 1.0f, false);
             g_device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
             g_device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
@@ -733,6 +768,17 @@ namespace {
             g_device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
             // A flame behind the wall's edge, and one that only bends the light.
             Box(57 | Bit(32), FromEye(kFlameX, 8.5f, -0.6f), {-0.5f, 0.0f, -0.6f}, {0.5f, 0.001f, 0.6f}, {2.0f, 0.9f, 0.2f, 1}, g_flame);
+            if (g_sight != Module::None) {
+                Box(57 | Bit(32), Beside(g_alive, 0.27f, -0.5f, 1.75f), {-0.07f, 0.0f, -0.07f}, {0.07f, 0.001f, 0.07f}, {2.0f, 0.9f, 0.2f, 1}, g_flame);
+                // And one drawn as near as the gun.
+                D3DVIEWPORT9 whole, squeezed;
+                g_device->GetViewport(&whole);
+                squeezed = whole;
+                squeezed.MaxZ = 0.001f;
+                g_device->SetViewport(&squeezed);
+                Box(57 | Bit(32), Beside(g_alive, -0.27f, -0.5f, 1.75f - g_raised), {-0.07f, 0.0f, -0.07f}, {0.07f, 0.001f, 0.07f}, {2.0f, 0.9f, 0.2f, 1}, g_flame);
+                g_device->SetViewport(&whole);
+            }
             Box(57 | Bit(32) | Bit(40), FromEye(-2.0f, 20.0f, 3.0f), {-1, 0, -1}, {1, 0.001f, 1}, {2.0f, 0.9f, 0.2f, 1}, g_flame);
             EndPass();
         }
@@ -925,8 +971,12 @@ namespace {
         Expect("a barrel after 30 rounds", picture.At(Beside(g_gunThing, 0, 0.5f, 0.02f)), 0.6f, 1.0f);
         Expect("the gun's receiver", picture.At(Beside(g_gunThing, 0, 0.0f, 0.02f)), 0.2f, 0.52f);
         Expect("the hand that holds it", picture.At(FromEye(0.25f, 0.4f, -0.25f)), 0.85f, 1.0f);
-        Expect("a bullet's ring in the sky", picture.At(FromEye(1.5f, 7.0f, 1.5f)), 0.88f, 0.92f);
+        Expect("a bullet's ring in the sky, bending a face", picture.At(FromEye(1.5f, 7.0f, 1.5f)), 0.85f, 1.0f);
         Expect("and behind the wall", picture.At(FromEye(1.5f, 7.0f, 0.0f)), 0.28f, 0.52f);
+        const auto beside = [&](const Vec& at) { return picture.At(at) - picture.At({at.x - 0.1f, at.y, at.z}); };
+        Expect("a ring over even ground", beside(kGround), -0.03f, 0.03f);
+        Expect("a ring in smoke", beside(kInSmoke), -0.03f, 0.03f);
+        Expect("a ring in the sky beside the gun", picture.At(FromEye(2.2f, 7.0f, 1.5f)), 0.0f, 0.12f);
         Expect("a flame", picture.At(FromEye(kFlameX + 0.35f + 0.1f, 8.5f, -0.6f)), 0.6f, 1.0f);
         Expect("a flame behind the wall", picture.At(FromEye(kFlameX - 0.2f, 8.5f, -0.6f)), 0.28f, 0.52f);
         Expect("a heat haze", picture.At(FromEye(-2.0f, 20.0f, 3.0f)), 0.0f, 0.12f);
@@ -1007,6 +1057,10 @@ namespace {
         const Picture past = Read(file != nullptr ? (std::string(file) + ".past.png").c_str() : nullptr, {}, false);
         Expect("a face, behind the sight", past.At(Beside(g_alive, 0, 0, 1.6f)), 0.85f, 1.0f);
         Expect("and the sky over it", past.At(Beside(g_alive, 0, 0, 1.95f)), 0.0f, 0.12f);
+        // The gun has its depth back with its colour, before flashes and water are drawn.
+        Expect("a flash behind the sight", past.At(Beside(g_alive, 0.27f, -0.5f, 1.75f)), 0.6f, 1.0f);
+        Expect("and one of the gun's own", past.At(Beside(g_alive, -0.27f, -0.5f, 1.75f)), 0.6f, 1.0f);
+        Expect("water behind the gun", past.At(Up(OverWater())) - past.At(FromEye(-7.0f, 18.0f, -1.2f)), -0.03f, 0.03f);
         const Picture before = Read(nullptr);
         Expect("the sight itself, over both", before.At(Beside(g_alive, 0, 0, 1.6f)), 0.1f, 0.6f);
         const Vec at = Up(SightPlace());

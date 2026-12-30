@@ -6,6 +6,7 @@
 #include "scope_rules.h"
 #include "shaders/heat_ps.h"
 #include "shaders/heat_quad_vs.h"
+#include "shaders/heat_ripple_ps.h"
 #include "shaders/heat_spot_ps.h"
 #include "shaders/heat_view_ps.h"
 #include "weather.h"
@@ -601,6 +602,7 @@ namespace {
     Ref<IDirect3DPixelShader9> g_heatShader;
     Ref<IDirect3DPixelShader9> g_spotShader;
     Ref<IDirect3DPixelShader9> g_viewShader;
+    Ref<IDirect3DPixelShader9> g_rippleShader;
     // The first person's things: their own depth, which shaders can read, null where the card has none; what heat each
     // has; and, once this frame has any, what the shader is told of them. They go over the world last, as nothing is nearer
     // and the scene does not always have their depth.
@@ -817,6 +819,31 @@ namespace {
 
     void Render(IDirect3DDevice9* device, Canvas& canvas, IDirect3DSurface9* scene, bool whole);
 
+    // What comes after the gun's colour, with which the scene has the gun's depth again: a thermal sight sees none of the gun, so
+    // through one that hides nothing, and it is drawn once more where only the gun is nearer.
+    template <class Again>
+    void PastGun(IDirect3DDevice9* device, Again again) {
+        D3DVIEWPORT9 viewport;
+        device->GetViewport(&viewport);
+        const DWORD compare = State(device, D3DRS_ZFUNC);
+        if (!IsSight(Scope::FittedNow()) || State(device, D3DRS_ZENABLE) == FALSE) {
+            again();
+        } else if (viewport.MaxZ < kSqueezed) {
+            device->SetRenderState(D3DRS_ZFUNC, D3DCMP_ALWAYS);
+            again();
+        } else {
+            again();
+            D3DVIEWPORT9 past = viewport;
+            // Farther than the gun's, or Aiming Overhaul takes it for the gun and moves it along.
+            past.MinZ = past.MaxZ = kSqueezed;
+            device->SetViewport(&past);
+            device->SetRenderState(D3DRS_ZFUNC, D3DCMP_GREATER);
+            again();
+            device->SetViewport(&viewport);
+        }
+        device->SetRenderState(D3DRS_ZFUNC, compare);
+    }
+
     // Draws a flame, flash or spark again as it is, into the heat: its light adds up there as in the picture. Of water and smoke
     // only how much it covers is wanted, whatever its colour. At once, as it needs all of its own state; the depth is complete by now.
     template <class Again>
@@ -854,7 +881,7 @@ namespace {
             } else {
                 device->SetRenderState(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_RED);
             }
-            again();
+            PastGun(device, again);
             for (size_t i = 0; i < std::size(alphas); i++) {
                 device->SetRenderState(alphas[i].first, had[i]);
             }
@@ -1074,6 +1101,7 @@ namespace {
              (SUCCEEDED(device->CreateVertexShader(create(kHeatQuadVsShader), g_quadShader.Out())) &&
               SUCCEEDED(device->CreatePixelShader(create(kHeatPsShader), g_heatShader.Out())) &&
               SUCCEEDED(device->CreatePixelShader(create(kHeatSpotPsShader), g_spotShader.Out())) &&
+              SUCCEEDED(device->CreatePixelShader(create(kHeatRipplePsShader), g_rippleShader.Out())) &&
               SUCCEEDED(device->CreatePixelShader(create(kHeatViewPsShader), g_viewShader.Out())))) &&
             SUCCEEDED(device->CreateRenderTarget(shape.Width, shape.Height, D3DFMT_A8R8G8B8, shape.MultiSampleType,
                                                  shape.MultiSampleQuality, FALSE, canvas.target.Out(), nullptr)) &&
@@ -1422,7 +1450,11 @@ namespace {
                 const auto [level, over] = LevelOf(draw, kind);
                 SetDraw(device, draw);
                 SetHeat(device, canvas, level, kind == Kind::Water ? 0.02f : 0.05f, over);
-                Issue(device, draw);
+                if (water) {
+                    PastGun(device, [&] { Issue(device, draw); });
+                } else {
+                    Issue(device, draw);
+                }
             }
         }
         std::erase_if(g_draws, [&](const Draw& draw) { return draw.depth == canvas.depth; });
@@ -1694,6 +1726,7 @@ void NightVision::Heat::Reset() {
     g_heatShader.Clear();
     g_spotShader.Clear();
     g_viewShader.Clear();
+    g_rippleShader.Clear();
     g_near.Clear();
     g_mask.Clear();
     g_shown.Clear();
@@ -1756,17 +1789,33 @@ void NightVision::Heat::Ripple(IDirect3DDevice9* device, const void* vertices, u
     if (canvas == nullptr || FAILED(device->GetRenderTarget(0, scene.Out()))) {
         return;
     }
-    Ref<IDirect3DBaseTexture9> picture;
+    Ref<IDirect3DBaseTexture9> picture, second;
+    Ref<IDirect3DPixelShader9> shader;
     D3DVIEWPORT9 viewport = {};
+    RECT scissor;
     device->GetTexture(0, picture.Out());
+    device->GetTexture(1, second.Out());
+    device->GetPixelShader(shader.Out());
     device->GetViewport(&viewport);
+    device->GetScissorRect(&scissor);
+    const DWORD writes = State(device, D3DRS_COLORWRITEENABLE);
     if (SUCCEEDED(device->SetRenderTarget(0, canvas->target))) {
         device->SetViewport(&viewport);
+        device->SetScissorRect(&scissor);
         device->SetTexture(0, canvas->heat);
+        // A thermal sight sees the world behind the gun too.
+        device->SetTexture(1, canvas == &g_main && g_held && !IsSight(Scope::FittedNow()) ? static_cast<IDirect3DTexture9*>(g_near) : nullptr);
+        device->SetPixelShader(g_rippleShader);
+        // Not alpha, by which smoke and falling water know what they cover.
+        device->SetRenderState(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN);
         device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, triangles, vertices, stride);
+        device->SetRenderState(D3DRS_COLORWRITEENABLE, writes);
+        device->SetPixelShader(shader);
         canvas->changed = true;
     }
     device->SetTexture(0, picture);
+    device->SetTexture(1, second);
     device->SetRenderTarget(0, scene);
     device->SetViewport(&viewport);
+    device->SetScissorRect(&scissor);
 }
