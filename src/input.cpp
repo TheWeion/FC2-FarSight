@@ -4,7 +4,9 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <atomic>
+#include <iterator>
 
 namespace {
     // The listener of the game's named input signals, past the bytes other plugins' hooks overwrite; the hook goes
@@ -19,15 +21,33 @@ namespace {
     constexpr uint32_t kPrevious = FCSE::Crc32("select_previous_weapon");
     constexpr uint32_t kNumbers[] = {FCSE::Crc32("select_hand_to_hand_weapon"), FCSE::Crc32("select_secondary_weapon"),
                                      FCSE::Crc32("select_primary_weapon"), FCSE::Crc32("select_special_weapon")};
+    // What takes a hand, or a run. Letting go of a trigger, the sights or a sprint is not among them, so that nothing sticks.
+    constexpr uint32_t kHanded[] = {
+        kNext, kPrevious, kNumbers[0], kNumbers[1], kNumbers[2], kNumbers[3], FCSE::Crc32("cycleweapon"),
+        FCSE::Crc32("startshooting"), FCSE::Crc32("startironsight"), FCSE::Crc32("reload"), FCSE::Crc32("change_ammo"),
+        FCSE::Crc32("throw_grenade"), FCSE::Crc32("select_next_throw_gadget"), FCSE::Crc32("switch_ied_mode"), FCSE::Crc32("tryuseied"),
+        FCSE::Crc32("plant_weapon"), FCSE::Crc32("unplant_weapon"), FCSE::Crc32("heal"), FCSE::Crc32("use"), FCSE::Crc32("usegadget"),
+        FCSE::Crc32("map"), FCSE::Crc32("toggle_gadget"), FCSE::Crc32("draw_monocular"), FCSE::Crc32("flipside"),
+        FCSE::Crc32("toggleicons"), FCSE::Crc32("sprint"), FCSE::Crc32("lock_sprint"),
+        // Inventory Overhaul's
+        FCSE::Crc32("toggle_notebook"), FCSE::Crc32("notebook_wheel"), FCSE::Crc32("notebook_use"), FCSE::Crc32("notebook_drop"),
+        FCSE::Crc32("drop_item")};
     // No listener knows it.
     constexpr uint32_t kTaken = FCSE::Crc32("night_vision_taken");
 
     std::atomic<bool> g_picking{false};
+    std::atomic<bool> g_reaching{false};
     std::atomic<int> g_steps{0};
 
     void OnSignal(FCSE_MidHookContext* ctx) {
         auto* signal = *reinterpret_cast<uint32_t* const*>(ctx->esp + 4);
-        if (signal == nullptr || !g_picking) {
+        if (signal == nullptr) {
+            return;
+        }
+        if (!g_picking) {
+            if (g_reaching && std::find(std::begin(kHanded), std::end(kHanded), *signal) != std::end(kHanded)) {
+                *signal = kTaken;
+            }
             return;
         }
         if (*signal == kNext || *signal == kPrevious) {
@@ -71,7 +91,7 @@ void NightVision::Input::SetKeys(int goggles, int palette, int drop) {
     g_drop.code = drop;
 }
 
-NightVision::Keys NightVision::Input::Read(bool picking) {
+NightVision::Keys NightVision::Input::Read(bool picking, bool reaching) {
     DWORD process = 0;
     GetWindowThreadProcessId(GetForegroundWindow(), &process);
     const bool front = process == GetCurrentProcessId();
@@ -84,5 +104,6 @@ NightVision::Keys NightVision::Input::Read(bool picking) {
     // The palette key moves the picker too, for hands that have no wheel.
     keys.step = steps != 0 ? (steps > 0 ? 1 : -1) : (picking && keys.palette ? 1 : 0);
     g_picking = picking;
+    g_reaching = reaching;
     return keys;
 }

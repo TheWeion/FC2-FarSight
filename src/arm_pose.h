@@ -1,5 +1,5 @@
-// The left arm reaching up to the goggles and drawing them down, with no engine in it: bones as the game has just posed
-// them are turned so that the wrist gets where it should. Tested by tests/arm.cpp.
+// The left hand reaching up to the goggles and swinging them down while the right one lowers what it holds, with no engine in
+// it: bones as the game has just posed them are turned so that each wrist gets where it should. Tested by tests/arm.cpp.
 //
 // Body's axes throughout: x right, y ahead, z up, metres. A bone is a 4x4 as the engine keeps it: three axis rows,
 // then its place.
@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdint>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace NightVision::ArmPose {
@@ -39,6 +40,7 @@ struct Turn {
 };
 // First `a`, then `b`.
 inline Turn Then(const Turn& a, const Turn& b) { return {b(a.x), b(a.y), b(a.z)}; }
+inline Turn Back(const Turn& a) { return {{a.x.x, a.y.x, a.z.x}, {a.x.y, a.y.y, a.z.y}, {a.x.z, a.y.z, a.z.z}}; }
 inline Turn About(Vec axis, float angle) {
     const float c = std::cos(angle), s = std::sin(angle);
     const auto turned = [&](Vec v) { return v * c + Cross(axis, v) * s + axis * (Dot(axis, v) * (1.0f - c)); };
@@ -86,9 +88,27 @@ inline Turn Part(const Turn& turn, float share) {
 enum class Limb : uint8_t { None, Upper, Fore, Hand };
 
 struct Arm {
-    int upper = -1, fore = -1, hand = -1, middle = -1, index = -1, pinky = -1;
-    bool Whole() const { return upper >= 0 && fore >= 0 && hand >= 0 && middle >= 0 && index >= 0 && pinky >= 0; }
+    int upper = -1, fore = -1, hand = -1;
+    int digits[5][3] = {{-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}}; // the thumb's joints first
+    bool Whole() const {
+        return upper >= 0 && fore >= 0 && hand >= 0 &&
+               std::all_of(&digits[0][0], &digits[0][0] + 15, [](int joint) { return joint >= 0; });
+    }
 };
+// Its bones' names, after the side's "L " or "R ".
+inline constexpr const char* kLimbNames[] = {"UpperArm", "Forearm", "Hand"};
+inline constexpr const char* kDigitNames[] = {"Thumb", "Index", "Middle", "Ring", "Pinky"};
+template <class Find>
+Arm FindArm(char side, Find find) {
+    const std::string start = {side, ' '};
+    Arm arm = {find(start + kLimbNames[0]), find(start + kLimbNames[1]), find(start + kLimbNames[2]), {}};
+    for (int d = 0; d < 5; d++) {
+        for (int j = 0; j < 3; j++) {
+            arm.digits[d][j] = find(start + kDigitNames[d] + '0' + static_cast<char>('1' + j));
+        }
+    }
+    return arm;
+}
 
 // Each bone's, from the tree the bones hang in.
 template <class Parent>
@@ -106,12 +126,6 @@ std::vector<Limb> Limbs(const Arm& arm, int count, Parent parent) {
     return limbs;
 }
 
-struct Goal {
-    float weight = 0.0f; // 0 the arm as posed, 1 at the goal
-    Vec wrist, elbow;    // where the wrist goes, and which way the elbow points
-    Vec fingers, thumb;  // which way the fingers point, and the thumb's side of the hand
-};
-
 inline Vec Row(const float* m, int i) { return {m[4 * i], m[4 * i + 1], m[4 * i + 2]}; }
 inline void SetRow(float* m, int i, Vec v) {
     m[4 * i] = v.x;
@@ -119,42 +133,30 @@ inline void SetRow(float* m, int i, Vec v) {
     m[4 * i + 2] = v.z;
 }
 
-// Where the hand goes, for goggles `lowered` of the way. `camera` is the view's own bone: right, ahead and up, then the eye.
-inline Goal ToGoggles(const float* camera, float reach, float lowered) {
-    const auto view = [&](float x, float y, float z) { return Row(camera, 0) * x + Row(camera, 1) * y + Row(camera, 2) * z; };
-    const Vec eye = Row(camera, 3);
-    const float down = Smooth(lowered);
-    Goal goal;
-    goal.weight = Smooth(reach);
-    // The housing's left side, first over the brow and then before the eyes.
-    goal.wrist = eye + Mix(view(-0.105f, 0.115f, 0.075f), view(-0.115f, 0.135f, -0.055f), down);
-    goal.elbow = view(-0.65f, 0.05f, -0.90f);
-    goal.fingers = Mix(view(0.62f, 0.10f, 0.78f), view(0.86f, 0.12f, 0.50f), down);
-    goal.thumb = Mix(view(-0.70f, -0.15f, 0.70f), view(-0.45f, -0.10f, 0.88f), down);
-    return goal;
-}
+// Where a wrist goes, how its hand has turned by then, and by `share` which way the elbow points.
+struct Goal {
+    Vec wrist;
+    Turn hand;
+    Vec elbow;
+    float share = 0.0f;
+};
 
-// Turns the arm. `limbs` says of each bone what it moves with, and `bone(i)` is its matrix.
+// Bends the arm. `limbs` says of each bone what it moves with, and `bone(i)` is its matrix.
 template <class Bone>
-void Reach(const Arm& arm, std::span<const Limb> limbs, const Goal& goal, Bone bone) {
-    if (goal.weight <= 0.0f || !arm.Whole()) {
-        return;
-    }
+void Bend(const Arm& arm, std::span<const Limb> limbs, const Goal& goal, Bone bone) {
     const Vec shoulder = Row(bone(arm.upper), 3), elbow = Row(bone(arm.fore), 3), wrist = Row(bone(arm.hand), 3);
     const float upper = Length(elbow - shoulder), fore = Length(wrist - elbow);
     const Vec straight = Unit(wrist - shoulder, {0, 0, -1});
     if (upper < 0.01f || fore < 0.01f) {
         return;
     }
-
-    // The wrist on its way, no farther than the arm is long nor nearer than it folds.
-    Vec to = Mix(wrist, goal.wrist, goal.weight);
-    const Vec along = Unit(to - shoulder, straight);
-    const float far = std::clamp(Length(to - shoulder), std::fabs(upper - fore) + 0.02f, 0.995f * (upper + fore));
-    to = shoulder + along * far;
+    // No farther than the arm is long nor nearer than it folds.
+    const Vec along = Unit(goal.wrist - shoulder, straight);
+    const float far = std::clamp(Length(goal.wrist - shoulder), std::fabs(upper - fore) + 0.02f, 0.995f * (upper + fore));
+    const Vec to = shoulder + along * far;
     // The elbow, out to its side of the line.
     const Vec was = Unit((elbow - shoulder) - straight * Dot(elbow - shoulder, straight), Unit(goal.elbow, {0, 0, -1}));
-    const Vec wants = Mix(was, Unit(goal.elbow, was), goal.weight);
+    const Vec wants = Mix(was, Unit(goal.elbow, was), goal.share);
     const Vec side = Unit(wants - along * Dot(wants, along), was);
     const float cosine = std::clamp((upper * upper + far * far - fore * fore) / (2.0f * upper * far), -1.0f, 1.0f);
     const Vec bend = shoulder + (along * cosine + side * std::sqrt(1.0f - cosine * cosine)) * upper;
@@ -163,14 +165,9 @@ void Reach(const Arm& arm, std::span<const Limb> limbs, const Goal& goal, Bone b
     const Vec hinge = Cross(straight, was), hingeTo = Cross(along, side);
     const Turn turnUpper = Between(elbow - shoulder, hinge, bend - shoulder, hingeTo);
     const Turn turnFore = Between(wrist - elbow, hinge, to - bend, hingeTo);
-    // The hand goes along with the forearm, and by the goal's share to how it should lie.
-    const Vec fingers = Row(bone(arm.middle), 3) - wrist, thumb = Row(bone(arm.index), 3) - Row(bone(arm.pinky), 3);
-    const Turn lie = Between(turnFore(fingers), turnFore(thumb), goal.fingers, goal.thumb);
-    const Turn bent = Part(lie, goal.weight);
-    const Turn turnHand = Then(turnFore, bent);
-    // What of that is a twist about the forearm runs up it, as the two bones in it turn about each other.
+    // What the hand twists about the forearm runs up it, as the two bones in it turn about each other.
     const Vec axis = Unit(to - bend, {0, 0, 1});
-    const float twist = Dot(AxisAngle(bent), axis);
+    const float twist = Dot(AxisAngle(Then(Back(turnFore), goal.hand)), axis);
 
     const auto move = [](float* m, const Turn& turn, Vec from, Vec now) {
         for (int i = 0; i < 3; i++) {
@@ -189,9 +186,145 @@ void Reach(const Arm& arm, std::span<const Limb> limbs, const Goal& goal, Bone b
             move(m, Then(turnFore, About(axis, twist * share)), elbow, bend);
             break;
         }
-        case Limb::Hand: move(m, turnHand, wrist, to); break;
+        case Limb::Hand: move(m, goal.hand, wrist, to); break;
         }
     }
+}
+
+// How a hand is held: each joint's bend toward the palm, the fingers' spread toward the thumb, and the thumb's first joint, an
+// axis times its angle in the hand's own axes. In radians, measured off the game's own poses.
+struct Hand {
+    float bend[5][3];
+    float spread[5];
+    Vec thumb;
+};
+// Open about something wider than the housing, and closed on it.
+inline constexpr Hand kOpen = {{{0, 0.05f, 0.05f}, {0.10f, 0.32f, 0.18f}, {0.16f, 0.36f, 0.20f}, {0.24f, 0.40f, 0.22f}, {0.34f, 0.46f, 0.26f}},
+                               {0, 0.12f, 0.02f, -0.08f, -0.18f}, {1.47f, 0.86f, -0.12f}};
+inline constexpr Hand kGrip = {{{0, 0.38f, 0.48f}, {0.72f, 0.88f, 0.42f}, {0.80f, 0.92f, 0.44f}, {0.90f, 0.96f, 0.46f}, {1.02f, 1.00f, 0.48f}},
+                               {0, 0.05f, 0.01f, -0.03f, -0.07f}, {1.46f, 0.50f, -0.12f}};
+
+// Bends the fingers, from as the game has them by `leave` to the open hand and by `close` to the grip, the index finger first.
+template <class Bone>
+void Shape(const Arm& arm, float leave, float close, Bone bone) {
+    for (int d = 0; d < 5; d++) {
+        const float shut = Smooth(close * 1.3f - 0.075f * static_cast<float>(d));
+        const float* parent = bone(arm.hand);
+        Turn was = {Row(parent, 0), Row(parent, 1), Row(parent, 2)};
+        Vec wasAt = Row(parent, 3);
+        for (int j = 0; j < 3; j++) {
+            float* m = bone(arm.digits[d][j]);
+            const Turn before = {Row(m, 0), Row(m, 1), Row(m, 2)};
+            const Vec beforeAt = Row(m, 3);
+            const Turn on = {Row(parent, 0), Row(parent, 1), Row(parent, 2)};
+            // In the axes of the bone before it.
+            const Turn has = Then(before, Back(was));
+            const float bend = kOpen.bend[d][j] + (kGrip.bend[d][j] - kOpen.bend[d][j]) * shut;
+            Turn wants = About({0, 0, 1}, bend);
+            if (j == 0) {
+                const Vec thumb = Mix(kOpen.thumb, kGrip.thumb, shut);
+                wants = d == 0 ? About(Unit(thumb, {1, 0, 0}), Length(thumb))
+                               : Then(wants, About({0, 1, 0}, kOpen.spread[d] + (kGrip.spread[d] - kOpen.spread[d]) * shut));
+            }
+            const Turn now = Then(Then(has, Part(Then(Back(has), wants), leave)), on);
+            const Vec at = Row(parent, 3) + on(Back(was)(beforeAt - wasAt));
+            SetRow(m, 0, now.x);
+            SetRow(m, 1, now.y);
+            SetRow(m, 2, now.z);
+            SetRow(m, 3, at);
+            was = before;
+            wasAt = beforeAt;
+            parent = m;
+        }
+    }
+}
+
+// `a`, then `b`, each a rigid matrix.
+inline void Times(const float* a, const float* b, float* out) {
+    const Turn turn = {Row(b, 0), Row(b, 1), Row(b, 2)};
+    for (int i = 0; i < 4; i++) {
+        SetRow(out, i, turn(Row(a, i)) + (i == 3 ? Row(b, 3) : Vec{}));
+        out[4 * i + 3] = i == 3 ? 1.0f : 0.0f;
+    }
+}
+// Where `thing` has got to once what it is fast to has gone from `was` to `now`.
+inline void Along(const float* thing, const float* was, const float* now, float* out) {
+    const Turn back = Back({Row(was, 0), Row(was, 1), Row(was, 2)});
+    float in[16] = {};
+    for (int i = 0; i < 4; i++) {
+        SetRow(in, i, back(Row(thing, i) - (i == 3 ? Row(was, 3) : Vec{})));
+    }
+    Times(in, now, out);
+}
+
+// What the right hand holds meanwhile.
+enum class Held : uint8_t { Gun, Paper };
+
+// The right hand's turn about its wrist and the wrist's way. `camera` is the view's own bone: right, ahead and up, then the eye.
+struct Carry {
+    Turn turn;
+    Vec shift;
+};
+inline Carry Lower(const float* camera, Held held, float reach, float lowered) {
+    const auto view = [&](float x, float y, float z) { return Row(camera, 0) * x + Row(camera, 1) * y + Row(camera, 2) * z; };
+    const auto turned = [&](float pitch, float roll, float yaw) {
+        return Then(Then(About(Row(camera, 1), roll), About(Row(camera, 0), pitch)), About(Row(camera, 2), yaw));
+    };
+    constexpr float kPi = 3.1415927f;
+    // Down before the other hand is far, back up as it returns; and a nod as the goggles swing over.
+    const float down = Smooth(reach / 0.75f) + 0.06f * std::sin(2.0f * kPi * std::clamp(lowered, 0.0f, 1.0f)) * Smooth(reach);
+    if (held == Held::Gun) {
+        return {turned(-0.58f * down, 0.12f * down, -0.16f * down), view(0.03f, -0.05f, -0.13f) * down};
+    }
+    // One hand is not enough for it: its loose side sags past where it comes to rest.
+    const float sag = down + 0.28f * std::sin(kPi * std::clamp((reach - 0.4f) / 0.6f, 0.0f, 1.0f));
+    return {turned(-0.10f * sag, -0.20f * sag, 0.10f * down), view(0.025f, 0.0f, -0.045f) * down};
+}
+
+// Where the left wrist goes, and how its hand lies. `fingers` and `palm` are the hand's as the game has it; `wrist` is already
+// `carried` along with what the right hand holds.
+inline Goal ToGoggles(const float* camera, Held held, float reach, float lowered, Vec wrist, Vec fingers, Vec palm, const Turn& carried) {
+    const auto view = [&](float x, float y, float z) { return Row(camera, 0) * x + Row(camera, 1) * y + Row(camera, 2) * z; };
+    const float way = Smooth(reach);
+    // The housing's left side, which swings about the hinge at the brow; the hand gives half way.
+    const float up = 1.25f * (1.0f - Smooth(lowered));
+    const Turn swing = About(Row(camera, 0), up), give = About(Row(camera, 0), 0.5f * up);
+    const Vec hinge = Row(camera, 3) + view(0.0f, 0.07f, 0.075f);
+    const Vec housing = hinge + swing(view(-0.078f, 0.030f, -0.085f));
+    const Vec fingersTo = give(Unit(view(0.34f, 0.52f, 0.78f), {0, 0, 1}));
+    const Vec across = give(view(0.86f, -0.42f, -0.10f));
+    const Vec palmTo = Unit(across - fingersTo * Dot(across, fingersTo), {1, 0, 0});
+    // From the wrist, what is gripped lies along the fingers and off the palm.
+    const Vec grip = housing - fingersTo * 0.095f - palmTo * 0.040f;
+    // First clear of what the right hand holds, down from under a gun or out past a page's edge, then up from the outside.
+    const Vec off = wrist + (held == Held::Gun ? view(-0.12f, 0.0f, -0.20f) : view(-0.24f, -0.02f, -0.03f)), under = grip + view(-0.13f, 0.08f, -0.17f);
+    const float left = 1.0f - way;
+    Goal goal;
+    goal.wrist = wrist * (left * left * left) + off * (3.0f * left * left * way) + under * (3.0f * left * way * way) + grip * (way * way * way);
+    // Each turn on its own: together they can pass half a turn, where the short way round flips over.
+    goal.hand = Then(Part(Between(fingers, palm, fingersTo, palmTo), way), Part(carried, 1.0f - way));
+    goal.elbow = Row(camera, 0) * -0.62f + Vec{0, 0, -0.78f} + Row(camera, 1) * 0.10f;
+    goal.share = way;
+    return goal;
+}
+
+// Both arms, for a hand `reach` of the way to goggles that are `lowered` of theirs.
+template <class Bone>
+void Reach(const Arm (&arms)[2], std::span<const Limb> left, std::span<const Limb> right, const float* camera, Held held, float reach,
+           float lowered, Bone bone) {
+    if (reach <= 0.0f) {
+        return;
+    }
+    const Vec wrist = Row(bone(arms[0].hand), 3), from = Row(bone(arms[1].hand), 3);
+    const Carry carry = Lower(camera, held, reach, lowered);
+    // The left hand starts on what it held, wherever that has got to.
+    const Vec at = from + carry.shift + carry.turn(wrist - from);
+    const float* hand = bone(arms[0].hand);
+    const Goal goal = ToGoggles(camera, held, reach, lowered, at, Row(hand, 0), Row(hand, 1), carry.turn);
+    Bend(arms[1], right, {from + carry.shift, carry.turn, {}, 0.0f}, bone);
+    Bend(arms[0], left, goal, bone);
+    // The fingers let go at once, open widest on the way and close as they arrive.
+    Shape(arms[0], Smooth(reach / 0.18f), std::clamp((reach - 0.70f) / 0.30f, 0.0f, 1.0f), bone);
 }
 
 }

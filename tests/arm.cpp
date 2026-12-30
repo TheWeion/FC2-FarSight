@@ -1,5 +1,5 @@
 // The arm that reaches for the goggles: tests/run.sh. With a skeleton's file it poses that one instead, for a picture:
-// arm <in> <out> <reach> <lowered>, the file a count, then each bone's name's length, name, parent and matrix.
+// arm <in> <out> <reach> <lowered> <gun|paper>, the file a count, then each bone's name's length, name, parent and matrix.
 #include "arm_pose.h"
 #include "worn_pose.h"
 
@@ -41,19 +41,23 @@ namespace {
             read(bones[i].m);
         }
         assert(in);
-        const auto find = [&](const char* name) { return static_cast<int>(std::find(names.begin(), names.end(), name) - names.begin()); };
-        const Arm arm = {find("L UpperArm"), find("L Forearm"), find("L Hand"), find("L Middle01"), find("L Index01"), find("L Pinky01")};
-        const std::vector<Limb> limbs = Limbs(arm, count, [&](int i) { return parents[i]; });
-        const Goal goal = ToGoggles(bones[find("Camera")].m, std::strtof(argv[3], nullptr), std::strtof(argv[4], nullptr));
-        Reach(arm, limbs, goal, [&](int i) { return bones[i].m; });
+        const auto find = [&](const std::string& name) {
+            const auto at = std::find(names.begin(), names.end(), name);
+            return at != names.end() ? static_cast<int>(at - names.begin()) : -1;
+        };
+        const Arm arms[] = {FindArm('L', find), FindArm('R', find)};
+        assert(arms[0].Whole() && arms[1].Whole());
+        const auto parent = [&](int i) { return parents[i]; };
+        const Bone camera = bones[find("Camera")];
+        Reach(arms, Limbs(arms[0], count, parent), Limbs(arms[1], count, parent), camera.m, argv[5][0] == 'g' ? Held::Gun : Held::Paper,
+              std::strtof(argv[3], nullptr), std::strtof(argv[4], nullptr), [&](int i) { return bones[i].m; });
         std::ofstream(argv[2], std::ios::binary).write(reinterpret_cast<const char*>(bones.data()), static_cast<std::streamsize>(count * sizeof(Bone)));
-        std::printf("wrist %.3f from its goal\n", static_cast<double>(Length(Row(bones[arm.hand].m, 3) - goal.wrist)));
         return 0;
     }
 }
 
 int main(int argc, char** argv) {
-    if (argc > 4) {
+    if (argc > 5) {
         return Pose(argv);
     }
     // A turn and its parts.
@@ -62,42 +66,102 @@ int main(int argc, char** argv) {
     assert(Near(AxisAngle(About({0, 1, 0}, -2.0f)), {0, -2, 0}));
     assert(Near(Between({0, 0, 2}, {1, 0, 0}, {0, 3, 0}, {1, 0, 0})({0, 0, 1}), {0, 1, 0}));
 
-    // Shoulder, elbow, a twist bone half way, wrist, three knuckles, a finger's end, and a bone that is not the arm's.
-    const std::vector<Bone> posed = {At(-0.2f, 0, 1.4f), At(-0.25f, 0.1f, 1.15f), At(-0.2f, 0.225f, 1.15f), At(-0.15f, 0.35f, 1.15f),
-                                     At(-0.14f, 0.45f, 1.15f), At(-0.12f, 0.44f, 1.17f), At(-0.15f, 0.44f, 1.11f), At(-0.1f, 0.5f, 1.2f), At(0, 0, 1)};
-    const int parents[] = {8, 0, 1, 1, 3, 3, 3, 4, -1};
-    const Arm arm = {0, 1, 3, 4, 5, 6};
-    const std::vector<Limb> limbs = Limbs(arm, 9, [&](int i) { return parents[i]; });
-    assert(limbs[0] == Limb::Upper && limbs[2] == Limb::Fore && limbs[7] == Limb::Hand && limbs[8] == Limb::None);
-    for (const float pitch : {-1.2f, 0.0f, 1.2f}) {
-        std::vector<Bone> last = posed;
-        Bone camera = At(0, 0.1f, 1.6f);
-        SetRow(camera.m, 1, {0, std::cos(pitch), std::sin(pitch)});
-        SetRow(camera.m, 2, {0, -std::sin(pitch), std::cos(pitch)});
-        for (int step = 0; step <= 50; step++) {
-            const float reach = static_cast<float>(step) / 50.0f;
-            std::vector<Bone> now = posed;
-            const Goal goal = ToGoggles(camera.m, reach, 0.5f);
-            Reach(arm, limbs, goal, [&](int i) { return now[i].m; });
-            const auto place = [&](int i) { return Row(now[i].m, 3); };
-            if (step == 0) {
-                assert(std::equal(now[3].m, now[3].m + 16, posed[3].m));
+    // Two arms on a chest: each a shoulder, an elbow, a twist bone half way, a wrist and fifteen finger joints.
+    std::vector<std::string> names = {"Spine2"};
+    std::vector<int> parents = {-1};
+    std::vector<Bone> posed = {At(0, 0, 1.3f)};
+    const auto add = [&](const std::string& name, int parent, Vec at) {
+        names.push_back(name);
+        parents.push_back(parent);
+        posed.push_back(At(at.x, at.y, at.z));
+        return static_cast<int>(names.size()) - 1;
+    };
+    for (const char side : {'L', 'R'}) {
+        const std::string start = {side, ' '};
+        const float out = side == 'L' ? -1.0f : 1.0f;
+        const int upper = add(start + "UpperArm", 0, {0.2f * out, 0, 1.4f});
+        const Vec elbow = side == 'L' ? Vec{-0.18f, 0.20f, 1.24f} : Vec{0.30f, 0.0f, 1.16f};
+        const Vec wrist = side == 'L' ? Vec{-0.02f, 0.40f, 1.36f} : Vec{0.12f, 0.14f, 1.33f};
+        const int fore = add(start + "Forearm", upper, elbow);
+        add(start + "D Forearm twist U", fore, Mix(elbow, wrist, 0.5f));
+        const int hand = add(start + "Hand", fore, wrist);
+        // The palm up under the gun, as the game's axes have it: along the fingers, off the palm.
+        const auto lie = [&](int bone) {
+            SetRow(posed[bone].m, 0, {0, 1, 0});
+            SetRow(posed[bone].m, 1, {0, 0, 1});
+            SetRow(posed[bone].m, 2, {1, 0, 0});
+        };
+        lie(hand);
+        for (int d = 0; d < 5; d++) {
+            for (int j = 0, on = hand; j < 3; j++) {
+                on = add(start + kDigitNames[d] + '0' + static_cast<char>('1' + j), on,
+                         wrist + Vec{0.02f * static_cast<float>(2 - d) * -out, (d == 0 ? 0.02f : 0.09f) + 0.03f * static_cast<float>(j), 0});
+                lie(on);
             }
-            // The bones keep their lengths and stay turns, the shoulder and the rest of the body their places.
-            for (const auto& [a, b] : {std::pair{0, 1}, {1, 3}, {3, 4}, {4, 7}}) {
-                assert(std::fabs(Length(place(a) - place(b)) - Length(Row(posed[a].m, 3) - Row(posed[b].m, 3))) < 1e-3f);
+        }
+    }
+    const int count = static_cast<int>(names.size());
+    const auto find = [&](const std::string& name) {
+        const auto at = std::find(names.begin(), names.end(), name);
+        return at != names.end() ? static_cast<int>(at - names.begin()) : -1;
+    };
+    const Arm arms[] = {FindArm('L', find), FindArm('R', find)};
+    assert(arms[0].Whole() && arms[1].Whole() && !FindArm('X', find).Whole());
+    const std::vector<Limb> left = Limbs(arms[0], count, [&](int i) { return parents[i]; });
+    const std::vector<Limb> right = Limbs(arms[1], count, [&](int i) { return parents[i]; });
+    assert(left[find("L UpperArm")] == Limb::Upper && left[find("L D Forearm twist U")] == Limb::Fore && left[find("L Pinky03")] == Limb::Hand);
+    assert(left[0] == Limb::None && left[find("R Hand")] == Limb::None && right[find("R Hand")] == Limb::Hand);
+
+    for (const Held held : {Held::Gun, Held::Paper}) {
+        for (const float pitch : {-1.2f, 0.0f, 1.2f}) {
+            Bone camera = At(0, 0.1f, 1.6f);
+            SetRow(camera.m, 1, {0, std::cos(pitch), std::sin(pitch)});
+            SetRow(camera.m, 2, {0, -std::sin(pitch), std::cos(pitch)});
+            std::vector<Bone> last = posed;
+            float mostOpen = 9.0f, clear = 9.0f;
+            // Up to the goggles, and with them down before the eyes.
+            for (int step = 0; step <= 160; step++) {
+                const float reach = std::min(static_cast<float>(step) / 80.0f, 1.0f), lowered = std::max(static_cast<float>(step) / 80.0f - 1.0f, 0.0f);
+                std::vector<Bone> now = posed;
+                Reach(arms, left, right, camera.m, held, reach, lowered, [&](int i) { return now[i].m; });
+                const auto place = [&](int i) { return Row(now[i].m, 3); };
+                if (step == 0) {
+                    assert(std::equal(now.begin(), now.end(), posed.begin(), [](const Bone& a, const Bone& b) { return std::equal(a.m, a.m + 16, b.m); }));
+                }
+                for (int i = 0; i < count; i++) {
+                    // The bones keep their lengths and stay turns, the shoulders and the chest their places.
+                    if (parents[i] > 0) {
+                        assert(std::fabs(Length(place(i) - place(parents[i])) - Length(Row(posed[i].m, 3) - Row(posed[parents[i]].m, 3))) < 2e-3f);
+                    } else {
+                        assert(Near(place(i), Row(posed[i].m, 3)));
+                    }
+                    assert(Near(Cross(Row(now[i].m, 0), Row(now[i].m, 1)), Row(now[i].m, 2), 3e-3f));
+                    // Nothing jumps from one frame to the next.
+                    assert(Near(place(i), Row(last[i].m, 3), 0.05f));
+                }
+                last = now;
+                const int hand = arms[0].hand, other = arms[1].hand;
+                // From the fingertip to the thumb's: wide on the way, shut at the end.
+                const float open = -Length(place(arms[0].digits[1][2]) - place(arms[0].digits[0][2]));
+                mostOpen = std::min(mostOpen, open);
+                // The barrel, out of the right hand: the left one never comes nearer to it than where it held it.
+                const Vec barrel = Unit(Row(now[other].m, 0), {}), off = place(hand) - place(other);
+                if (held == Held::Gun) {
+                    clear = std::min(clear, Length(off - barrel * Dot(off, barrel)));
+                }
+                if (step == 80 || step == 160) {
+                    assert(open > mostOpen + 0.01f);
+                    // What the right hand holds is down, and a gun's muzzle with it.
+                    const Vec down = place(other) - Row(posed[other].m, 3);
+                    assert(Dot(down, Row(camera.m, 2)) < (held == Held::Gun ? -0.12f : -0.03f));
+                    assert(held == Held::Paper || pitch != 0.0f || barrel.z < -0.5f);
+                    // The hand is beside the face, on its own side; with the head far back or down the arm may be too short.
+                    const Vec eye = place(hand) - Row(camera.m, 3);
+                    assert(pitch != 0.0f || (Length(eye) < 0.30f && eye.x < -0.08f));
+                }
             }
-            assert(Near(Cross(Row(now[3].m, 0), Row(now[3].m, 1)), Row(now[3].m, 2)));
-            assert(Near(place(0), Row(posed[0].m, 3)) && Near(place(8), {0, 0, 1}));
-            // Nothing jumps from one frame to the next.
-            for (int i = 0; i < 9; i++) {
-                assert(Near(place(i), Row(last[i].m, 3), 0.06f));
-            }
-            last = now;
-            if (step == 50) {
-                assert(Length(place(3) - Row(posed[0].m, 3)) > 0.5f || Near(place(3), goal.wrist, 2e-3f));
-                assert(Dot(Unit(place(4) - place(3), {}), Unit(goal.fingers, {})) > 0.99f);
-            }
+            const Vec held0 = Row(posed[arms[0].hand].m, 3) - Row(posed[arms[1].hand].m, 3);
+            assert(clear > 0.95f * Length({held0.x, 0, held0.z}));
         }
     }
     // The housing on the head: lowered it stands as the harness does; raised it has turned about its hinge.

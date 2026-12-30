@@ -6,11 +6,34 @@
 #include <cstdio>
 
 namespace {
-    constexpr const char* kNames[] = {"Spine2", "Camera", "L UpperArm", "L Forearm", "L Hand", "L Middle01", "L Index01", "L Pinky01", "R Hand"};
-    constexpr int kParents[] = {-1, 0, 0, 2, 3, 4, 4, 4, 0};
-    constexpr float kPlaces[][3] = {{0, 0, 1.3f}, {0, 0.1f, 1.6f}, {-0.2f, 0, 1.4f}, {-0.25f, 0.1f, 1.15f}, {-0.15f, 0.35f, 1.15f},
-                                    {-0.14f, 0.45f, 1.15f}, {-0.12f, 0.44f, 1.17f}, {-0.15f, 0.44f, 1.11f}, {0.1f, 0.3f, 1.2f}};
-    constexpr int kCount = std::size(kNames);
+    // Spine and camera, then each arm: three limbs and five fingers of three.
+    constexpr int kArm = 18, kLeft = 2, kRight = kLeft + kArm, kCount = kRight + kArm;
+    constexpr int kLeftHand = kLeft + 2, kRightHand = kRight + 2;
+    std::string g_names[kCount] = {"Spine2", "Camera"};
+    int g_parents[kCount] = {-1, 0};
+    float g_places[kCount][3] = {{0, 0, 1.3f}, {0, 0.1f, 1.6f}};
+    void Build() {
+        for (int side = 0; side < 2; side++) {
+            const int from = side == 0 ? kLeft : kRight;
+            const float x = side == 0 ? -1.0f : 1.0f;
+            const std::string start = side == 0 ? "L " : "R ";
+            const float limbs[3][3] = {{0.2f * x, 0, 1.4f}, {0.25f * x, 0.1f, 1.15f}, {0.12f * x, 0.35f, 1.2f}};
+            for (int i = 0; i < 3; i++) {
+                g_names[from + i] = start + ArmPose::kLimbNames[i];
+                g_parents[from + i] = i == 0 ? 0 : from + i - 1;
+                std::copy_n(limbs[i], 3, g_places[from + i]);
+            }
+            for (int d = 0; d < 5; d++) {
+                for (int j = 0; j < 3; j++) {
+                    const int at = from + 3 + 3 * d + j;
+                    g_names[at] = start + ArmPose::kDigitNames[d] + '0' + static_cast<char>('1' + j);
+                    g_parents[at] = j == 0 ? from + 2 : at - 1;
+                    const float place[3] = {limbs[2][0], 0.43f + 0.03f * static_cast<float>(j), 1.24f - 0.02f * static_cast<float>(d)};
+                    std::copy_n(place, 3, g_places[at]);
+                }
+            }
+        }
+    }
     alignas(16) uint8_t g_fakeBones[kCount * kBoneSize];
     alignas(4) uint8_t g_fakeSkeleton[0x40];
     bool g_animates = true; // whether the game writes the bones anew
@@ -18,7 +41,7 @@ namespace {
 
     Matrix& At(int i) { return Field<Matrix>(g_fakeBones + i * kBoneSize, kBonePosed); }
     Matrix Animated(int i) {
-        const float* p = kPlaces[i];
+        const float* p = g_places[i];
         return {{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, p[0], p[1], p[2], 1}};
     }
     void Animate() {
@@ -28,28 +51,35 @@ namespace {
                 At(i) = Animated(i);
             }
             // Whatever the game or another plugin builds on is never what was turned here.
-            assert(At(i) == Animated(i) || i == 8);
+            assert(At(i) == Animated(i));
         }
     }
     void __fastcall FakePose(uint8_t*) { Animate(); }
     void __cdecl FakePoseJob(uint32_t**) { Animate(); }
+    // As the engine's: the bone's posed matrix, then the parent's.
+    void __fastcall FakePlaceChild(uint8_t*, void*, uint8_t* child, const float* matrix) {
+        ArmPose::Times(At(Field<int32_t>(child, kChildBone)).m, matrix, &Field<float>(child, kChildMatrix));
+    }
+    float Apart(const float* a, const float* b) { return ArmPose::Length(ArmPose::Row(a, 3) - ArmPose::Row(b, 3)); }
 }
 
 int main() {
+    Build();
     for (int i = 0; i < kCount; i++) {
-        Field<uint32_t>(g_fakeBones + i * kBoneSize, kBoneName) = FCSE::Crc32(kNames[i]);
-        Field<int32_t>(g_fakeBones + i * kBoneSize, kBoneParent) = kParents[i];
+        Field<uint32_t>(g_fakeBones + i * kBoneSize, kBoneName) = FCSE::Crc32(g_names[i].c_str());
+        Field<int32_t>(g_fakeBones + i * kBoneSize, kBoneParent) = g_parents[i];
     }
     Field<const void*>(g_fakeSkeleton, kBones) = g_fakeBones;
     Field<int32_t>(g_fakeSkeleton, kBoneCount) = kCount;
     g_originalPose = &FakePose;
     g_originalPoseJob = &FakePoseJob;
+    g_originalPlaceChild = &FakePlaceChild;
     g_said = true; // no FCSE to log to
 
     // Another man's skeleton is not touched.
     g_reach = 1.0f;
     PoseDetour(g_fakeSkeleton);
-    assert(g_poses == 1 && At(4) == Animated(4));
+    assert(g_poses == 1 && At(kLeftHand) == Animated(kLeftHand) && At(kRightHand) == Animated(kRightHand));
 
     // His is, by both ways in; and it is as good as untouched when it is posed again, animated anew or not.
     g_skeleton = g_fakeSkeleton;
@@ -58,20 +88,52 @@ int main() {
     for (const bool animates : {true, false, true, false}) {
         g_animates = animates;
         PoseDetour(g_fakeSkeleton);
-        assert(!(At(4) == Animated(4)) && At(8) == Animated(8) && At(1) == Animated(1));
+        assert(!(At(kLeftHand) == Animated(kLeftHand)) && !(At(kRightHand) == Animated(kRightHand)) && At(1) == Animated(1));
         PoseJobDetour(&context);
-        assert(!(At(4) == Animated(4)));
-        assert(ArmPose::Length(ArmPose::Row(At(4).m, 3) - ArmPose::ToGoggles(At(1).m, 1, 0).wrist) < 0.35f);
+        // At the goggles, and the gun's hand well below where it was.
+        assert(Apart(At(kLeftHand).m, At(1).m) < 0.35f && At(kRightHand).m[14] < Animated(kRightHand).m[14] - 0.08f);
     }
+
+    // What hangs from the left hand goes with it, but for paper, which stays in the right one as it was held.
+    g_animates = true;
+    alignas(16) uint8_t parent[0x100] = {}, child[0x100] = {};
+    alignas(16) const float world[16] = {0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 100, 200, 30, 1};
+    const auto placed = [&] { return &Field<float>(child, kChildMatrix); };
+    Field<const void*>(parent, kParentSkeleton) = g_fakeSkeleton;
+    Field<int32_t>(child, kChildBone) = kLeftHand;
+    PlaceChildDetour(parent, nullptr, child, world);
+    float hand[16];
+    ArmPose::Times(At(kLeftHand).m, world, hand);
+    assert(Apart(placed(), hand) < 1e-4f);
+    g_held = ArmPose::Held::Paper;
+    float right[16];
+    for (const float reach : {0.001f, 0.5f, 1.0f}) {
+        g_reach = reach;
+        PoseDetour(g_fakeSkeleton);
+        PlaceChildDetour(parent, nullptr, child, world);
+        ArmPose::Times(At(kRightHand).m, world, right);
+        assert(std::fabs(Apart(placed(), right) - Apart(Animated(kLeftHand).m, Animated(kRightHand).m)) < 1e-4f);
+        ArmPose::Times(At(kLeftHand).m, world, hand);
+        assert(reach < 0.01f ? Apart(placed(), hand) < 0.01f : Apart(placed(), hand) > 0.1f);
+    }
+    // Not what another man holds, nor what hangs from another bone.
+    Field<int32_t>(child, kChildBone) = kRightHand;
+    PlaceChildDetour(parent, nullptr, child, world);
+    assert(Apart(placed(), right) < 1e-4f);
+    Field<int32_t>(child, kChildBone) = kLeftHand;
+    Field<const void*>(parent, kParentSkeleton) = parent;
+    PlaceChildDetour(parent, nullptr, child, world);
+    assert(Apart(placed(), hand) < 1e-4f);
+    g_held = ArmPose::Held::Gun;
     // The hand let go of, the arm is the game's again.
     g_reach = 0.0f;
     PoseDetour(g_fakeSkeleton);
-    assert(At(4) == Animated(4) && g_turned.empty());
+    assert(At(kLeftHand) == Animated(kLeftHand) && At(kRightHand) == Animated(kRightHand) && g_turned.empty());
     // A body that is not a man's stays as it is.
     g_reach = 1.0f;
-    Field<uint32_t>(g_fakeBones + 4 * kBoneSize, kBoneName) = 1;
+    Field<uint32_t>(g_fakeBones + kLeftHand * kBoneSize, kBoneName) = 1;
     Forget();
     PoseDetour(g_fakeSkeleton);
-    assert(At(3) == Animated(3));
+    assert(At(kLeft + 1) == Animated(kLeft + 1));
     std::puts("arm over the game's pose: ok");
 }

@@ -89,7 +89,9 @@ namespace {
         g_seconds += seconds;
         Gear::Tick();
         const uint32_t carried = Gear::Carried();
-        const Event event = g_controls.Tick(seconds, Input::Read(g_controls.picking), carried);
+        Keys keys = Input::Read(g_controls.picking, Arm::Reaching());
+        keys.busy = Arm::Busy();
+        const Event event = g_controls.Tick(seconds, keys, carried);
         if (event != Event::Drop || Gear::Drop(g_controls.pick)) {
             PlayEvent(event);
         }

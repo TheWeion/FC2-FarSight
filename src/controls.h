@@ -10,18 +10,21 @@ struct Keys {
     bool palette = false; // went down this frame
     bool drop = false;    // went down this frame
     int step = 0;         // the wheel, or an arrow: -1, 0, 1
+    bool busy = false;    // the hands are at something the goggles wait for
 };
 
 struct Controls {
     static constexpr float kHold = 0.35f;     // seconds that make a press a hold
     static constexpr float kFlip = 0.55f;     // seconds to swing the goggles down or up
-    static constexpr float kReach = 0.38f;    // seconds for the hand to get to them, and back
+    static constexpr float kReach = 0.50f;    // seconds for the hand to get to them, and back
+    static constexpr float kMostWait = 10.0f; // seconds it lets the hands finish what they are at
 
     Device chosen = kNone;   // what the goggle key flips
     Device wearing = kNone;  // on the head, up or down
     bool down = false;       // where they are going
     float lowered = 0.0f;    // 0 up, 1 before the eyes
     float reach = 0.0f;      // 0 the hand is where it was, 1 on the goggles, which only then move
+    float waited = 0.0f;     // seconds the hand has been kept from starting
     bool picking = false;
     Device pick = kNone;     // under the cursor while picking
     Mode mode = Mode::NightVision;

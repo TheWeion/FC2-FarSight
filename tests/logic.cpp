@@ -30,18 +30,31 @@ int main() {
     Controls c;
     Run(c, two, 0.1f);
     Run(c, two, 0.1f, hold);
-    assert(Run(c, two, 1.5f) == Event::FlipDown && c.wearing == Device::ThermalHigh && c.lowered == 1.0f);
+    assert(Run(c, two, 2.0f) == Event::FlipDown && c.wearing == Device::ThermalHigh && c.lowered == 1.0f);
     assert(c.mode == Mode::Thermal);
     // The hand gets there before they move, and is back where it was afterwards.
     assert(c.reach == 0.0f);
     Controls hand;
     Run(hand, two, 0.1f);
     Run(hand, two, 0.1f, hold);
-    assert(Run(hand, two, 0.25f) == Event::None && hand.reach > 0.5f && hand.lowered == 0.0f);
+    assert(Run(hand, two, 0.35f) == Event::None && hand.reach > 0.5f && hand.lowered == 0.0f);
     assert(Run(hand, two, 0.2f) == Event::FlipDown && hand.reach == 1.0f && hand.lowered > 0.0f);
     // Pressed again half way, they turn back with the hand still on them.
     Run(hand, two, 0.05f, hold);
     assert(Run(hand, two, 0.05f) == Event::FlipUp && hand.reach == 1.0f);
+    // A reload is waited for, though not for ever; once the hand is on its way nothing holds it.
+    Controls reloading;
+    Run(reloading, two, 0.1f);
+    Run(reloading, two, 0.1f, hold);
+    Keys busy;
+    busy.busy = true;
+    assert(Run(reloading, two, 3.0f, busy) == Event::None && reloading.reach == 0.0f && reloading.down);
+    assert(Run(reloading, two, 0.1f) == Event::None && reloading.reach > 0.0f);
+    assert(Run(reloading, two, 0.6f, busy) == Event::FlipDown);
+    Controls stuck;
+    Run(stuck, two, 0.1f);
+    Run(stuck, two, 0.1f, hold);
+    assert(Run(stuck, two, 20.0f, busy) == Event::FlipDown && stuck.lowered == 1.0f);
     // Four palettes and round again.
     for (int i = 1; i <= 4; i++) {
         assert(Run(c, two, 0.01f, {.palette = true}) == Event::Palette && static_cast<int>(c.palette) == i % 4);

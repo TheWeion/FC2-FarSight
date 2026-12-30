@@ -97,7 +97,11 @@ Controls::Event Controls::Tick(float seconds, const Keys& keys, uint32_t carried
     const float goal = down && !swap ? 1.0f : 0.0f;
     const bool moving = lowered != goal || (swap && down);
     const bool there = reach >= 1.0f;
-    reach = std::clamp(reach + (moving ? seconds : -seconds) / kReach, 0.0f, 1.0f);
+    // Not for ever, should the game call something busy that never ends.
+    waited = moving && reach <= 0.0f && keys.busy ? waited + seconds : 0.0f;
+    if (!moving || reach > 0.0f || !keys.busy || waited > kMostWait) {
+        reach = std::clamp(reach + (moving ? seconds : -seconds) / kReach, 0.0f, 1.0f);
+    }
     if (reach >= 1.0f && lowered != goal) {
         if (event == Event::None && (!there || goal != going)) {
             event = goal > 0.0f ? Event::FlipDown : Event::FlipUp;

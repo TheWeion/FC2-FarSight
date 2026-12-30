@@ -7,7 +7,8 @@ namespace NightVision::Input {
 
 bool Install();
 void SetKeys(int goggles, int palette, int drop);
-// Once a frame. `picking` keeps the wheel and the number keys from changing weapons.
-Keys Read(bool picking);
+// Once a frame. `picking` keeps the wheel and the number keys from changing weapons, `reaching` keeps every key that needs a hand
+// from doing anything.
+Keys Read(bool picking, bool reaching);
 
 }

@@ -18,7 +18,7 @@ The better ones go on sale later in the story. Where the figures come from is in
 
 - **Night vision** (`screen.cpp`) is a tube, not a tint: it gathers light over time, blooms round lamps, drowns in noise when it is dark, and is seen through that model's eyepieces.
 - **Thermal** (`heat.cpp`) draws the game's people, animals, engines, barrels and fires again by how warm they are, behind whatever hides them. The dead cool, and so do engines and barrels. See [docs/heat.md](docs/heat.md).
-- **The left hand** reaches up and swings them down (`arm.cpp`), on foot and with no map or gadget out, and from outside, as with Third Person, they are seen on the head (`worn.cpp`). See [docs/worn.md](docs/worn.md).
+- **The hands**: the left one reaches up and swings them down while the right one lowers the gun, or holds on to the map or notebook (`arm.cpp`). Nothing else can be done with them meanwhile. From outside, as with Third Person, the goggles are seen on the head (`worn.cpp`). See [docs/worn.md](docs/worn.md).
 - **Soldiers notice** night vision by its type (`detect.cpp`), with or without Combat Overhaul. Thermals give off nothing. See [docs/detection.md](docs/detection.md).
 - **Scope modules** (`scope.cpp`), night vision for 30 diamonds and thermal for 55, need Aiming Overhaul and Weapon Customization. Hold reload for the selector and press 4. See [docs/scope.md](docs/scope.md).
 - **Inventory Overhaul** lists the goggles, and drops them from there. See [docs/items.md](docs/items.md).
