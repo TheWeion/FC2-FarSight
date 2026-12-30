@@ -23,8 +23,8 @@ goes on and swings down (`stow` in `Controls`, `ToBag` in `src/arm_pose.h`). So 
 does not tell which pair was on, so for three seconds after it is loaded the best one is simply on his head, up. Pressed again on the way, a
 pair in the hand goes on the head and stays up; with the hand still in the bag, it comes back empty.
 
-`]`, the next mode's key, and `[`, the previous one's, bring the hand up the same way, then over to what changes the picture (0.22 s), and works it (0.36 s): the rubber button on top of
-the X200xp and the Renegade-320, a knob on the others, as `ControlOf` in `src/devices.h` has them and `art/devices.py`
+`]`, the next mode's key, and `[`, the previous one's, bring the hand up the same way, then over to what changes the picture (0.22 s), and works it (0.36 s): a rubber button on top of
+the X200xp and the Renegade-320, one for each way, a knob on the others, as `ControlOf` in `src/devices.h` has them and `art/devices.py`
 models them. The picture changes half way through. Held, it goes on; let go of, it stops, and presses
 made while the hand is busy are not kept for later, but for one of the other key: that stops a change just begun, or takes it back once it
 is made. The hand waits there for 0.5 s from the last press (`kStay`), so pressing again and again does not send it back and forth, and
@@ -34,8 +34,8 @@ hand and stays there. Back is the same turn backwards (`Turning::Seen`). What is
 [scope.md](scope.md).
 
 With Shift the same keys turn the brightness, on every pair, which is `kBright` times a way in `Keys`. The three with thermal have a button
-or knob of its own for that, `kUp` in `src/devices.h`, and the Renegade-320 another for less, `kDown`; the tubes have one knob and no modes (`PartOf` in `src/controls.h`). From one to the
-other the hand goes by the housing (0.44 s), as they may be on either side of it. Shift counts as
+or knob of its own for that, `kUp` in `src/devices.h`, and the Renegade-320 another for less, `kDown`; the tubes have one knob and no modes (`PartOf` in `src/controls.h`). From one button
+to the next the finger slides (`kSlide`); to or from a knob the hand goes by the housing (0.44 s), as they may be on either side of it. Shift counts as
 it was when the key went down, so letting go of it first does not turn a held key into the other thing. Shift is the game's sprint too: a run
 it has begun goes on meanwhile, and one is not begun while the hand is away.
 
@@ -51,7 +51,9 @@ neither the game nor Aiming Overhaul, which turns the same bones in the same pla
 - **The left hand** drops out from under the gun, comes up from the outside with its fingers opening, closes them on the housing,
   and follows it round the hinge. Two limbs, the elbow kept down and out, the wrist's twist spread along the forearm.
 - **The right hand** lowers the gun, muzzle down, and the gun goes with it because it hangs from that hand.
-- **At the button** a finger comes over the top of the housing; **the knob** is taken from below between thumb and finger and turned.
+- **At the button** a finger comes over the top of the housing; **the knob** is taken by its rim
+  between thumb and finger, with the hand off to the side of it (`kPinch`), and turned. On the way over
+  to it the hand swings 8 cm round the housing (`kRound`) and comes to it from outside; straight across it went through the housing.
 - **Where the goggles are** depends on who looks. Seen by others, the hand goes to the housing on his head: from the `Head` bone, by
   the hinge and the left side of that very pair (`src/worn_data.h`), and to its real button or knob. In his own view it goes by the
   `Camera` bone, and works a few centimetres aside of the real place, out of the picture (`own` in `ControlOf`). Aiming Overhaul moves
@@ -87,10 +89,13 @@ names each map it stopped for, once: `the goggles' keys rest while the game's ke
 
 `src/worn.cpp` makes two entities of the layer's, `NightVision.Worn_<model>_band` and `_optic`, and binds them to the bone `Head`, once
 the player is seen from outside (`0x80` in the pawn's effective flags is his own view). In his own view they are hidden. Each pair
-has a third, `_switch`, its button or knob, and those with thermal a fourth, `_dial`, for the brightness, and the Renegade-320 a fifth, `_dim`. He sees them himself too, on
+has a third, `_switch`, its button or knob, and those with thermal a fourth, `_dial`, for the brightness, the Renegade-320 a fifth, `_dim`, and it and the X200xp one for the mode before, `_prev`. He sees them himself too, on
 `_mount`, a piece of the housing, all bound to the bone `Camera` and turned toward him, shown only while his hand is over at them, at `own`
 in `ControlOf`: beside the picture, so farther out for a pair with two tubes, whose picture is wider and would show them. The
-X200xp's two are too far apart for one piece, so its dial is on another, `_rest`. The dark beside the picture is lit softly
+X200xp's dial is too far from its buttons for one piece, so it is on another, `_rest`. Whatever is on one piece has the same place on it in
+`own`, so the piece stays where it is as the hand goes from one to the next. At a mounted gun or a wheel the engine draws his arms with the
+world, in a view about 1.5 times as wide that begins 10 cm from the eye: piece and hand are then 1.5 times as far off and moved
+out by as much as the view is wider (`Worn::Beside`), and the light about them is smaller, as the hand is cut off behind them. The dark beside the picture is lit softly
 there meanwhile (`work` in `light_eyepiece_ps.hlsl`), or he would see none of it. On the way to the bag and back he sees the harness and the
 housing in his hand, two more on the bone `Camera`, moved by the same `Carried` as those on his head and as the hand itself. The
 housing turns about its hinge as the goggles are lowered; the hinges are in `src/worn_data.h`, which `art/` writes.

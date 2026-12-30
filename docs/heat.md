@@ -29,7 +29,7 @@ Only while a thermal picture is wanted:
 | Ground, buildings, cold objects | anything else | 0.22 to 0.44, warmest at 14:30 |
 | Plants | `aaaleaf`, `mesh_bigleaf`, `mesh_grass`, `realtreetrunk` | 0.25 to 0.34 |
 | Water, falls, foam, wakes and spray | `water`, `waterriver`; `particle` with one of six textures, or of a fall's system | 0.34 to 0.26 |
-| Smoke of engines, fires, explosions and rockets | `particle` of one of 74 systems | up to 0.42 over what is behind it |
+| Smoke of engines, fires, explosions and rockets | `particle` of one of 75 systems | up to 0.42 over what is behind it |
 | Bare skin, hides of animals | `mesh_skin`, eyes | 0.94 |
 | Clothing, hair, hats; chickens and birds | skinned `mesh_cloth`, `mesh_hair`, skinned `aaa` | 0.60 to 0.76 |
 | Engine, exhausts | the vehicle's surface near the `EngineSmoke` and `Exhaust` bones, once it runs, smokes or burns | from the ground's up to 0.8 and 1 of what is left to white |
@@ -109,7 +109,16 @@ what is done about it, from FLIR on [gain](https://oem.flir.com/learn/discover/b
 
 The game thread keeps short lists of the dead, vehicles that have run and guns that have fired, and hands a copy to the
 render thread under a lock each frame. It does so with the thermal off as well, so that a body killed a minute ago is already
-cooler. The dead lose two thirds of their heat in 200 s; engines warm in 45 s and cool in 300 s; barrels cool in 90 s.
+cooler. Engines warm in 45 s and cool in 300 s; barrels cool in 90 s.
+
+The dead cool by the game's own clock, so sleeping in a safe house counts. It runs about 14 times as fast as ours by day. Skin and clothes go
+first, with a time constant of 30 of its minutes, about two of ours; the trunk keeps its heat longer, 2 hours or about eight minutes: a
+capsule from the neck to past the hips, which is drawn over the body and shrinks as it fades (`AddBody`). That is quicker than in life, where it
+takes hours; the order is as in life: [the brow cools before the core](https://link.springer.com/article/10.1007/s00414-026-03736-x), and
+[how fast depends on the part and what is about it](https://www.nature.com/articles/s41467-021-26318-4). The two rates are ours.
+
+Who is dead is read from the health of every soldier, buddy and animal that is in the world (`Watch`), whatever killed him. One already dead
+when he is first seen, as after a save is loaded or a body comes back into the world, is taken to have lain there for a day, and is cold.
 
 ## Why not another way
 
@@ -139,9 +148,10 @@ the widest is used. All device state is put back.
 
 ## Known limits
 
-- Bodies loaded from a save, or killed by anything other than damage, look alive.
+- A body that a mission only poses as dead looks alive, as its health says it is.
+- One with no bone `Neck`, or neither `Pelvis` nor `Hips`, cools all over at the skin's rate. All that were looked at have them.
 - An engine is taken to be a third warm when it is first seen running.
-- Only bullet weapons heat up. A chicken or a bird stays warm after death unless its death goes through the animal's damage.
+- Only bullet weapons heat up. A chicken or a bird has no such health and stays warm.
 - A skinned part of a gun that has not been fired, such as a machine gun's feed cover, looks like clothing in others' hands.
 - The Direct3D 10 renderer is not supported. The thermal then guesses from colour.
 - Addresses are looked up for the GOG build too, but only the Steam build's image was tested.
