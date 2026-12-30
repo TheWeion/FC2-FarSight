@@ -4,5 +4,13 @@
     <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_NV_DESCRIPTION" value="Távcsőkiegészítő" />
     <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_THERMAL_NAME" value="Hőkamera modul távcsőhöz" />
     <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_THERMAL_DESCRIPTION" value="Távcsőkiegészítő" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_NATO_NAME" value="AN/PAS-13 hőkamerás irányzék" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_NATO_DESCRIPTION" value="Holografikus irányzékkal szerelt NATO-fegyverekhez" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_SOVIET_NAME" value="Sahin hőkamerás irányzék" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_SOVIET_DESCRIPTION" value="Holografikus irányzékkal szerelt VSZ-fegyverekhez" />
+  </section>
+  <section name="Tutorial">
+    <string enum="COMPUTER_ADVERT_NV5" value="Van egy jó távcsöve? Dolgozzon éjjel is. Az éjjellátó és a hőkamera modul bármely nagyító távcső elé felcsatolható, és egy-egy elég az összes puskájához. Szemüvegen át is működnek: figyelheti a tábort, és a lövés is betalál." />
+    <string enum="COMPUTER_ADVERT_NV6" value="A piros pont megmutatja, hová céloz. A hőkamerás irányzék azt, hogy kire. Az AN/PAS-13 a NATO-fegyverekre, a Sahin a Varsói Szerződés fegyvereire illik, ahová holografikus irányzék is kerülhet. A piros pont nem ad le hőt: hőkamerás szemüvegben nem látja." />
   </section>
 </oasisstrings>

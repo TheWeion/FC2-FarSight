@@ -105,6 +105,11 @@ int main() {
     const uint32_t fusion = Bit(Device::Fusion);
     Run(f, fusion, 0.1f, hold);
     Run(f, fusion, 1.5f);
+    // With none on, the key is a thermal sight's, if there is one.
+    Controls bare;
+    assert(Run(bare, 0, 0.01f, {.palette = true}) == Event::None);
+    assert(Run(bare, 0, 0.01f, {.palette = true, .sight = true}) == Event::Palette && bare.palette == Palette::BlackHot);
+    assert(Run(bare, 0, 0.01f, {.palette = true, .sight = true}) == Event::Palette && bare.palette == Palette::WhiteHot);
     const Keys palette{.palette = true};
     assert(f.mode == Mode::NightVision);
     Run(f, fusion, 0.01f, palette);

@@ -10,6 +10,7 @@
 #include "shaders/picker_plate_ps.h"
 #include "shaders/picker_ps.h"
 #include "shaders/reticle_ps.h"
+#include "shaders/sight_ps.h"
 #include "shaders/thermal_core_ps.h"
 #include "shaders/thermal_fusion_ps.h"
 #include "shaders/thermal_screen_ps.h"
@@ -73,6 +74,7 @@ static void CheckShaders() {
     HoldToProfile("picker", kPickerPsShader);
     HoldToProfile("picker_plate", kPickerPlatePsShader);
     HoldToProfile("reticle", kReticlePsShader);
+    HoldToProfile("sight", kSightPsShader);
     HoldToProfile("thermal_core", kThermalCorePsShader);
     HoldToProfile("thermal_fusion", kThermalFusionPsShader);
     HoldToProfile("thermal_screen", kThermalScreenPsShader);
@@ -86,6 +88,7 @@ int main() { CheckShaders(); }
 #include "goggles.h"
 #include "heat.h"
 #include "scope_frame.h"
+#include "scope_rules.h"
 #include "screen.h"
 
 #include <d3d9.h>
@@ -109,6 +112,8 @@ namespace {
     int g_passes = 0, g_resets = 0, g_goggles = 0;
     float g_light = 0.0f;
     Screen::Lens g_lens;
+    Module g_onGun = Module::None;
+    Scope::Window g_window;
     const char* g_prompt = nullptr;
 
     using EndSceneFn = HRESULT(__fastcall*)(void*, void*);
@@ -500,7 +505,12 @@ namespace {
 void Heat::PassEnded(IDirect3DDevice9* device) { g_passes += device == g_device; }
 void Heat::Reset() { g_resets++; }
 IDirect3DTexture9* Heat::Texture(IDirect3DDevice9* device, const Screen::Lens&) { return device == g_device ? g_heat : nullptr; }
+IDirect3DTexture9* Heat::WithoutGun() { return g_heat; }
 Screen::Lens Scope::FrameLens() { return g_lens; }
+const Scope::Window* Scope::FrameWindow(Module& sight) {
+    sight = g_onGun;
+    return IsSight(sight) ? &g_window : nullptr;
+}
 bool Scope::CatchReticle(IDirect3DSurface9* into) {
     g_catch = into;
     return std::exchange(g_caught, false);
@@ -597,6 +607,7 @@ int main(int argc, char** argv) {
             Run(to + "eye-" + scenes[i] + size + ".png", images[i], 0.02f, {});
         }
         const Images& scene = images[kLamp];
+        int lit[4] = {};
         if (part(2)) {
             for (const Device device : {Device::Gen1, Device::Gen3Dual, Device::ThermalHigh}) {
                 const std::string name = to + "swing-" + names[static_cast<size_t>(device)];
@@ -688,21 +699,18 @@ int main(int argc, char** argv) {
                 Mode mode;
                 Module module;
                 Palette palette;
-                float sight; // its size, in the lens's
-            } sights[] = {{"thermalhigh-none", Device::ThermalHigh, Mode::Thermal, Module::None, Palette::WhiteHot, 1.0f},
-                          {"thermalhigh-nvg", Device::ThermalHigh, Mode::Thermal, Module::NightVision, Palette::WhiteHot, 1.0f},
-                          {"thermalhigh-thermal", Device::ThermalHigh, Mode::Thermal, Module::Thermal, Palette::BlackHot, 1.0f},
-                          {"thermallow-holo", Device::ThermalLow, Mode::Thermal, Module::None, Palette::Ironbow, 0.3f},
-                          {"gen3-thermal", Device::Gen3, Mode::NightVision, Module::Thermal, Palette::WhiteHot, 1.0f},
-                          {"bare-thermal", kNone, Mode::NightVision, Module::Thermal, Palette::WhiteHot, 1.0f}};
-            for (const auto& [name, device, mode, module, palette, share] : sights) {
-                g_sight = {module, 0.5f * static_cast<float>(width), 0.5f * static_cast<float>(height), share * half};
-                g_lens = share < 1.0f ? Screen::Lens{} : g_sight;
+            } sights[] = {{"thermalhigh-none", Device::ThermalHigh, Mode::Thermal, Module::None, Palette::WhiteHot},
+                          {"thermalhigh-nvg", Device::ThermalHigh, Mode::Thermal, Module::NightVision, Palette::WhiteHot},
+                          {"thermalhigh-thermal", Device::ThermalHigh, Mode::Thermal, Module::Thermal, Palette::BlackHot},
+                          {"gen3-thermal", Device::Gen3, Mode::NightVision, Module::Thermal, Palette::WhiteHot},
+                          {"bare-thermal", kNone, Mode::NightVision, Module::Thermal, Palette::WhiteHot}};
+            for (const auto& [name, device, mode, module, palette] : sights) {
+                g_lens = g_sight = {module, 0.5f * static_cast<float>(width), 0.5f * static_cast<float>(height), half};
                 Run(to + "reticle-" + name + size + ".png", scene, 1.5f, device == kNone ? Screen::Look{} : wear(device, mode, palette));
-                // Across the upper hairline, or, where that is less than a pixel, the post above it.
+                // Across the upper hairline.
                 int brightest = 0, darkest = 255;
                 for (int x = -8; x <= 8; x++) {
-                    const uint32_t pixel = PixelAt(static_cast<UINT>(static_cast<int>(width / 2) + x), static_cast<UINT>(g_sight.y - (share < 1.0f ? 0.8f : 0.3f) * g_sight.radius));
+                    const uint32_t pixel = PixelAt(static_cast<UINT>(static_cast<int>(width / 2) + x), static_cast<UINT>(g_sight.y - 0.3f * g_sight.radius));
                     brightest = (std::max)(brightest, static_cast<int>(pixel >> 8 & 0xFF));
                     darkest = (std::min)(darkest, static_cast<int>(pixel >> 8 & 0xFF));
                 }
@@ -713,8 +721,69 @@ int main(int argc, char** argv) {
             g_lens = g_sight = {Module::None, 0.5f * static_cast<float>(width), 0.5f * static_cast<float>(height), half};
             Run(to + "reticle-gen3-none" + size + ".png", scene, 1.5f, wear(Device::Gen3));
             assert(g_catch == nullptr && !g_caught);
+            // And a holographic sight's red dot is bright in every tube.
+            g_reticle->LockRect(0, &rows, nullptr, 0);
+            for (int y = 0; y < 1024; y++) {
+                for (int x = 0; x < 1024; x++) {
+                    const bool dot = std::hypot(x - 512, y - 512) < 500;
+                    reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(rows.pBits) + y * rows.Pitch)[x] = dot ? 0xFFFF2010 : 0;
+                }
+            }
+            g_reticle->UnlockRect(0);
             g_lens = {};
+            g_sight.radius = 0.004f * static_cast<float>(height);
+            for (const auto& [name, device] : {std::pair{"gen1", Device::Gen1}, std::pair{"gen2", Device::Gen2}, std::pair{"gen3", Device::Gen3}}) {
+                Run(to + "red-dot-" + name + size + ".png", scene, 1.5f, wear(device));
+                const int dot = static_cast<int>(PixelAt(width / 2, height / 2) >> 8 & 0xFF);
+                const int beside = static_cast<int>(PixelAt(width / 2 + height / 40, height / 2) >> 8 & 0xFF);
+                std::printf("  a red dot, %s: %d against %d\n", name, dot, beside);
+                assert(dot > 170 && dot > beside + 60);
+            }
             Release(g_reticle);
+            // A thermal sight has its picture on its own screen and nowhere else, bare and through whatever is worn.
+            const float mid[2] = {0.5f * static_cast<float>(width), 0.5f * static_cast<float>(height)}, tall = 0.18f * static_cast<float>(height);
+            const struct {
+                const char* name;
+                Module sight;
+                Device device;
+                Mode mode;
+                Palette palette;
+                float slant; // how far its far side is squeezed, as when the gun is not raised
+            } onGun[] = {{"nato-bare", Module::NatoSight, kNone, Mode::NightVision, Palette::WhiteHot, 1.0f},
+                         {"soviet-bare", Module::SovietSight, kNone, Mode::NightVision, Palette::BlackHot, 1.0f},
+                         {"nato-hip", Module::NatoSight, kNone, Mode::NightVision, Palette::RedHot, 0.95f},
+                         {"nato-gen1", Module::NatoSight, Device::Gen1, Mode::NightVision, Palette::WhiteHot, 1.0f},
+                         {"soviet-gen3", Module::SovietSight, Device::Gen3, Mode::NightVision, Palette::WhiteHot, 1.0f},
+                         {"nato-thermalhigh", Module::NatoSight, Device::ThermalHigh, Mode::Thermal, Palette::Ironbow, 1.0f},
+                         {"nato-fusion", Module::NatoSight, Device::Fusion, Mode::Fusion, Palette::WhiteHot, 1.0f}};
+            for (const auto& [name, sight, device, mode, palette, slant] : onGun) {
+                const Screen::Look look = device == kNone ? Screen::Look{.palette = palette} : wear(device, mode, palette);
+                Run(to + "sight-none" + size + ".png", scene, 1.5f, look);
+                const float beside[2] = {mid[0], mid[1] - 0.75f * tall};
+                const uint32_t plain = PixelAt(static_cast<UINT>(beside[0]), static_cast<UINT>(beside[1]));
+                g_onGun = sight;
+                const float away = slant < 1.0f ? 0.12f * static_cast<float>(height) : 0.0f, half = tall * 2.0f / 3.0f * slant;
+                const float corners[4][2] = {{-half, -0.5f * tall}, {half, -0.5f * tall * slant}, {half, 0.5f * tall * slant}, {-half, 0.5f * tall}};
+                for (int i = 0; i < 4; i++) {
+                    g_window.corners[i][0] = mid[0] + away + corners[i][0];
+                    g_window.corners[i][1] = mid[1] + away + corners[i][1];
+                }
+                g_window.aim[0] = mid[0];
+                g_window.aim[1] = mid[1];
+                Run(to + "sight-" + name + size + ".png", scene, 1.5f, look);
+                // The middle of its reticle, and just outside it.
+                uint32_t mark = 0;
+                for (int i = 0; i < 81; i++) {
+                    mark = (std::max)(mark, PixelAt(static_cast<UINT>(mid[0] + away) + i % 9 - 4, static_cast<UINT>(mid[1] + away) + i / 9 - 4) >> 8 & 0xFF);
+                }
+                const uint32_t outside = PixelAt(static_cast<UINT>(beside[0]), static_cast<UINT>(beside[1]));
+                g_onGun = Module::None;
+                std::printf("  the thermal sight, %s: its mark is %u, %06x is %06x beside it\n", name, mark, plain, outside);
+                assert(mark > 130);
+                for (int shift = 0; shift < 24; shift += 8) {
+                    assert(std::abs(static_cast<int>(plain >> shift & 0xFF) - static_cast<int>(outside >> shift & 0xFF)) < 40);
+                }
+            }
             // A thermal pair has its picture as it is switched on, as bright as it will be.
             const auto row = [&] {
                 std::vector<int> greens;
@@ -763,14 +832,26 @@ int main(int argc, char** argv) {
             Time("night vision, two tubes", scene, wear(Device::Gen3Dual));
             Time("thermal", scene, wear(Device::ThermalHigh));
             Time("fused", scene, wear(Device::Fusion, Mode::Fusion));
-            // By day there is next to nothing to see past any housing.
+            // By day a tube is washed out, the more so the earlier it is; and there is next to nothing to see past any housing.
             for (size_t i = 0; width == 1920 && i < kDevices; i++) {
                 Run(to + "edges" + size + ".png", images[kDay], 1.0f, wear(static_cast<Device>(i)));
                 for (const UINT x : {width / 40, width - width / 40}) {
                     const uint32_t pixel = PixelAt(x, height / 2);
                     assert((pixel & 0xFF) < 28 && (pixel >> 8 & 0xFF) < 28 && (pixel >> 16) < 28);
                 }
+                for (UINT x = 0; i < 4 && x < 16; x++) {
+                    lit[i] += static_cast<int>(PixelAt(width * (40 + x) / 96, height * 3 / 5) >> 8 & 0xFF) / 16;
+                }
             }
+        }
+        if (part(1) && width == 1920) {
+            int night = 0;
+            Run(to + "night" + size + ".png", images[kLandscape], 1.0f, wear(Device::Gen3Dual));
+            for (UINT x = 0; x < 16; x++) {
+                night += static_cast<int>(PixelAt(width * (40 + x) / 96, height * 3 / 5) >> 8 & 0xFF) / 16;
+            }
+            std::printf("  by day: %d %d %d %d, and the last by night %d\n", lit[0], lit[1], lit[2], lit[3], night);
+            assert(lit[0] > 230 && lit[1] > 230 && lit[1] >= lit[2] && lit[2] >= lit[3] && lit[3] > night + 40);
         }
         for (Images& each : images) {
             Release(each.picture);

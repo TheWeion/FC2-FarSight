@@ -2,6 +2,7 @@
 // The thermal imager's little screen: level and gain set by the view, detail kept in what is far hotter, and a palette.
 float4 screen : register(c0);
 float4 power : register(c4);
+float4 phosphor : register(c5); // what white is seen as
 float4 core : register(c9);
 float4 palette : register(c10); // 1 for white hot, black hot, red hot, ironbow
 float4 area : register(c11);
@@ -45,5 +46,5 @@ float4 main(float2 uv : TEXCOORD0) : COLOR
     float3 bow = float3(sqrt(saturate(t * 1.12)), t * t * (1.6 - 0.6 * t),
                         max(0.75 * sin(6.2832 * saturate(t * 1.15)), 0.0) + saturate(t * 5.0 - 4.0));
     float3 colour = white * palette.x + black * palette.y + red * palette.z + saturate(bow) * palette.w;
-    return float4((0.035 + 0.9 * colour) * power.x, 1.0);
+    return float4((0.035 + 0.9 * colour) * power.x * phosphor.rgb, 1.0);
 }

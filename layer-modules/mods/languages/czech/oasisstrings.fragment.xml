@@ -4,5 +4,13 @@
     <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_NV_DESCRIPTION" value="Příslušenství k puškohledu" />
     <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_THERMAL_NAME" value="Termovizní modul k puškohledu" />
     <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_THERMAL_DESCRIPTION" value="Příslušenství k puškohledu" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_NATO_NAME" value="Termovizní zaměřovač AN/PAS-13" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_NATO_DESCRIPTION" value="Pro zbraně NATO s holografickým zaměřovačem" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_SOVIET_NAME" value="Termovizní zaměřovač Šachin" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_SOVIET_DESCRIPTION" value="Pro zbraně Varšavské smlouvy s holografickým zaměřovačem" />
+  </section>
+  <section name="Tutorial">
+    <string enum="COMPUTER_ADVERT_NV5" value="Máte dobrý puškohled? Ať pracuje i v noci. Noktovizní a termovizní modul se upne před každý zvětšující puškohled a od každého stačí jeden pro všechny vaše pušky. Fungují i přes brýle: hlídejte tábor a stejně trefte." />
+    <string enum="COMPUTER_ADVERT_NV6" value="Červená tečka ukáže, kam míříte. Termovizní zaměřovač ukáže, na koho. AN/PAS-13 sedí na zbraně NATO, Šachin na zbraně Varšavské smlouvy, všude, kam patří holografický zaměřovač. Tečka nevydává teplo, takže v termovizních brýlích ji neuvidíte." />
   </section>
 </oasisstrings>

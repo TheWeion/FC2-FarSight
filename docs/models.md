@@ -14,6 +14,8 @@ Everything is made from scratch by the scripts in `art/`. Each object is one fol
 | 6 AN/PSQ-20 | `psq20` | `graphics\objects\nightvision\psq20\psq20.xbg` |
 | Night vision scope module | `module_nv` | `graphics\objects\nightvision\module_nv\module_nv.xbg` |
 | Thermal scope module | `module_thermal` | `graphics\objects\nightvision\module_thermal\module_thermal.xbg` |
+| AN/PAS-13 thermal sight | `sight_nato` | `graphics\objects\nightvision\sight_nato\sight_nato.xbg` |
+| Shakhin thermal sight | `sight_soviet` | `graphics\objects\nightvision\sight_soviet\sight_soviet.xbg` |
 
 Beside each model are `<name>.xbm`, the material, and `<name>_d.xbt`, `<name>_n.xbt`, `<name>_s.xbt`. The glass
 of all of them is `graphics\objects\nightvision\lens.xbm` with `lens_d.xbt` and `lens_s.xbt`, which reflects the
@@ -27,10 +29,11 @@ Where the origin is:
 - The seven devices: on the ground under the middle, so one placed at a point rests on it.
 - `module_nv.xbg` and `module_thermal.xbg`, for the gun: in the middle of the end that meets the scope, on the
   optical axis.
+- `sight_nato.xbg` and `sight_soviet.xbg`, for the gun: in the middle of the holographic window they stand in for, 66 mm before their screen.
 - `module_nv_ground.xbg` and `module_thermal_ground.xbg`, in the same folders, are the same two for lying about:
   their origin is on the ground.
 
-`assets/icons` has the icons, 256 by 128: a device's number, `module_nv` and `module_thermal`.
+`assets/icons` has the icons, 256 by 128: a device's number, and the names of the modules and sights.
 
 ## Making them
 

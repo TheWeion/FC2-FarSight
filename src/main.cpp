@@ -51,7 +51,7 @@ namespace {
     GameFn g_originalUnloadWorld = nullptr;
 
     void PlayEvent(Event event) {
-        const Device worn = g_controls.wearing != kNone ? g_controls.wearing : g_controls.chosen;
+        const Device worn = g_controls.wearing != kNone ? g_controls.wearing : g_controls.chosen != kNone ? g_controls.chosen : Device::ThermalHigh;
         switch (event) {
         case Event::FlipDown: Sound::Play(Sound::Cue::FlipDown, worn); break;
         case Event::FlipUp: Sound::Play(Sound::Cue::FlipUp, worn); break;
@@ -94,6 +94,7 @@ namespace {
         Keys keys = Input::Read(g_controls.picking, Arm::Reaching());
         keys.busy = Arm::Busy();
         keys.pace = Pace::Now();
+        keys.sight = Scope::ThermalOnGun();
         Sound::SetPace(keys.pace);
         const Event event = g_controls.Tick(seconds, keys, carried);
         if (event != Event::Drop || Gear::Drop(g_controls.pick)) {
@@ -112,7 +113,7 @@ namespace {
         Detect::Update(tube && g_detection ? SpecOf(g_controls.wearing).emission : Emission{});
         // From the moment the hand goes up, so that the picture is there as they are switched on.
         const bool soon = g_controls.wearing != kNone && (g_controls.reach > 0.0f || g_controls.lowered > 0.0f);
-        Heat::Want((soon && g_controls.mode != Mode::NightVision) || (lens.radius > 0.0f && lens.module == Module::Thermal));
+        Heat::Want((soon && g_controls.mode != Mode::NightVision) || (Scope::ThermalOnGun() && (lens.radius > 0.0f || Scope::ThermalSight())));
         Screen::Set({g_controls.wearing, g_controls.lowered, g_controls.mode, g_controls.palette, g_controls.picking,
                      g_controls.pick, carried, g_seconds, kKeyNames[g_dropKey], g_on, Gear::Aimed()});
     }

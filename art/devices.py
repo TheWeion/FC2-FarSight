@@ -600,9 +600,76 @@ def module_thermal(k):
     k.plate((-37.2, 32, 15), (-1, 0, 0), (0, 0, 1), (22, 9), 2)
 
 
-# In the order of src/devices.h, then the two modules.
+# The screen of a thermal sight, 44 by 33, 66 behind the middle of the holographic window it replaces: src/scope_rules.h.
+def screen(k, material, rim, wall):
+    """The hood round it, open to the eye, from its lip back to the housing at y -48."""
+    rows = [(-65.8, 44, 33, 12), (-69, 44.6, 33.6, 12), (-71.4, 47, 36, 10), (-71.4, 51, 40, 9), (-69.6, 53, 42, 8),
+            (-60, rim, rim * 0.8, 8), (-52, rim, rim * 0.8, 8), (-46, wall, wall * 0.86, 8)]
+    k.loft([(y, oval(w, h, power, 48)) for y, w, h, power in rows], material)
+    k.slab(oval(43.6, 32.6, 12, 48), -66.2, -65.6, "void", None, 0)
+
+
+def sight_nato(k):
+    """The light weapon's thermal sight: a squared, finned box with its lens low in the front, on a rail grabber."""
+    shell = [(-22, -29), (22, -29), (29, -22), (29, 21), (21, 29), (-21, 29), (-29, 21), (-29, -22)]
+    inner = [(x * 0.94, z * 0.94) for x, z in shell]
+    screen(k, "rubber", 54, 56)
+    k.loft([(-49, inner), (-46, shell), (24, shell), (28, inner)], "olive", bevel=1.4)
+    for i in range(6):
+        k.slab([(x * 1.045, z * 1.035) for x, z in shell], -8 + i * 5, -5.8 + i * 5, "anodised", None, 0.6, 1)
+    k.slab([(x * 0.9, z * 0.9) for x, z in shell], 27, 31, "anodised", None, 1.2)
+    objective(k, 0, 1, 29, 23, GERMANIUM, 9, 22, 18.5)
+    # Three keys on the rear deck, the battery along the right side, the focus knob on the left.
+    k.slab(oval(36, 17, 4, 28), 0, 1.8, "rubber", place((0, -30, 28.8), (0, 0, 1)), 0.7)
+    for x in (-11, 0, 11):
+        k.lathe([(0, 3.7), (1.8, 3.7), (2.5, 3)], "rubber", place((x, -30, 30.4), (0, 0, 1)), 14)
+        k.box((3, 0.6, 0.5), (x, -30, 32.9), "paint_white", 0, 1)
+    k.box((8, 40, 14), (30, -24, -9), "olive", 1.6)
+    battery(k, (36, -44, -9), (0, 1, 0), 9.5, 36, "olive")
+    knob(k, (-29, -26, 3), (-1, 0, 0), 9, 10, 10)
+    k.plate((-29.1, -31, -14), (-1, 0, 0), (0, 0, 1), (22, 11), 4)
+    for x in (-1, 1):
+        for z in (-1, 1):
+            k.screw((x * 17, 31, z * 22), (0, 1, 0), 1.8, kind="hex")
+    # Down to the receiver, where the holographic sight's own rail was.
+    k.box((25, 68, 11), (0, -20, -33.8), "anodised", 1.2)
+    for y in (-42, 2):
+        k.box((31, 12, 6), (0, y, -35.4), "anodised", 1)
+        k.lathe([(0, 5.4), (4, 5.4), (5, 4.4)], "steel", place((15.5, y, -35.4), (1, 0, 0)), 6)
+
+
+def sight_soviet(k):
+    """The Shakhin: a round-shouldered casting in hammered paint on a steel arm that takes the side rail of a Kalashnikov."""
+    shell, inner = oval(60, 57, 3.4, 48), oval(55, 52, 3.4, 48)
+    screen(k, "rubber", 56, 57)
+    # The hood's folds.
+    for y in (-58, -53):
+        k.loft([(y - 1.6, oval(55, 44, 8, 48)), (y - 0.6, oval(59, 48, 8, 48)), (y + 0.6, oval(59, 48, 8, 48)), (y + 1.6, oval(55, 44, 8, 48))], "rubber")
+    k.loft([(-49, inner), (-46, shell), (8, shell), (14, inner)], "hammer")
+    k.lathe([(12, 25), (15, 27), (30, 27), (32, 25.6)], "hammer", place((0, 0, -1)), 40)
+    k.lathe([(31, 26), (32.4, 27.4), (44, 27.4), (45.4, 26)], "bakelite", place((0, 0, -1)), ribs=24, depth=1.5)
+    k.lathe([(45, 25.6), (54, 25.6), (55, 24.6), (55, 22.4), (47, 20.4)], "steel", place((0, 0, -1)), 40)
+    k.lens(20.6, 47.2, GERMANIUM, place((0, 0, -1)), bulge=0.12, count=32)
+    # The battery box on top, its lid held by a wing screw, and the two knobs.
+    k.box((34, 38, 12), (0, -22, 32), "hammer", 2)
+    k.lathe([(0, 5.6), (3, 5.6), (4, 4.6)], "steel", place((0, -3, 32), (0, 1, 0)), 20)
+    k.box((12, 3, 2.2), (0, 2, 32), "steel", 0.6)
+    knob(k, (29.5, -26, 2), (1, 0, 0), 10, 11, 12, "bakelite")
+    knob(k, (29.5, -2, -4), (1, 0, 0), 6.5, 8, 8, "bakelite")
+    k.plate((-30.1, -27, 5), (-1, 0, 0), (0, 0, 1), (22, 11), 5)
+    # The arm: under the housing, out to the left and down the receiver's side to the clamp on its rail.
+    k.slab([(9, -26), (9, -34), (-13, -34), (-17, -40), (-17, -84), (-23, -84), (-23, -38), (-17, -26)], -42, 2, "steel", None, 1)
+    k.box((9, 56, 15), (-21.5, -20, -76), "steel", 1.4)
+    k.lathe([(0, 7), (5, 7), (6, 6)], "steel", place((-26, -20, -76), (-1, 0, 0)), 20)
+    k.sweep([(-29.5, -20, -76), (-31, -8, -75), (-31.4, 14, -73)], [(-4, -1.6), (4, -1.6), (4, 1.6), (-4, 1.6)], "steel", [(-1, 0, 0)] * 3, 4)
+    for y in (-36, -4):
+        k.screw((-23, y, -52), (-1, 0, 0), 2.6)
+
+
+# In the order of src/devices.h, then the two modules and the two sights.
 OBJECTS = {"pnv57e": pnv57e, "pvs5": pvs5, "pvs7": pvs7, "pvs15": pvs15, "thermal160": thermal160, "thermal320": thermal320,
-           "psq20": psq20, "module_nv": module_nv, "module_thermal": module_thermal}
+           "psq20": psq20, "module_nv": module_nv, "module_thermal": module_thermal,
+           "sight_nato": sight_nato, "sight_soviet": sight_soviet}
 
 # Each its own wear.
 SEEDS = {name: 1.0 + i for i, name in enumerate(OBJECTS)}
@@ -611,5 +678,5 @@ SEEDS = {name: 1.0 + i for i, name in enumerate(OBJECTS)}
 def make(name):
     kit = Kit(name)
     OBJECTS[name](kit)
-    # The scope modules keep their origin where they meet the scope, on its axis.
-    return kit.build(ground=not name.startswith("module"))
+    # The scope modules keep their origin where they meet the scope, on its axis; the sights in the window they stand in for.
+    return kit.build(ground=not name.startswith(("module", "sight")))

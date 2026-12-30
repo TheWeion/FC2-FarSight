@@ -13,8 +13,9 @@ inline constexpr size_t kDevices = static_cast<size_t>(Device::Count);
 inline constexpr Device kNone = Device::Count;
 constexpr uint32_t Bit(Device device) { return 1u << static_cast<uint32_t>(device); }
 
-// What is fitted to a gun's magnifying scope.
-enum class Module : uint8_t { None, NightVision, Thermal };
+// What is fitted to a gun: a module on its magnifying scope, or a thermal sight where its holographic one was, of the side whose
+// gun it is. The first three are saved as numbers.
+enum class Module : uint8_t { None, NightVision, Thermal, NatoSight, SovietSight };
 
 enum class Mode : uint8_t { NightVision, Thermal, Fusion };
 
@@ -64,6 +65,17 @@ inline constexpr std::array<Spec, kDevices> kSpecs = {{
 }};
 constexpr const Spec& SpecOf(Device device) { return kSpecs[static_cast<size_t>(device)]; }
 
-inline constexpr const char* kModuleIds[] = {"", "nvg scope module", "thermal scope module"};
+inline constexpr const char* kModuleIds[] = {"", "nvg scope module", "thermal scope module", "nato thermal sight", "soviet thermal sight"};
+
+// The thermal sights, the first from Module::NatoSight on.
+struct SightSpec {
+    const char* prompt;
+    float width, height; // the core's pixels
+    float rate;          // frames a second
+    float noise;         // 0 to 1
+};
+inline constexpr SightSpec kSights[] = {{"4  Sight: AN/PAS-13 thermal", 320, 240, 30, 0.25f}, {"4  Sight: Shakhin thermal", 160, 120, 25, 0.4f}};
+constexpr bool IsSight(Module module) { return module >= Module::NatoSight; }
+constexpr const SightSpec& SightOf(Module module) { return kSights[static_cast<size_t>(module) - static_cast<size_t>(Module::NatoSight)]; }
 
 }

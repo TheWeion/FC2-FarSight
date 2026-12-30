@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the plugin and packs dist/FC2-NightVision-<version>.zip and, for the two scope modules,
+# Builds the plugin and packs dist/FC2-NightVision-<version>.zip and, for the scope modules and thermal sights,
 # dist/FC2-NightVision-Scope-Modules-<version>.zip, laid out as JackAll and Vortex take a mod: plugins/ and mods/.
 # Only the plugin and the layers go in: the FCSE header's licence does not allow it on mod sites.
 set -eu
@@ -8,7 +8,7 @@ version=${1:?usage: scripts/dist.sh <version>}
 # What tools/make_layer.py writes last, and what art/ makes. Without them a pair could be bought and never dropped.
 for made in layer/mods/worlds/world2/generated/entitylibrary.fcb/OA_MissionPickups/MissionPickups/NightVision_psq20.xml \
   layer/mods/graphics/objects/nightvision/psq20/psq20.xbg \
-  layer-modules/mods/worlds/world2/generated/entitylibrary.fcb/NightVision/ScopeModuleThermal.xml; do
+  layer-modules/mods/worlds/world2/generated/entitylibrary.fcb/NightVision/ThermalSightSoviet.xml; do
   [ -f "$made" ] || { echo "$made is missing: run tools/make_layer.py" >&2; exit 1; }
 done
 rm -rf dist

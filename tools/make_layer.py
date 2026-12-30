@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Writes the game data of the layer: the shop's items, their names in every language, the pickups and the
-shop's pictures. The goggles go into layer/, the scope modules into layer-modules/, which is a package of its own
-because they are of no use without Aiming Overhaul and Weapon Customization.
+"""Writes the game data of the layer: the shop's items, their names in every language, the pickups, the shop's
+pictures and the messages of its computer. The goggles go into layer/, the scope modules and thermal sights into
+layer-modules/, which is a package of its own because they are of no use without Aiming Overhaul and Weapon
+Customization.
 
     tools/make_layer.py --game "<Far Cry 2>" --jackall "<command that runs jackall-cli>"
 
@@ -17,6 +18,8 @@ import subprocess
 import tempfile
 import zlib
 
+from adverts import ADVERTS, PAGES, SIGHTS as SIGHT_WORDS
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 GOGGLES = ROOT / "layer" / "mods"
 MODULES = ROOT / "layer-modules" / "mods"
@@ -26,8 +29,10 @@ DEVICES = [("pnv57e", 10, 1), ("pvs5", 20, 1), ("pvs7", 35, 1), ("pvs15", 50, 2)
            ("thermal160", 30, 1), ("thermal320", 60, 2), ("psq20", 90, 2)]
 # By Module, None left out.
 SCOPE_MODULES = [("module_nv", 30, 1), ("module_thermal", 55, 2)]
-# Free ids in both worlds' libraries: one a device, then one a module, then two a device worn, then the armoury's crate and
-# one a device in it.
+# And the thermal sights after them, with the holographic one of Weapon Customization's that each takes the place of.
+SIGHTS = [("sight_nato", 50, 2, "nato holo sight"), ("sight_soviet", 30, 1, "soviet holo sight")]
+# Free ids in both worlds' libraries: one a device, then one a module, then two a device worn, then the armoury's crate,
+# one a device in it, and one a sight. A save keeps the ids of what was dropped, so a new one goes last.
 FIRST_ENTITY_ID = 81420
 GUN_LIGHTS = "00000501"
 # The parts src/worn.cpp makes on the player's head.
@@ -35,6 +40,7 @@ WORN = ["band", "optic"]
 CRATE_ID = FIRST_ENTITY_ID + len(DEVICES) + len(SCOPE_MODULES) + len(DEVICES) * len(WORN)
 # What src/scope_model.cpp makes on the gun, by module.
 ON_THE_GUN = ["ScopeModuleNV", "ScopeModuleThermal"]
+SIGHTS_ON_THE_GUN = ["ThermalSightNato", "ThermalSightSoviet"]
 
 # Per language: the names of night vision goggles, thermal goggles and fused goggles; the shop's line under each
 # device and the text on Inventory Overhaul's note; the two modules' names and the line under them.
@@ -153,11 +159,12 @@ WORDS = {
 
 
 def devices():
-    """(shop id, Items id, label, kind) by Device, and the modules' shop ids, from src/devices.h; the kind is 0
+    """(shop id, Items id, label, kind) by Device, and the shop ids of the modules and
+    sights, from src/devices.h; the kind is 0
     for night vision, 1 for thermal and 2 for both."""
     text = (ROOT / "src" / "devices.h").read_text(encoding="utf-8")
     rows = re.findall(r'^\s*\{"([^"]+)", "([^"]+)", "([^"]+)", (.*)$', text, re.M)
-    modules = re.search(r'kModuleIds\[\] = \{"", "([^"]+)", "([^"]+)"\}', text).groups()
+    modules = re.search(r'kModuleIds\[\] = \{"", "([^"]+)", "([^"]+)", "([^"]+)", "([^"]+)"\}', text).groups()
     assert len(rows) == len(DEVICES)
     return [(shop, item, label, 2 if "Mode::Fusion" in rest else 1 if "Mode::NightVision" not in rest else 0)
             for shop, item, label, rest in rows], modules
@@ -206,9 +213,10 @@ def shop(game, layer, items):
     config = game.files("patch", "gamemodesconfig.xml")[0].read_text(encoding="utf-8")
     block = re.search(r"[ \t]*<WeaponBazaar>.*?</WeaponBazaar>", config, re.S).group(0)
     lines = ['            <Item category="equipment" subcategory="accessory" name="%s" nameOasis="%s_NAME" '
-             'descriptionOasis="%s_DESCRIPTION" availability="%d" needsUnlock="0" cost="%d" bonus="none" '
-             'unlockUpgrade="0" icon="%s"/>' % (shop_id, key(name), key(name), act, cost, icon(name))
-             for shop_id, (name, cost, act) in items]
+             'descriptionOasis="%s_DESCRIPTION" availability="%d" needsUnlock="0" cost="%d" %sbonus="none" '
+             'unlockUpgrade="0" icon="%s"/>' % (shop_id, key(name), key(name), act, cost,
+                                                "".join('dependencyItem="%s" ' % item for item in needs), icon(name))
+             for shop_id, (name, cost, act, *needs) in items]
     end = block.rindex("</WeaponBazaar>")
     end = block.rindex("\n", 0, end) + 1
     write(layer / "engine/gamemodes/gamemodesconfig.xml/WeaponBazaar.xml",
@@ -294,9 +302,9 @@ def crate(retail):
     return text
 
 
-def held(plain, game, index, name, model, part=""):
+def held(plain, game, entity_id, name, model, part=""):
     """A map icon, the plainest entity the game has with a model, lit and shadowed as a gun is."""
-    text = drawn_as(plain, game, "NightVision." + name, model, FIRST_ENTITY_ID + len(DEVICES) + index, part)
+    text = drawn_as(plain, game, "NightVision." + name, model, entity_id, part)
     for field in ("bCastShadow", "bReceiveShadow", "bCastAmbientShadow"):
         text = value(text, field, "Bool", "True")
     return value(text, "olgLightGroup", "Hash", GUN_LIGHTS)
@@ -310,7 +318,7 @@ def archetypes(game):
             return path.with_suffix(".xml").read_text(encoding="utf-8")
 
         text = library("entitylibrary")
-        for entity_id in range(FIRST_ENTITY_ID, CRATE_ID + 1 + len(DEVICES)):
+        for entity_id in range(FIRST_ENTITY_ID, CRATE_ID + 1 + len(DEVICES) + len(SIGHTS)):
             assert '"disEntityId" type="Int64">%d<' % entity_id not in text
 
         def retail(name, text=text):
@@ -326,12 +334,14 @@ def archetypes(game):
                       pickup(tape, game, index, model, bought))
         write(GOGGLES / folder / "NightVision/Crate.xml", crate(retail("pickups.WeaponsCrate.AK47Crate", library("entitylibrary_full"))))
         plain = retail("gadgets.ObjectiveIcons.Diamond")
-        for index, (model, _, _) in enumerate(SCOPE_MODULES):
-            write(MODULES / folder / "NightVision" / (ON_THE_GUN[index] + ".xml"), held(plain, game, index, ON_THE_GUN[index], model))
+        first_module, first_sight = FIRST_ENTITY_ID + len(DEVICES), CRATE_ID + 1 + len(DEVICES)
+        for first, rows, names in ((first_module, SCOPE_MODULES, ON_THE_GUN), (first_sight, SIGHTS, SIGHTS_ON_THE_GUN)):
+            for index, ((model, *_), name) in enumerate(zip(rows, names, strict=True)):
+                write(MODULES / folder / "NightVision" / (name + ".xml"), held(plain, game, first + index, name, model))
         for index, (model, part) in enumerate((model, part) for model, _, _ in DEVICES for part in WORN):
             name = "Worn_%s_%s" % (model, part)
             write(GOGGLES / folder / "NightVision" / (name + ".xml"),
-                  held(plain, game, len(SCOPE_MODULES) + index, name, model, "_" + part))
+                  held(plain, game, first_module + len(SCOPE_MODULES) + index, name, model, "_" + part))
 
 
 def picture(name):
@@ -376,6 +386,38 @@ def pictures(game, layer, names):
         game.run("mgb", "fragments", xml, "--base", hud, "--out", layer / "ui/localized" / pack)
 
 
+def adverts(game, layer, numbers):
+    """The shop computer's messages, by their numbers in PAGES: each one of the game's own pages over again in ui/weapon_bazaar.mgb,
+    under a name of ours, with our words and pictures. src/pages.cpp shows them."""
+    def own(match, number, pictures=None):
+        page = match[0].replace('STRING="COMPUTER_ADVERT_01"', 'STRING="COMPUTER_ADVERT_NV%d"' % number)
+        page = page.replace("#" + match["id"], "MESSAGEBOX_BAZAAR_NV%d" % number)
+        if pictures:
+            left = iter(pictures)
+            def drawn(element):
+                name = next(left, None)
+                return "" if name is None else re.sub(r'(MATERIALLINK present="true" id=)"[^"]*"', r'\1"hud_icon_%s"' % name, element[0])
+            page, count = re.subn(r' *<Element slot="74" type="Image".*?</Element>\n', drawn, page, flags=re.S)
+            assert count == 4
+        return page
+
+    for bazaar in (f for f in game.files("common", r"ui\weapon_bazaar.mgb") if f.name == "weapon_bazaar.mgb"):
+        xml = bazaar.with_suffix(".xml")
+        game.run("mgb", "decode", bazaar, "-o", xml)
+        text = xml.read_text(encoding="utf-8")
+        first = zlib.crc32(b"MESSAGEBOX_BAZAAR_AD1")
+        row = re.search(r'( *)<GENERICOBJECT name="#%08X">\n.*?#(?P<id>\w+)" />\n\1</GENERICOBJECT>\n' % first, text, re.S)
+        page = re.search(r'( *)<Area slot="101" [^\n]*\n *<USERDATA name="#(?P<id>%s)">.*?\n\1</Area>\n' % row["id"], text, re.S)
+        rows = "".join(own(row, n).replace("#%08X" % first, "MESSAGEBOX_BAZAAR_NV%d" % n) for n in numbers)
+        pages = "".join(own(page, n, PAGES[n - 1][0]) for n in numbers)
+        # The table of names is behind the pages.
+        assert page.end() < row.start()
+        write(xml, text[:page.end()] + pages + text[page.end():row.end()] + rows + text[row.end():])
+        game.run("mgb", "verify", xml)
+        pack = bazaar.relative_to(next(p for p in bazaar.parents if p.name == "localized"))
+        game.run("mgb", "fragments", xml, "--base", bazaar, "--out", layer / "ui/localized" / pack)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--game", required=True)
@@ -390,19 +432,25 @@ def main():
     with tempfile.TemporaryDirectory() as work:
         game = Game(options.game, options.jackall, pathlib.Path(work))
         shop(game, GOGGLES, [(shop_id, row) for (shop_id, _, _, _), row in zip(goggles, DEVICES)])
-        shop(game, MODULES, list(zip(module_ids, SCOPE_MODULES)))
+        shop(game, MODULES, list(zip(module_ids, SCOPE_MODULES + SIGHTS, strict=True)))
+        said = {layer: [n for n, (_, of_modules) in enumerate(PAGES, 1) if of_modules == (layer is MODULES)] for layer in (GOGGLES, MODULES)}
         for language, (names, texts, module_names, module_line) in WORDS.items():
+            messages = {layer: ("Tutorial", [("COMPUTER_ADVERT_NV%d" % n, ADVERTS[language][n - 1]) for n in numbers])
+                        for layer, numbers in said.items()}
             bazaar, notes = [], []
             for (_, item, label, kind), (name, _, _), (line, note) in zip(goggles, DEVICES, texts, strict=True):
                 bazaar += [(key(name) + "_NAME", names[kind].format(label.removeprefix("Thermal "))), (key(name) + "_DESCRIPTION", line)]
                 notes.append((item + "_DESC", note))
-            strings(GOGGLES, language, [("WeaponBazaar", bazaar), ("InventoryItems", notes)])
+            strings(GOGGLES, language, [("WeaponBazaar", bazaar), ("InventoryItems", notes), messages[GOGGLES]])
             strings(MODULES, language, [("WeaponBazaar", [
-                entry for (name, _, _), text in zip(SCOPE_MODULES, module_names, strict=True)
-                for entry in ((key(name) + "_NAME", text), (key(name) + "_DESCRIPTION", module_line))])])
+                entry for (name, *_), (text, line) in zip(SCOPE_MODULES + SIGHTS, [(text, module_line) for text in module_names]
+                                                          + list(SIGHT_WORDS[language]), strict=True)
+                for entry in ((key(name) + "_NAME", text), (key(name) + "_DESCRIPTION", line))]), messages[MODULES]])
         archetypes(game)
         pictures(game, GOGGLES, [name for name, _, _ in DEVICES])
-        pictures(game, MODULES, [name for name, _, _ in SCOPE_MODULES])
+        pictures(game, MODULES, [name for name, *_ in SCOPE_MODULES + SIGHTS])
+        for layer, numbers in said.items():
+            adverts(game, layer, numbers)
 
 
 if __name__ == "__main__":

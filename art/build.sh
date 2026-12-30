@@ -8,7 +8,7 @@ root=$(dirname "$art")
 mkdir -p "$1/back"
 work=$(cd "$1" && pwd)
 shift
-[ $# -gt 0 ] || set -- pnv57e pvs5 pvs7 pvs15 thermal160 thermal320 psq20 module_nv module_thermal
+[ $# -gt 0 ] || set -- pnv57e pvs5 pvs7 pvs15 thermal160 thermal320 psq20 module_nv module_thermal sight_nato sight_soviet
 blend() {
   script=$1; shift
   ${BLENDER:-blender} -b -t 3 --python-exit-code 1 -P "$art/$script" -- "$@" > "$work/log.txt" 2>&1 || { cat "$work/log.txt"; exit 1; }

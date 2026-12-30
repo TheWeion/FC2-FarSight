@@ -119,6 +119,11 @@ Controls::Event Controls::Tick(float seconds, const Keys& keys, uint32_t carried
     if (keys.palette && !picking && wearing != kNone && lowered >= 1.0f && StepPicture(SpecOf(wearing), mode, palette)) {
         event = Event::Palette;
     }
+    // With no goggles before the eyes the key is the gun's own, which has white hot and black hot.
+    if (keys.palette && !picking && lowered <= 0.0f && keys.sight) {
+        palette = palette == Palette::WhiteHot ? Palette::BlackHot : Palette::WhiteHot;
+        event = Event::Palette;
+    }
     return event;
 }
 

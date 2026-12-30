@@ -4,5 +4,13 @@
     <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_NV_DESCRIPTION" value="瞄准镜配件" />
     <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_THERMAL_NAME" value="瞄准镜热成像模块" />
     <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_THERMAL_DESCRIPTION" value="瞄准镜配件" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_NATO_NAME" value="AN/PAS-13 热成像瞄具" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_NATO_DESCRIPTION" value="用于装有全息瞄具的北约枪械" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_SOVIET_NAME" value="沙欣热成像瞄具" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_SOVIET_DESCRIPTION" value="用于装有全息瞄具的华约枪械" />
+  </section>
+  <section name="Tutorial">
+    <string enum="COMPUTER_ADVERT_NV5" value="有一支好瞄准镜？让它夜里也能干活。夜视模块和热成像模块可以夹在任何放大瞄准镜前面，每种一个就够你所有的步枪使用。隔着夜视仪也能用：既能监视营地，又不会打偏。" />
+    <string enum="COMPUTER_ADVERT_NV6" value="红点告诉你瞄着哪里，热成像瞄具告诉你瞄着谁。AN/PAS-13用于北约枪械，沙欣用于华约枪械，凡是能装全息瞄具的都能装。红点不散发热量，戴着热成像仪时你看不见它。" />
   </section>
 </oasisstrings>

@@ -10,6 +10,7 @@ struct Keys {
     bool palette = false; // went down this frame
     bool drop = false;    // went down this frame
     int step = 0;         // the wheel, or an arrow: -1, 0, 1
+    bool sight = false;   // a thermal module or sight is on the gun
     bool busy = false;    // the hands are at something the goggles wait for
     float pace = 1.0f;    // how fast the player's own time runs, which the hand and the goggles move by
 };

@@ -3,7 +3,9 @@
 
 #include "devices.h"
 
+#include <algorithm>
 #include <cmath>
+#include <string_view>
 
 namespace NightVision::Scope {
 
@@ -52,6 +54,45 @@ inline bool IsReticle(const MarkCorner (&corners)[6]) {
     }
     return side > 0.0f;
 }
+
+// Whether it is a holographic sight's, whose corners say where on the screen they are and not where in a lens.
+inline bool IsDot(const MarkCorner (&corners)[6]) {
+    return std::all_of(corners, corners + 6, [](const MarkCorner& at) { return std::fabs(at.s - at.x - 0.5f) < 0.1f && std::fabs(at.t - at.y - 0.5f) < 0.1f; });
+}
+
+// A holographic sight's window on the screen, from its top left clockwise as the shooter sees it, and where the gun points: pixels.
+struct Window {
+    float corners[4][2] = {};
+    float aim[2] = {};
+};
+
+// Aiming Overhaul's, out of the draw of its dot: the dot's middle, and the window's top, right, bottom and left in its shader's second
+// to fifth registers, each edge as x, y and an offset, positive inside. False for a window seen from its front or from the side.
+inline bool ReadWindow(const MarkCorner (&dot)[6], const float (&edges)[4][4], Window& window) {
+    window.aim[0] = 0.5f * (dot[0].s + dot[2].s);
+    window.aim[1] = 0.5f * (dot[0].t + dot[2].t);
+    for (int i = 0; i < 4; i++) {
+        const float (&a)[4] = edges[(i + 3) % 4], (&b)[4] = edges[i];
+        const float across = a[0] * b[1] - a[1] * b[0];
+        if (std::fabs(across) < 0.05f) {
+            return false;
+        }
+        window.corners[i][0] = (a[1] * b[2] - b[1] * a[2]) / across;
+        window.corners[i][1] = (b[0] * a[2] - a[0] * b[2]) / across;
+    }
+    const auto& at = window.corners;
+    return (at[1][0] - at[0][0]) * (at[3][1] - at[0][1]) - (at[1][1] - at[0][1]) * (at[3][0] - at[0][0]) > 100.0f;
+}
+
+// The thermal sight that takes a holographic one's place: which side's gun it is on is told by the dot that Weapon Customization
+// gives it, red for NATO's and green for the Soviet ones.
+constexpr Module SightFor(std::string_view dot) {
+    return dot.ends_with("red-dot.png") ? Module::NatoSight : dot.ends_with("green-dot.png") ? Module::SovietSight : Module::None;
+}
+
+// Where its screen is, from the middle of the holographic sight's window, in the gun's model space: so much nearer to the eye, at the
+// back of a housing as long, and this large. art/devices.py has the same figures. Metres.
+inline constexpr float kSightNearer = 0.066f, kSightHalfWidth = 0.022f, kSightHalfHeight = 0.0165f;
 
 // Aiming Overhaul's glass: a square of the screen round the lens and two pixels past it, mapped as part of the
 // whole screen, with the second register of `constants` holding the screen's shape and the lens's centre, off

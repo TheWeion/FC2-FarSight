@@ -1,4 +1,4 @@
-// The night vision and thermal modules for a magnifying scope, with Aiming Overhaul and Weapon Customization.
+// The night vision and thermal modules for a magnifying scope and the thermal sights in a holographic one's place, with Aiming Overhaul and Weapon Customization.
 #pragma once
 
 #include "screen.h"
@@ -12,5 +12,8 @@ void Tick();
 void Unload();
 // The lens to look through, radius 0 unless a scope is aimed; its module is None where none is fitted.
 Screen::Lens Lens();
+// Whether the gun in hand has a thermal sight on, and whether it has that or a thermal module.
+bool ThermalSight();
+bool ThermalOnGun();
 
 }

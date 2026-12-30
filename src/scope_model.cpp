@@ -3,7 +3,8 @@
 #include "attachment.h"
 
 namespace {
-    constexpr const char* kArchetypes[] = {nullptr, "NightVision.ScopeModuleNV", "NightVision.ScopeModuleThermal"};
+    constexpr const char* kArchetypes[] = {nullptr, "NightVision.ScopeModuleNV", "NightVision.ScopeModuleThermal",
+                                           "NightVision.ThermalSightNato", "NightVision.ThermalSightSoviet"};
     NightVision::Attachment g_attachment;
 }
 

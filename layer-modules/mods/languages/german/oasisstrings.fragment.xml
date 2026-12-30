@@ -4,5 +4,13 @@
     <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_NV_DESCRIPTION" value="Zielfernrohrzubehör" />
     <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_THERMAL_NAME" value="Wärmebildmodul für Zielfernrohre" />
     <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_THERMAL_DESCRIPTION" value="Zielfernrohrzubehör" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_NATO_NAME" value="Wärmebildvisier AN/PAS-13" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_NATO_DESCRIPTION" value="Für NATO-Waffen mit Holovisier" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_SOVIET_NAME" value="Wärmebildvisier Schachin" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_SOVIET_DESCRIPTION" value="Für Warschauer-Pakt-Waffen mit Holovisier" />
+  </section>
+  <section name="Tutorial">
+    <string enum="COMPUTER_ADVERT_NV5" value="Sie haben ein gutes Zielfernrohr? Machen Sie es nachttauglich. Nachtsicht- und Wärmebildmodul werden vor jedes vergrößernde Zielfernrohr geklemmt, und eines von jedem reicht für alle Ihre Gewehre. Sie arbeiten auch mit Brille: das Lager im Blick und trotzdem getroffen." />
+    <string enum="COMPUTER_ADVERT_NV6" value="Ein Rotpunkt zeigt, wohin Sie zielen. Ein Wärmebildvisier zeigt, auf wen. Das AN/PAS-13 passt auf NATO-Waffen, das Schachin auf die des Warschauer Pakts, überall, wo ein Holovisier sitzt. Ein Rotpunkt gibt keine Wärme ab: Mit einer Wärmebildbrille sehen Sie ihn nicht." />
   </section>
 </oasisstrings>

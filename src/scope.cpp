@@ -2,6 +2,7 @@
 
 #include "engine.h"
 #include "gear.h"
+#include "player.h"
 #include "scope_frame.h"
 #include "scope_model.h"
 #include "scope_rules.h"
@@ -10,16 +11,22 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
+#include <cmath>
+#include <iterator>
+#include <string>
 #include <vector>
 
 namespace {
     using namespace NightVision;
 
-    // The module on a gun, by its number, on the gun's own entity or its pickup's, so that a save has it.
-    constexpr const char* kSaved = "NightVision.ScopeModule";
-    // What fitting sounds like, by the device the module is nearest to.
-    constexpr Device kLike[] = {Device::Gen3, Device::Gen3, Device::ThermalHigh};
+    // On a gun's own entity or its pickup's, so that a save has them: the module on its scope, by its number, and 1 for a thermal
+    // sight where its holographic one was.
+    constexpr const char* kSaved[] = {"NightVision.ScopeModule", "NightVision.ThermalSight"};
+    using Fitting = std::array<int32_t, 2>;
+    // What fitting sounds like, by the device the module or sight is nearest to.
+    constexpr Device kLike[] = {Device::Gen3, Device::Gen3, Device::ThermalHigh, Device::ThermalHigh, Device::ThermalLow};
     constexpr int kKey = '4';
 
     // The local player's terminal; its implementation, which holds the proxy of the player's entity; and the
@@ -50,6 +57,13 @@ namespace {
     // Whether a weapon's sights are a scope's, which Weapon Customization keeps to the sight it is on.
     constexpr ptrdiff_t kHasScope = 0x85;
 
+    // A gun's graphic component: the models it draws, each with the hash of its name first but one, and showing or hiding one.
+    using ShowPartFn = bool(__fastcall*)(uint8_t* graphic, void* unused, uint32_t index, bool visible);
+    FCSE::Relocation<ShowPartFn> g_showPart{FCSE::Uplay(0x0051A440)};
+    constexpr ptrdiff_t kParts = 0x30;
+    constexpr ptrdiff_t kPartCount = 0x34;
+    constexpr ptrdiff_t kPartName = 0x04;
+
     // CPickupWeapon::Pick, by the picker's proxy, and the inventory's drop, which gives the pickup it made.
     using PickFn = bool(__fastcall*)(uint8_t* pickup, void* unused, uint8_t* picker, uint32_t addOnly);
     using DropFn = uint8_t*(__fastcall*)(uint8_t* inventory, void* unused, uint8_t* weapon, int32_t flag);
@@ -63,6 +77,8 @@ namespace {
     std::atomic<bool> g_open{false};
     bool g_keyWas = true;
     std::atomic<const char*> g_prompt{nullptr};
+    // The gun whose holographic sight has been put away for a thermal one.
+    uint8_t* g_replaced = nullptr;
 
     const FCSE_EntityDataAPI& Data() { return *FCSE::ApiPointer()->EntityData; }
 
@@ -92,13 +108,19 @@ namespace {
         return data != nullptr ? data + kInventoryView : nullptr;
     }
 
-    int32_t Saved(uint8_t* component) {
-        int32_t saved = 0;
-        Data().GetInt(Data().EntityOf(component), kSaved, &saved);
+    Fitting Saved(uint8_t* component) {
+        Fitting saved = {};
+        for (size_t i = 0; i < saved.size(); i++) {
+            Data().GetInt(Data().EntityOf(component), kSaved[i], &saved[i]);
+        }
         return saved;
     }
 
-    void Save(uint8_t* component, int32_t module) { Data().SetInt(Data().EntityOf(component), kSaved, module); }
+    void Save(uint8_t* component, const Fitting& saved) {
+        for (size_t i = 0; i < saved.size(); i++) {
+            Data().SetInt(Data().EntityOf(component), kSaved[i], saved[i]);
+        }
+    }
 
     // The magnifying scope a weapon is on now, by what Aiming Overhaul goes by itself: its ocular, a holographic
     // sight's window having none.
@@ -115,6 +137,54 @@ namespace {
                Data().GetFloat(entity, "AimingOverhaul.ScopeOcularZ", &ocular.z);
     }
 
+    // The thermal sight a gun would take, being on its holographic one now; None for any other.
+    Module SightOn(void* gun) {
+        int32_t holo = 0;
+        char dot[128] = {};
+        return Data().GetInt(gun, "AimingOverhaul.Holo", &holo) && holo != 0 &&
+                       Data().GetString(gun, "AimingOverhaul.ScopeReticle", dot, sizeof dot)
+                   ? Scope::SightFor(dot)
+                   : Module::None;
+    }
+
+    // Puts a gun's holographic sight away and the thermal one's screen in its window's place, or all of it back: with
+    // `thermal` once a frame, as Weapon Customization sets both anew whenever the gun changes. The middle of its window goes to `at`.
+    bool Replace(uint8_t* gun, bool thermal, float (&at)[3]) {
+        constexpr const char* kWindow[] = {"HoloWindow.X", "HoloWindow.Y", "HoloWindow.Z", "HoloWindow.HalfWidth", "HoloWindow.HalfHeight"};
+        const auto name = [&](const char* prefix, size_t i) { return std::string(prefix) + kWindow[i]; };
+        float window[std::size(kWindow)] = {};
+        for (size_t i = 0; i < std::size(kWindow); i++) {
+            if (!Data().GetFloat(gun, name("WeaponCustomization.", i).c_str(), &window[i])) {
+                return false;
+            }
+        }
+        std::copy_n(window, 3, at);
+        if (thermal) {
+            window[1] -= Scope::kSightNearer;
+            window[3] = Scope::kSightHalfWidth;
+            window[4] = Scope::kSightHalfHeight;
+        }
+        bool changed = false;
+        for (size_t i = 0; i < std::size(kWindow); i++) {
+            float now = 0.0f;
+            if (!Data().GetFloat(gun, name("AimingOverhaul.", i).c_str(), &now) || std::fabs(now - window[i]) > 1e-5f) {
+                changed = Data().SetFloat(gun, name("AimingOverhaul.", i).c_str(), window[i]) || changed;
+            }
+        }
+        uint8_t* graphic = Player::Component(gun, FCSE::Crc32("CGraphicComponent"));
+        for (uint32_t i = 0; graphic != nullptr && i < Field<uint32_t>(graphic, kPartCount); i++) {
+            const uint8_t* part = Field<uint8_t**>(graphic, kParts)[i];
+            if (part != nullptr && Field<uint32_t>(part, kPartName) == FCSE::Crc32("HOLO_LOD0")) {
+                g_showPart(graphic, nullptr, i, !thermal);
+            }
+        }
+        if (changed) {
+            FCSE::ApiPointer()->Send("AimingOverhaul.GunChanged", nullptr, 0);
+        }
+        g_replaced = thermal ? gun : nullptr;
+        return true;
+    }
+
     void OnInspect(const char*, const void* data, size_t size, void*) {
         g_open = size >= 1 && *static_cast<const uint8_t*>(data) != 0;
     }
@@ -127,6 +197,11 @@ namespace {
         const bool pressed = g_open && down && !g_keyWas && process == GetCurrentProcessId();
         g_keyWas = down || !g_open;
         return pressed;
+    }
+
+    void TakeOff() {
+        Scope::SetFitted(Module::None);
+        Scope::ShowModel(nullptr, Module::None, {});
     }
 
     void Show(uint8_t* gun, Module module, const Ocular& ocular) {
@@ -151,11 +226,11 @@ namespace {
         return weapons;
     }
 
-    // The engine makes a gun anew from its pickup, and the pickup from the gun, so the module is handed on.
+    // The engine makes a gun anew from its pickup, and the pickup from the gun, so what is fitted is handed on.
     bool __fastcall PickDetour(uint8_t* pickup, void* unused, uint8_t* picker, uint32_t addOnly) {
         const bool players = picker != nullptr && Field<uint8_t*>(picker, kProxyEntity) == Player();
-        const int32_t saved = players && Both() ? Saved(pickup) : 0;
-        if (saved == 0) {
+        const Fitting saved = players && Both() ? Saved(pickup) : Fitting{};
+        if (saved == Fitting{}) {
             return g_originalPick(pickup, unused, picker, addOnly);
         }
         const std::vector<uint8_t*> before = Weapons();
@@ -171,13 +246,13 @@ namespace {
     uint8_t* __fastcall DropDetour(uint8_t* inventory, void* unused, uint8_t* weapon, int32_t flag) {
         uint8_t* view = Both() && weapon != nullptr ? View() : nullptr;
         const bool players = view != nullptr && inventory == Field<uint8_t*>(view, kInventory);
-        const int32_t saved = players ? Saved(weapon) : 0;
-        if (saved != 0) {
+        const Fitting saved = players ? Saved(weapon) : Fitting{};
+        if (saved != Fitting{}) {
             // Off before its gun is gone; the next frame puts it on the gun that is then in hand.
-            Show(nullptr, Module::None, {});
+            TakeOff();
         }
         uint8_t* pickup = g_originalDrop(inventory, unused, weapon, flag);
-        if (pickup != nullptr && saved != 0) {
+        if (pickup != nullptr && saved != Fitting{}) {
             Save(pickup, saved);
         }
         return pickup;
@@ -190,11 +265,31 @@ namespace {
         default: return "4  Scope module: none";
         }
     }
+
+    // The holographic sight or the thermal one in its place.
+    void TickSight(uint8_t* weapon, uint8_t* gun, Module sight, bool pressed) {
+        Fitting saved = Saved(weapon);
+        const bool owned = Gear::Owns(sight);
+        if (pressed && owned) {
+            saved[1] = saved[1] == 0;
+            Save(weapon, saved);
+            Sound::Play(Sound::Cue::Fit, kLike[static_cast<size_t>(sight)]);
+        }
+        float at[3] = {};
+        const bool on = owned && saved[1] != 0;
+        if ((!on && gun != g_replaced) || !Replace(gun, on, at) || !on) {
+            TakeOff();
+        } else {
+            Scope::SetFitted(sight);
+            Scope::ShowModel(gun, sight, at);
+        }
+        g_prompt = !g_open || !owned ? nullptr : on ? SightOf(sight).prompt : "4  Sight: red dot";
+    }
 }
 
 bool NightVision::Scope::Install() {
     const FCSE_PluginAPI* api = FCSE::ApiPointer();
-    if (!g_weaponInHand || !InstallFrame() || !api->Listen("AimingOverhaul.Inspect", &OnInspect, nullptr)) {
+    if (!g_weaponInHand || !g_showPart || !InstallFrame() || !api->Listen("AimingOverhaul.Inspect", &OnInspect, nullptr)) {
         FCSE::Logf("scope: the gun in hand or the frame was not found, so there are no scope modules");
         return false;
     }
@@ -216,16 +311,22 @@ void NightVision::Scope::Tick() {
     auto* gun = weapon != nullptr ? static_cast<uint8_t*>(Data().EntityOf(weapon)) : nullptr;
     const bool nightVision = Gear::Owns(Module::NightVision);
     const bool thermal = Gear::Owns(Module::Thermal);
+    if (const Module sight = gun != nullptr ? SightOn(gun) : Module::None; sight != Module::None) {
+        TickSight(weapon, gun, sight, pressed);
+        return;
+    }
     Ocular ocular;
     if (gun == nullptr || (!nightVision && !thermal) || !OnScope(weapon, gun, ocular)) {
         g_prompt = nullptr;
-        Show(nullptr, Module::None, {});
+        TakeOff();
         return;
     }
-    Module module = Fitted(Saved(weapon), nightVision, thermal);
+    Fitting saved = Saved(weapon);
+    Module module = Fitted(saved[0], nightVision, thermal);
     if (pressed) {
         module = Step(module, nightVision, thermal);
-        Save(weapon, static_cast<int32_t>(module));
+        saved[0] = static_cast<int32_t>(module);
+        Save(weapon, saved);
         Sound::Play(Sound::Cue::Fit, kLike[static_cast<size_t>(module)]);
     }
     g_prompt = g_open ? PromptFor(module) : nullptr;
@@ -235,10 +336,15 @@ void NightVision::Scope::Tick() {
 void NightVision::Scope::Unload() {
     g_open = false;
     g_prompt = nullptr;
+    g_replaced = nullptr;
     SetFitted(Module::None);
     ForgetModel();
 }
 
 NightVision::Screen::Lens NightVision::Scope::Lens() { return LastLens(); }
+
+bool NightVision::Scope::ThermalSight() { return IsSight(FittedNow()); }
+
+bool NightVision::Scope::ThermalOnGun() { return ThermalSight() || FittedNow() == Module::Thermal; }
 
 const char* NightVision::Scope::Prompt() { return g_prompt; }

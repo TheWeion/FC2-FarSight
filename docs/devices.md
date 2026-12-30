@@ -143,6 +143,16 @@ scale, set from the real ratios beside them.
 - 9 Hz is real for this class: [cores were slowed to about 9 Hz so they could be exported without a US licence](https://support.flir.com/answers/A6003/Photon_User_manual_v111.pdf).
 - The shutter [freezes the picture for about half a second](https://oem.flir.com/support/support-center/knowledge-base/what-is-the-occasional-clicking-sound-made-by-the-tau2-camera-what-is-ffc/); a later small core does so [every 3 minutes or 3 C of drift](https://groups.google.com/g/flir-lepton/c/vdJ8K3qBdsw). Before it, fixed grain builds up; after it, the picture is clean. In play the freeze was taken for a fault, so only the click and the clean picture are kept.
 - Red hot and ironbow on ] are a liberty for all of these.
+
+The sights that go in a red dot's place. Neither magnifies in the game: [scope.md](scope.md).
+
+| | AN/PAS-13(V)1, light weapons | Shakhin |
+|---|---|---|
+| Pixels | 320 x 240 (e) | [160 x 120](https://gunrf.ru/rg_pricel_shakhin_eng.html) |
+| Real field, and power | [15 degrees, 1.55x](https://www.defenseindustrydaily.com/?p=3420) | [5.2 x 3.9 degrees, 3.1x](https://gunrf.ru/rg_pricel_shakhin_eng.html) |
+| Rate used (e) | 30 | 25 |
+| Noise used (e) | 0.25 | 0.4 |
+| Goes on | [a rail](https://en.wikipedia.org/wiki/AN/PAS-13) | [the side rail of a Kalashnikov, by its own bracket](https://gunrf.ru/rg_pricel_shakhin_eng.html) |
 - The display is a small lit rectangle in black, seen by one eye, pixel edges just visible on the 160 (e).
 
 ## What gives the wearer away
@@ -202,5 +212,7 @@ Weapon Customization asks 12-40 for scope mounts, 20-35 for holographic sights, 
 | AN/PSQ-20 | `nvg fusion` | 90 | 2 |
 | Night vision scope module | `nvg scope module` | 30 | 1 |
 | Thermal scope module | `thermal scope module` | 55 | 2 |
+| AN/PAS-13 thermal sight | `nato thermal sight` | 50 | 2 |
+| Shakhin thermal sight | `soviet thermal sight` | 30 | 1 |
 
-All nine cost 380. The PSQ-20 is dear on purpose: [first issued in April 2008, at $10,000 to $18,000](https://en.wikipedia.org/wiki/AN/PSQ-20).
+All eleven cost 460. The PSQ-20 is dear on purpose: [first issued in April 2008, at $10,000 to $18,000](https://en.wikipedia.org/wiki/AN/PSQ-20).

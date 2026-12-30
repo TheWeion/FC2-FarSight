@@ -18,5 +18,7 @@ void Reset();
 // This frame's heat, red 0 cold to 1 body-hot or above, the picture's own shape; null when there is none. `lens` is the
 // scope's, whose own view of the world is in it. The device's states are Screen's; its target and shaders are left changed.
 IDirect3DTexture9* Texture(IDirect3DDevice9* device, const Screen::Lens& lens);
+// The same without the first person's arms and gun, as a sight on that gun has it before it.
+IDirect3DTexture9* WithoutGun();
 
 }

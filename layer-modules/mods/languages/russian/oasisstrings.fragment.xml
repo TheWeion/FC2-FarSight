@@ -4,5 +4,13 @@
     <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_NV_DESCRIPTION" value="Принадлежность для прицела" />
     <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_THERMAL_NAME" value="Тепловизионный модуль для прицела" />
     <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_THERMAL_DESCRIPTION" value="Принадлежность для прицела" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_NATO_NAME" value="Тепловизионный прицел AN/PAS-13" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_NATO_DESCRIPTION" value="Для оружия НАТО с голографическим прицелом" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_SOVIET_NAME" value="Тепловизионный прицел «Шахин»" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_SOVIET_DESCRIPTION" value="Для оружия Варшавского договора с голографическим прицелом" />
+  </section>
+  <section name="Tutorial">
+    <string enum="COMPUTER_ADVERT_NV5" value="Есть хороший прицел? Пусть работает и ночью. Ночной и тепловизионный модули крепятся перед любым прицелом с увеличением, и по одному хватит на все ваши винтовки. Они работают и через очки: следите за лагерем и попадайте в цель." />
+    <string enum="COMPUTER_ADVERT_NV6" value="Красная точка показывает, куда вы целитесь. Тепловизионный прицел — в кого. AN/PAS-13 подходит к оружию НАТО, «Шахин» — к оружию Варшавского договора, везде, где ставится голографический прицел. Точка не излучает тепла: в тепловизоре вы её не увидите." />
   </section>
 </oasisstrings>

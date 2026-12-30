@@ -4,5 +4,13 @@
     <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_NV_DESCRIPTION" value="Scope Accessory" />
     <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_THERMAL_NAME" value="Thermal Scope Module" />
     <string enum="WEAPONBAZAAR_NIGHTVISION_MODULE_THERMAL_DESCRIPTION" value="Scope Accessory" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_NATO_NAME" value="AN/PAS-13 Thermal Sight" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_NATO_DESCRIPTION" value="For NATO guns with a Holo Sight" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_SOVIET_NAME" value="Shakhin Thermal Sight" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_SOVIET_DESCRIPTION" value="For Warsaw Pact guns with a Holo Sight" />
+  </section>
+  <section name="Tutorial">
+    <string enum="COMPUTER_ADVERT_NV5" value="Own a good scope? Make it work nights. The Night Vision and Thermal Scope Modules clamp on in front of any magnifying scope, and one of each serves every rifle you have. They work through goggles too, so you can watch the camp and still make the shot." />
+    <string enum="COMPUTER_ADVERT_NV6" value="A red dot shows you your own aim. A Thermal Sight shows you theirs. The AN/PAS-13 fits NATO guns, the Shakhin their Warsaw Pact cousins, wherever a Holo Sight goes. A red dot gives off no heat, so with Thermal Goggles on, you will not see it. These you will." />
   </section>
 </oasisstrings>

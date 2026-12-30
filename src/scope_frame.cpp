@@ -32,6 +32,8 @@ namespace {
     Scope::Circle g_drawn;
     IDirect3DSurface9* g_marks = nullptr; // where a reticle goes instead, held by who asked
     bool g_caught = false;
+    Scope::Window g_window;
+    bool g_windowSeen = false;
     // Between the render thread and the game's.
     std::mutex g_lock;
     Scope::Circle g_last;
@@ -69,9 +71,17 @@ namespace {
                 g_drawn = lens;
             }
         }
-        if (g_marks != nullptr && type == D3DPT_TRIANGLELIST && count == 2 && stride == sizeof(Scope::MarkCorner) && vertices != nullptr &&
-            Scope::IsReticle(*static_cast<const Scope::MarkCorner(*)[6]>(vertices))) {
-            return DrawApart(device, type, count, vertices, stride);
+        const bool sight = IsSight(g_fitted);
+        if ((sight || g_marks != nullptr) && type == D3DPT_TRIANGLELIST && count == 2 && stride == sizeof(Scope::MarkCorner) && vertices != nullptr) {
+            const auto& corners = *static_cast<const Scope::MarkCorner(*)[6]>(vertices);
+            if (Scope::IsReticle(corners) && Scope::IsDot(corners)) {
+                float edges[4][4];
+                g_windowSeen = sight && SUCCEEDED(device->GetPixelShaderConstantF(1, edges[0], 4)) && Scope::ReadWindow(corners, edges, g_window);
+                return D3D_OK;
+            }
+            if (g_marks != nullptr && Scope::IsReticle(corners)) {
+                return DrawApart(device, type, count, vertices, stride);
+            }
         }
         return g_originalDraw(device, type, count, vertices, stride);
     }
@@ -83,7 +93,7 @@ namespace {
             void* draw = Field<void**>(device, 0)[kDrawPrimitiveUPSlot];
             if (!FCSE::ApiPointer()->Hook(draw, reinterpret_cast<void*>(&DrawDetour),
                                           reinterpret_cast<void**>(&g_originalDraw))) {
-                FCSE::Logf("scope: Aiming Overhaul's lens cannot be watched, so no thermal or module picture fits it");
+                FCSE::Logf("scope: Aiming Overhaul's lens cannot be watched, so no thermal, module or sight picture fits it");
             }
         }
         {
@@ -91,6 +101,7 @@ namespace {
             g_last = g_drawn;
         }
         g_drawn = {};
+        g_windowSeen = false;
         g_originalPresent(self, unused, window);
     }
 
@@ -107,7 +118,14 @@ bool NightVision::Scope::CatchReticle(IDirect3DSurface9* into) {
     return std::exchange(g_caught, false);
 }
 
+const NightVision::Scope::Window* NightVision::Scope::FrameWindow(Module& sight) {
+    sight = g_fitted;
+    return g_windowSeen && IsSight(sight) ? &g_window : nullptr;
+}
+
 void NightVision::Scope::SetFitted(Module module) { g_fitted = module; }
+
+NightVision::Module NightVision::Scope::FittedNow() { return g_fitted; }
 
 NightVision::Screen::Lens NightVision::Scope::FrameLens() { return With(g_drawn); }
 
