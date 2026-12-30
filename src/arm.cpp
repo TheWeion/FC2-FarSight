@@ -3,8 +3,11 @@
 #include "arm.h"
 
 #include "arm_pose.h"
+#include "handling.h"
 #include "player.h"
 #include "worn.h"
+#include "worn_data.h"
+#include "worn_pose.h"
 
 #include <algorithm>
 #include <atomic>
@@ -111,7 +114,7 @@ namespace {
     // Aiming Overhaul moves the camera off its bone as he leans, and all else on that bone with the arms besides, as when the gun
     // is low after a sprint. So the view is where the camera was put: the bone then, the camera, and how many frames ago.
     std::atomic<const uint8_t*> g_cameraBinding = nullptr;
-    std::atomic<const uint8_t*> g_own[2] = {}; // the piece of housing he sees, which belongs to the view and not to the arms
+    std::atomic<const uint8_t*> g_own[4] = {}; // the piece of housing he sees and what he has in his hand, which belong to the view and not to the arms
     Matrix g_viewBone, g_viewCamera;
     int g_viewAge = 100;
     Matrix g_paper; // where the left hand would have the paper, now that the right one has it alone
@@ -248,7 +251,7 @@ namespace {
             g_viewBone = Posed(g_camera);
             ArmPose::Along(placed, matrix, kNowhere, g_viewCamera.m);
             g_viewAge = 0;
-        } else if (g_bones != nullptr && bone == g_camera && (child == g_own[0] || child == g_own[1])) {
+        } else if (g_bones != nullptr && bone == g_camera && std::find(std::begin(g_own), std::end(g_own), child) != std::end(g_own)) {
             ArmPose::Times(View().m, matrix, placed);
         }
     }
@@ -338,6 +341,9 @@ void NightVision::Arm::Update(const Controls& controls) {
     float eyes[16] = {};
     ArmPose::Housing housing;
     const bool seen = pawn != nullptr && !Player::FirstPerson(pawn) && Worn::Eyes(pawn, controls.wearing, eyes, housing);
+    if (!seen && controls.wearing != kNone && controls.stow > 0.0f) {
+        housing = Worn::InHand(housing, controls.wearing, controls.stow);
+    }
     const float (&at)[3] = seen ? control.at : control.own;
     const ArmPose::Vec turned = seen ? ArmPose::Vec{} : ArmPose::Vec{control.turned[0], control.turned[1], control.turned[2]};
     uint8_t* camera = g_playerCamera ? g_playerCamera() : nullptr;
@@ -355,7 +361,8 @@ void NightVision::Arm::Update(const Controls& controls) {
     g_viewAge++;
     g_seen = seen;
     std::copy_n(eyes, 16, g_eyes);
-    g_motion = {g_motion.held, shown, controls.lowered, control.knob, {at[0], at[1], at[2]}, controls.across, controls.press, turned, housing};
+    g_motion = {g_motion.held, shown, controls.lowered, control.knob, {at[0], at[1], at[2]}, controls.across, controls.press, turned, housing,
+                HandlingOf(controls.wearing).manner, controls.latched, controls.seated < 1.0f ? controls.seated : 0.0f, controls.stow};
 }
 
 void NightVision::Arm::Unload() {

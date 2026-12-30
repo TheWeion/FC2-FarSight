@@ -1,5 +1,7 @@
 #include "controls.h"
 
+#include "handling.h"
+
 #include <algorithm>
 
 namespace NightVision {
@@ -41,17 +43,36 @@ namespace {
     }
 }
 
+void Controls::Wear(Device device, float from) {
+    wearing = device;
+    stow = from;
+    lowered = latched = 0.0f;
+    seated = 1.0f;
+    if (device != kNone) {
+        mode = FirstMode(device);
+        palette = Palette::WhiteHot;
+    }
+}
+
 Controls::Event Controls::Tick(float seconds, const Keys& keys, uint32_t carried) {
     Event event = Event::None;
     if (!Carries(carried, chosen)) {
         chosen = Next(carried, kNone, -1); // the best one left
     }
-    if (!Carries(carried, wearing)) {
+    down = down && chosen != kNone;
+    if (wearing != kNone && !Carries(carried, wearing)) {
         // Dropped off the head: there is nothing left to swing up.
-        wearing = kNone;
+        Wear(kNone, 0.0f);
         down = false;
-        lowered = press = 0.0f;
+        press = 0.0f;
         presses = 0;
+    }
+    if (played < kSettled) {
+        // A save does not tell which pair was on, so it is the best one, without a word.
+        if (wearing == kNone && chosen != kNone && !keys.goggles && !was) {
+            Wear(chosen, 0.0f);
+        }
+        played += keys.playing ? seconds : 0.0f;
     }
     if (!keys.playing) {
         // What was held when a menu came up is let go of, and nothing comes of it.
@@ -97,22 +118,31 @@ Controls::Event Controls::Tick(float seconds, const Keys& keys, uint32_t carried
     was = keys.goggles;
 
     const float moved = seconds * keys.pace;
-    const bool swap = wearing != chosen;
+    const bool left = stow >= 1.0f && !down; // thought better of with the hand in the bag, which comes out empty
+    if (left && reach <= 0.0f) {
+        Wear(kNone, 0.0f);
+    }
+    const bool swap = down && wearing != chosen;
     const float goal = down && !swap ? 1.0f : 0.0f;
-    const bool moving = lowered != goal || (swap && down);
+    const bool moving = lowered != goal || swap || (stow > 0.0f && !left);
     if (moving) {
         presses = press > 0.0f ? 1 : 0;
     } else if (keys.palette && !picking && lowered >= 1.0f && (SpecOf(wearing).modes & Has(Mode::Thermal)) != 0) {
         presses = std::min(presses + 1, kMostPresses);
     }
-    const bool wanted = moving || presses > 0;
+    const bool wanted = moving || presses > 0 || seated < 1.0f;
+    const auto bagged = [](Device device) { return 1.0f + kRummage / HandlingOf(device).stow; };
     if (reach <= 0.0f) {
         going = -1.0f;
+        latched = 0.0f;
         across = presses > 0 ? 1.0f : 0.0f;
     }
     // Not for ever, should the game call something busy that never ends.
     waited = wanted && reach <= 0.0f && keys.busy ? waited + moved : 0.0f;
     if (!wanted || reach > 0.0f || !keys.busy || waited > kMostWait) {
+        if (swap && wearing == kNone) {
+            Wear(chosen, bagged(chosen));
+        }
         reach = std::clamp(reach + (wanted ? moved : -moved) / kReach, 0.0f, 1.0f);
     }
     if (reach >= 1.0f && wanted) {
@@ -130,18 +160,41 @@ Controls::Event Controls::Tick(float seconds, const Keys& keys, uint32_t carried
             presses--;
             pressed++;
         }
-    } else if (reach >= 1.0f && across <= 0.0f && lowered != goal) {
-        if (event == Event::None && goal != going) {
-            event = goal > 0.0f ? Event::FlipDown : Event::FlipUp;
+    } else if (reach >= 1.0f && across <= 0.0f && wanted) {
+        const Handling& on = HandlingOf(wearing);
+        const auto say = [&](Event what) { event = event == Event::None ? what : event; };
+        if (seated < 1.0f) {
+            seated = std::min(seated + moved / on.seat, 1.0f);
+        } else if (swap && lowered <= 0.0f) {
+            if (stow <= 0.0f) {
+                say(Event::TakeOff);
+            }
+            stow = std::max(stow, std::min(stow + moved / on.stow, 1.0f));
+            if (stow >= 1.0f) {
+                Wear(chosen, bagged(chosen));
+            }
+        } else if (stow > 0.0f) {
+            const bool in = stow >= 1.0f;
+            stow = std::max(stow - moved / on.stow, 0.0f);
+            if (in && stow < 1.0f) {
+                say(Event::PutOn);
+            }
+        } else if (lowered != goal) {
+            if (goal != going) {
+                say(goal > 0.0f ? Event::FlipDown : Event::FlipUp);
+            }
+            going = goal;
+            if ((lowered <= 0.0f || lowered >= 1.0f) && latched < 1.0f && on.latch > 0.0f) {
+                latched = std::min(latched + moved / on.latch, 1.0f);
+            } else {
+                const float step = moved / on.flip * SwingRate(on, lowered);
+                lowered = std::clamp(lowered + (goal > 0.0f ? step : -step), 0.0f, 1.0f);
+                if (lowered == goal) {
+                    latched = 0.0f;
+                    seated = goal > 0.0f && on.seat > 0.0f ? 0.0f : 1.0f;
+                }
+            }
         }
-        going = goal;
-        const float step = moved / kFlip;
-        lowered = std::clamp(lowered + (goal > 0.0f ? step : -step), 0.0f, 1.0f);
-    }
-    if (swap && lowered <= 0.0f && chosen != kNone) {
-        wearing = chosen;
-        mode = FirstMode(chosen);
-        palette = Palette::WhiteHot;
     }
     // With no goggles before the eyes the key is the gun's own, which has white hot and black hot.
     if (keys.palette && !picking && lowered <= 0.0f && keys.sight) {

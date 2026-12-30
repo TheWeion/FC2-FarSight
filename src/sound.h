@@ -5,7 +5,7 @@
 
 namespace NightVision::Sound {
 
-enum class Cue : uint8_t { FlipDown, FlipUp, PowerOn, PowerOff, Shutter, Click, Move, Drop, Fit, Count };
+enum class Cue : uint8_t { FlipDown, FlipUp, TakeOff, PutOn, PowerOn, PowerOff, Shutter, Click, Move, Drop, Fit, Count };
 
 bool Install();
 void SetOn(bool on);

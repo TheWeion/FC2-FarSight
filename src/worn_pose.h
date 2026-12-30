@@ -24,6 +24,13 @@ inline ArmPose::Housing HousingOf(const Hinge& hinge) {
     return {from(hinge.place), from(hinge.side), hinge.up};
 }
 
+// The one its wearer sees over his view, `drawn` there, as he takes the pair off or puts it on: in his hand it is the real one.
+inline ArmPose::Housing InHand(const ArmPose::Housing& drawn, Device device, float stow) {
+    const ArmPose::Housing real = HousingOf(kHinges[static_cast<size_t>(device)]);
+    const float share = ArmPose::Smooth(stow / 0.2f);
+    return {ArmPose::Mix(drawn.hinge, real.hinge, share), ArmPose::Mix(drawn.side, real.side, share), drawn.up + (real.up - drawn.up) * share};
+}
+
 // The housing's matrix in the Head bone's space, `lowered` of the way down: turned up about its hinge and shifted, in
 // the model's axes, and then as `head` puts the model on the bone.
 inline void OpticMatrix(const float (&place)[3], float up, const float (&lift)[3], const float (&head)[16], float lowered, float (&out)[16]) {
@@ -38,6 +45,27 @@ inline void OpticMatrix(const float (&place)[3], float up, const float (&lift)[3
     SetRow(out, 3, onHead(hinge - turn(hinge) + Vec{lift[0], lift[1], lift[2]} * raised) + Row(head, 3));
     out[3] = out[7] = out[11] = 0.0f;
     out[15] = 1.0f;
+}
+
+// A worn model as its wearer would see it, in his view's axes.
+inline void Seen(float (&out)[16]) {
+    for (int i = 0; i < 16; i++) {
+        out[i] = i % 5 == 0 ? 1.0f : 0.0f;
+    }
+    ArmPose::SetRow(out, 3, {-kEyes[0], -kEyes[1], -kEyes[2]});
+}
+
+// Moves a pair, or a part of it, as far as it is on its way to the bag, by the eyes of its wearer in the same space.
+inline void Carried(const float (&eyes)[16], const ArmPose::Manner& how, float stow, float (&at)[16]) {
+    using namespace ArmPose;
+    if (stow <= 0.0f) {
+        return;
+    }
+    const Carry bag = ToBag(eyes, how, stow);
+    for (int i = 0; i < 3; i++) {
+        SetRow(at, i, bag.turn(Row(at, i)));
+    }
+    SetRow(at, 3, bag.turn(Row(at, 3) - Row(eyes, 3)) + Row(eyes, 3) + bag.shift);
 }
 
 // Where a pair's button or knob is on its housing once `turns` presses are done and another has got so far.

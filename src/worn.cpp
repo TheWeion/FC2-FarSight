@@ -1,6 +1,7 @@
 #include "worn.h"
 
 #include "attachment.h"
+#include "handling.h"
 #include "player.h"
 #include "worn_data.h"
 #include "worn_pose.h"
@@ -31,10 +32,12 @@ namespace {
         {"NightVision.Worn_psq20_band", "NightVision.Worn_psq20_optic", "NightVision.Worn_psq20_mount", "NightVision.Worn_psq20_switch"},
     };
     static_assert(std::size(kModels) == kDevices && std::size(Worn::kHinges) == kDevices);
+    constexpr float kView[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
     constexpr uint32_t kHeadBone = FCSE::Crc32("Head"), kCameraBone = FCSE::Crc32("Camera");
 
     Attachment g_band, g_optic, g_control;
     Attachment g_own, g_ownControl;
+    Attachment g_heldBand, g_heldOptic; // on their way between the bag and his head, as he sees them
     float g_working = 0.0f;
     bool g_warned = false;
 
@@ -104,6 +107,19 @@ namespace {
         ShowOwn(g_own, player, models.own, ownMount, g_working > 0.0f);
         ShowOwn(g_ownControl, player, models.control, ownControl, g_working > 0.0f);
 
+        // In the bag nothing of them is seen. Made as soon as the hand goes for them.
+        const bool out = controls.stow > 0.0f && controls.stow < 1.0f;
+        const Worn::Hinge& hinge = Worn::kHinges[worn ? static_cast<size_t>(controls.wearing) : 0];
+        const ArmPose::Manner& manner = HandlingOf(controls.wearing).manner;
+        const bool held = own && (controls.stow > 0.0f || (controls.down && controls.chosen != controls.wearing));
+        float heldBand[16] = {}, heldOptic[16] = {};
+        Worn::Seen(heldBand);
+        Worn::OpticMatrix(hinge.place, hinge.up, hinge.lift, heldBand, 0.0f, heldOptic);
+        Worn::Carried(kView, manner, controls.stow, heldBand);
+        Worn::Carried(kView, manner, controls.stow, heldOptic);
+        ShowOwn(g_heldBand, held ? player : nullptr, models.band, heldBand, out);
+        ShowOwn(g_heldOptic, held ? player : nullptr, models.optic, heldOptic, out);
+
         // Made only once he is seen from outside, and from then on hidden, not unmade, as he looks through his own eyes.
         const bool made = seen || (worn && g_band.Entity() != nullptr);
         const Worn::Wearer* wearer = made ? WearerOf(pawn) : nullptr;
@@ -112,14 +128,18 @@ namespace {
         }
         float band[16] = {}, optic[16] = {}, switched[16] = {};
         if (wearer != nullptr) {
-            const Worn::Hinge& hinge = Worn::kHinges[static_cast<size_t>(controls.wearing)];
             Worn::Shifted(Worn::kHead, wearer->shift, band);
             Worn::OpticMatrix(hinge.place, hinge.up, hinge.lift, band, controls.lowered, optic);
+            float eyes[16];
+            Worn::Eyes(wearer->shift, eyes);
+            Worn::Carried(eyes, manner, controls.stow, band);
+            Worn::Carried(eyes, manner, controls.stow, optic);
             ArmPose::Times(pressed, optic, switched);
         }
-        Show(g_band, player, models.band, band, seen);
-        Show(g_optic, player, models.optic, optic, seen);
-        Show(g_control, player, models.control, switched, seen);
+        const bool there = seen && controls.stow < 1.0f;
+        Show(g_band, player, models.band, band, there);
+        Show(g_optic, player, models.optic, optic, there);
+        Show(g_control, player, models.control, switched, there);
     }
 }
 
@@ -132,7 +152,9 @@ void NightVision::Worn::Update(const Controls& controls) {
 
 float NightVision::Worn::Working() { return g_working; }
 
-std::array<const uint8_t*, 2> NightVision::Worn::OwnBindings() { return {g_own.Binding(), g_ownControl.Binding()}; }
+std::array<const uint8_t*, 4> NightVision::Worn::OwnBindings() {
+    return {g_own.Binding(), g_ownControl.Binding(), g_heldBand.Binding(), g_heldOptic.Binding()};
+}
 
 bool NightVision::Worn::Eyes(const uint8_t* pawn, Device device, float (&eyes)[16], ArmPose::Housing& housing) {
     const Wearer* wearer = device != kNone ? WearerOf(pawn) : nullptr;
@@ -145,7 +167,7 @@ bool NightVision::Worn::Eyes(const uint8_t* pawn, Device device, float (&eyes)[1
 }
 
 void NightVision::Worn::Unload() {
-    for (Attachment* one : {&g_band, &g_optic, &g_control, &g_own, &g_ownControl}) {
+    for (Attachment* one : {&g_band, &g_optic, &g_control, &g_own, &g_ownControl, &g_heldBand, &g_heldOptic}) {
         one->Forget();
     }
     g_working = 0.0f;

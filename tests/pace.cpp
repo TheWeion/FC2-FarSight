@@ -10,6 +10,8 @@
 #include <cstdio>
 #include <map>
 
+bool NightVision::Scope::Selecting() { return false; }
+
 namespace {
     uint8_t* g_base = nullptr;
     std::map<uint32_t, AnimateFn> g_detours;

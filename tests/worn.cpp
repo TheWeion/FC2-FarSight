@@ -15,12 +15,12 @@ namespace {
         uint8_t entity[4] = {};
         bool loaded = false;
     };
-    Slot g_slots[5];
+    Slot g_slots[7];
     uint8_t g_playerEntity[4], g_pawn[0x20], g_data[0x600], g_graphic[0x40], g_model[0x40], g_helper[0x20], g_geometry[0x20];
     uint8_t* g_pawnNow = g_pawn;
     uint8_t* g_models[2] = {nullptr, g_model};
     size_t Index(const Attachment* attachment) {
-        const Attachment* const all[] = {&g_band, &g_optic, &g_control, &g_own, &g_ownControl};
+        const Attachment* const all[] = {&g_band, &g_optic, &g_control, &g_own, &g_ownControl, &g_heldBand, &g_heldOptic};
         return static_cast<size_t>(std::find(std::begin(all), std::end(all), attachment) - std::begin(all));
     }
     Slot& Of(const uint8_t* entity) {
@@ -33,6 +33,7 @@ namespace {
 Attachment::Attachment() = default;
 bool Attachment::Install() { return true; }
 void Attachment::Forget() { g_slots[Index(this)] = {}; }
+const uint8_t* Attachment::Binding() const { return nullptr; }
 uint8_t* Attachment::Entity() const { return g_slots[Index(this)].loaded ? g_slots[Index(this)].entity : nullptr; }
 void Attachment::SetVisible(uint8_t* entity, bool visible) { Of(entity).visible = visible; }
 void Attachment::DrawAs(uint8_t*, uint8_t* entity) { Of(entity).visible = true; }
@@ -44,6 +45,7 @@ uint8_t* Attachment::Show(uint8_t* parent, const char* archetype, uint32_t bone,
     }
     assert(bone == (Index(this) < 3 ? FCSE::Crc32("Head") : FCSE::Crc32("Camera")));
     slot.loaded = slot.archetype == archetype; // the frame after it is asked for
+    slot.visible &= slot.loaded;
     slot.archetype = archetype;
     std::copy_n(matrix + 12, 3, slot.place);
     std::copy_n(matrix + 4, 3, slot.ahead);
@@ -111,6 +113,41 @@ int main() {
     controls.across = 1.0f;
     update(Device::Gen3, 1.0f);
     assert(g_slots[3].archetype == nullptr && g_slots[4].archetype == nullptr && Worn::Working() == 0.0f);
+    // Off to the bag: made as his hand sets out, seen in it on the way and no longer in the bag, where they are changed.
+    controls.across = 0.0f;
+    controls.down = true;
+    controls.chosen = Device::Gen2;
+    update(Device::Gen3, 1.0f);
+    update(Device::Gen3, 1.0f);
+    assert(g_slots[5].loaded && g_slots[6].loaded && !g_slots[5].visible && !g_slots[6].visible);
+    const float above = g_slots[6].place[2];
+    controls.stow = 0.8f;
+    update(Device::Gen3, 0.0f);
+    assert(std::string(g_slots[6].archetype) == "NightVision.Worn_pvs7_optic" && g_slots[5].visible && g_slots[6].visible && g_slots[6].place[2] < above - 0.2f);
+    controls.stow = 1.2f;
+    update(Device::Gen2, 0.0f);
+    assert(std::string(g_slots[6].archetype) == "NightVision.Worn_pvs5_optic" && !g_slots[5].visible && !g_slots[6].visible);
+    controls.stow = 0.4f;
+    update(Device::Gen2, 0.0f);
+    assert(std::string(g_slots[6].archetype) == "NightVision.Worn_pvs5_optic" && g_slots[5].visible && g_slots[6].visible);
+    // Others see the very same on him: from his head, and gone in the bag.
+    View(false);
+    controls.stow = 0.0f;
+    update(Device::Gen2, 0.0f);
+    update(Device::Gen2, 0.0f);
+    const float onHead = g_slots[0].place[0];
+    assert(g_slots[0].visible && g_slots[1].visible && g_slots[5].archetype == nullptr);
+    controls.stow = 0.9f;
+    update(Device::Gen2, 0.0f);
+    assert(g_slots[0].visible && g_slots[1].visible && g_slots[0].place[0] < onHead - 0.3f); // the bone's own x runs up
+    controls.stow = 1.1f;
+    update(Device::Gen2, 0.0f);
+    assert(!g_slots[0].visible && !g_slots[1].visible);
+    controls.stow = 0.0f;
+    controls.wearing = Device::Gen2;
+    View(true);
+    update(Device::Gen2, 1.0f);
+    assert(g_slots[5].archetype == nullptr && g_slots[6].archetype == nullptr);
     update(kNone, 0.0f);
     assert(g_slots[0].archetype == nullptr && g_slots[1].archetype == nullptr);
     std::puts("worn: ok");

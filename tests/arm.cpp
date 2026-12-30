@@ -1,8 +1,9 @@
 // The arm that reaches for the goggles: tests/run.sh. With a skeleton's file it poses that one instead, for a picture:
-// arm <in> <out> <own|worn> <gun|paper|wheel> <device> <reach> <lowered> <across> <press> [shift ahead, up], the file a count, then
+// arm <in> <out> <own|worn> <gun|paper|wheel> <device> <reach> <lowered> <across> <press> [shift ahead, up,
+// latched, seated, stow], the file a count, then
 // each bone's name's length, name, parent and matrix.
 #include "arm_pose.h"
-#include "devices.h"
+#include "handling.h"
 #include "worn_pose.h"
 
 #undef NDEBUG
@@ -60,7 +61,14 @@ namespace {
         if (own) {
             motion.turned = {control.turned[0], control.turned[1], control.turned[2]};
         }
+        motion.manner = NightVision::HandlingOf(device).manner;
+        motion.latched = number(12);
+        motion.seated = number(13);
+        motion.stow = number(14);
         Bone camera = bones[find("Camera")];
+        if (own && motion.stow > 0.0f) {
+            motion.housing = NightVision::Worn::InHand(motion.housing, device, motion.stow);
+        }
         if (!own) {
             const float shift[3] = {0, number(10), number(11)};
             float eyes[16];
@@ -69,7 +77,25 @@ namespace {
             motion.housing = NightVision::Worn::HousingOf(NightVision::Worn::kHinges[std::atoi(argv[5])]);
         }
         Reach(arms, Limbs(arms[0], count, parent), Limbs(arms[1], count, parent), camera.m, motion, [&](int i) { return bones[i].m; });
-        std::ofstream(argv[2], std::ios::binary).write(reinterpret_cast<const char*>(bones.data()), static_cast<std::streamsize>(count * sizeof(Bone)));
+        // And after the bones the pair itself, straps and housing, where he sees it in his hand or others on him.
+        const NightVision::Worn::Hinge& hinge = NightVision::Worn::kHinges[std::atoi(argv[5])];
+        const float shift[3] = {0, number(10), number(11)};
+        float eyes[16], band[16], optic[16];
+        if (own) {
+            std::copy_n(Bone().m, 16, eyes);
+            NightVision::Worn::Seen(band);
+        } else {
+            NightVision::Worn::Eyes(shift, eyes);
+            NightVision::Worn::Shifted(NightVision::Worn::kHead, shift, band);
+        }
+        NightVision::Worn::OpticMatrix(hinge.place, hinge.up, hinge.lift, band, own ? 0.0f : motion.lowered, optic);
+        for (const auto* part : {&band, &optic}) {
+            float at[16];
+            std::copy_n(*part, 16, at);
+            NightVision::Worn::Carried(eyes, motion.manner, motion.stow, at);
+            Times(at, own ? camera.m : bones[find("Head")].m, bones.emplace_back().m);
+        }
+        std::ofstream(argv[2], std::ios::binary).write(reinterpret_cast<const char*>(bones.data()), static_cast<std::streamsize>(bones.size() * sizeof(Bone)));
         return 0;
     }
 }
@@ -237,6 +263,42 @@ int main(int argc, char** argv) {
             const Vec grip = Row(hand, 3) + Row(hand, 0) * 0.095f + Row(hand, 1) * 0.040f;
             assert(Near(grip, side, 0.006f) || Length(Row(hand, 3) - Row(now[arms[0].upper].m, 3)) > 0.5f);
         }
+        // Each pair in its own manner: the hand takes hold where it should, keeps hold all the way to the bag, and nothing jumps.
+        const Manner& how = NightVision::kHandling[device].manner;
+        std::vector<Bone> last;
+        Vec kept{};
+        float opened = 0.0f;
+        for (int step = 0; step <= 500; step++) {
+            const auto part = [&](int from) { return std::clamp(static_cast<float>(step - from) / 100.0f, 0.0f, 1.0f); };
+            const float stow = 1.3f * (1.0f - part(100));
+            std::vector<Bone> now = posed;
+            Reach(arms, left, right, view, {Held::Gun, part(0), part(300), false, {}, 0.0f, 0.0f, {}, NightVision::Worn::HousingOf(hinge), how, part(200), part(400), stow},
+                  [&](int i) { return now[i].m; });
+            float optic[16], turned[16];
+            NightVision::Worn::OpticMatrix(hinge.place, hinge.up, hinge.lift, band, part(300), optic);
+            NightVision::Worn::Carried(eyes, how, stow, optic);
+            Times(optic, skull.m, turned);
+            const Vec side = from(turned, {hinge.side[0], hinge.side[1], hinge.side[2]});
+            const float* hand = now[arms[0].hand].m;
+            const Vec off = Row(hand, 3) + Row(hand, 0) * 0.095f + Row(hand, 1) * 0.040f - side;
+            const bool whole = Length(Row(hand, 3) - Row(now[arms[0].upper].m, 3)) < 0.5f;
+            if (step >= 100 && whole) {
+                // Within a thumb's width of where it is taken, but for the moment it is worked or set.
+                assert(Length(off) < Length(how.at) + (step <= 200 || step == 300 || step == 400 || step == 500 ? 0.006f : 0.05f));
+                kept = off;
+            }
+            for (int i = 0; i < count && !last.empty(); i++) {
+                assert(Near(Row(now[i].m, 3), Row(last[i].m, 3), 0.05f));
+                assert(Near(Cross(Row(now[i].m, 0), Row(now[i].m, 1)), Row(now[i].m, 2), 3e-3f));
+            }
+            const float open = -Length(Row(now[arms[0].digits[1][2]].m, 3) - Row(now[arms[0].digits[0][2]].m, 3));
+            opened = step == 100 ? open : opened;
+            if (step == 170) {
+                assert(open != opened); // the hand is open in the bag and shut on them out of it
+            }
+            last = now;
+        }
+        assert(Length(kept) > 0.0f);
         if (static_cast<NightVision::Device>(device) >= NightVision::Device::ThermalLow) {
             const std::vector<Bone> now = reached(1.0f, 1.0f, control.knob ? 0.0f : 0.5f);
             assert(Near(Row(now[arms[0].digits[1][2]].m, 3), from(view, at), 0.07f)); // the joint before its tip

@@ -2,8 +2,26 @@
 
 ## The hands
 
-`src/controls.cpp` first brings the hand to the goggles (0.5 s), then swings them (0.55 s), then lets the hand go back. Pressed
-again on the way, they turn back with the hand still on them.
+`src/controls.cpp` first brings the hand to the goggles (0.5 s), then swings them, then lets the hand go back. Pressed again on the
+way, they turn back with the hand still on them.
+
+How each pair is handled is in `src/handling.h`, one entry for each, and `tools/make_sounds.py` takes the seconds from there too. They are
+estimates (e) after how the real ones are built:
+
+| Pair | Catch | Swing | Set before the eyes | To or from the bag |
+|---|---|---|---|---|
+| PNV-57E | - | 0.80 s, falling at the end: the whole hand is round it | a ring turned to focus, 0.40 s | 0.80 s |
+| AN/PVS-5 | - | 0.68 s, drawn down the brow from beneath | pressed to the face, 0.34 s | 0.75 s |
+| AN/PVS-7D | a finger on the mount, 0.22 s | 0.56 s | - | 0.60 s |
+| AN/PVS-15 | the lever pinched, 0.16 s | 0.42 s | the left tube moved over to the eye, 0.36 s | 0.60 s |
+| X200xp | - | 0.34 s, flicked with the fingers' ends | - | 0.45 s |
+| Renegade-320 | - | 0.66 s, stiff, in two pushes | slid back to the eye, 0.30 s | 0.50 s |
+| AN/PSQ-20 | a lever, 0.18 s | 0.50 s, the hand coming across | its ring turned to focus, 0.44 s | 0.60 s |
+
+Another pair chosen, the first swings up, comes off the head and goes into a bag at the left hip; after 0.25 s in there the next comes out,
+goes on and swings down (`stow` in `Controls`, `ToBag` in `src/arm_pose.h`). So does the first pair after one was dropped or bought. A save
+does not tell which pair was on, so for three seconds after it is loaded the best one is simply on his head, up. Pressed again on the way, a
+pair in the hand goes on the head and stays up; with the hand still in the bag, it comes back empty.
 
 `]` brings the hand up the same way, then over to what changes the picture (0.22 s), and works it (0.36 s): the rubber button on top of
 the X200xp and the Renegade-320, the knob on the right of the AN/PSQ-20, as `ControlOf` in `src/devices.h` has them and `art/devices.py`
@@ -55,7 +73,8 @@ names each map it stopped for, once: `the goggles' keys rest while the game's ke
 the player is seen from outside (`0x80` in the pawn's effective flags is his own view). In his own view they are hidden. A pair that
 changes its picture has a third, `_switch`, its button or knob. He sees that himself too, on `_mount`, a piece of the housing: two more,
 bound to the bone `Camera` and turned toward him, shown only while his hand is over at it. The dark beside the picture is lit softly
-there meanwhile (`work` in `light_eyepiece_ps.hlsl`), or he would see none of it. The
+there meanwhile (`work` in `light_eyepiece_ps.hlsl`), or he would see none of it. On the way to the bag and back he sees the harness and the
+housing in his hand, two more on the bone `Camera`, moved by the same `Carried` as those on his head and as the hand itself. The
 housing turns about its hinge as the goggles are lowered; the hinges are in `src/worn_data.h`, which `art/` writes.
 
 The models fit one head, and each of the nine playable characters' brows is up to 16 mm from it: `kWearers` has the shifts, found by the

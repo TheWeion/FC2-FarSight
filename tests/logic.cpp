@@ -1,10 +1,12 @@
 // The logic that needs no game. tests/run.sh
 #include "controls.h"
+#include "handling.h"
 #include "weather.h"
 
 #undef NDEBUG
 #include <cassert>
 #include <cstdio>
+#include <vector>
 
 using namespace NightVision;
 using Event = Controls::Event;
@@ -20,7 +22,69 @@ static Event Run(Controls& c, uint32_t carried, float seconds, Keys keys = {}) {
     return last;
 }
 
+// Every pair's own seconds, and nothing that jumps, whatever is pressed on the way.
+static void CheckHandling() {
+    for (size_t i = 0; i < kDevices; i++) {
+        const Device device = static_cast<Device>(i), other = static_cast<Device>((i + 1) % kDevices);
+        const Handling& on = HandlingOf(device);
+        const uint32_t both = Bit(device) | Bit(other);
+        // A swing takes what it should, and no two pairs are handled alike.
+        float lowered = 0.0f, seconds = 0.0f;
+        for (; lowered < 1.0f; seconds += 0.001f) {
+            lowered += 0.001f / on.flip * SwingRate(on, lowered);
+        }
+        assert(std::fabs(seconds - on.flip) < 0.02f);
+        for (size_t j = 0; j < i; j++) {
+            assert(kHandling[j].flip != on.flip && (kHandling[j].manner.palm.x != on.manner.palm.x || kHandling[j].manner.at.x != on.manner.at.x));
+        }
+        // From one to the other: up, off the head, into the bag, out of it, on, and down; and set before the eyes last of all.
+        Controls c;
+        Run(c, both, 0.1f);
+        c.chosen = device;
+        c.wearing = other;
+        c.down = true;
+        c.lowered = 1.0f;
+        std::vector<Event> told;
+        Controls last = c;
+        float took = 0.0f;
+        for (; took < 9.0f && !(c.wearing == device && c.lowered >= 1.0f && c.reach <= 0.0f); took += 0.01f) {
+            const Event event = c.Tick(0.01f, {}, both);
+            if (event != Event::None) {
+                told.push_back(event);
+            }
+            // They change only in the bag, and move only in the hand.
+            assert(c.wearing == last.wearing || (last.stow > 0.9f && c.stow > 1.0f && c.lowered == 0.0f));
+            assert(std::fabs(c.lowered - last.lowered) < 0.06f && (c.wearing != last.wearing || std::fabs(c.stow - last.stow) < 0.03f));
+            assert(c.reach >= 1.0f || (c.stow == last.stow && c.lowered == last.lowered));
+            assert(c.stow == 0.0f || c.lowered == 0.0f);
+            last = c;
+        }
+        assert((told == std::vector{Event::FlipUp, Event::TakeOff, Event::PutOn, Event::FlipDown}) && c.seated == 1.0f && c.stow == 0.0f);
+        const Handling& off = HandlingOf(other);
+        const float due = 2 * Controls::kReach + off.latch + off.flip + off.stow + Controls::kRummage + on.stow + on.latch + on.flip + on.seat;
+        assert(std::fabs(took - due) < 0.15f);
+        // Tapped again at any moment of putting them on, they end where they were told, with no jump.
+        for (float at = 0.05f; at < due; at += 0.05f) {
+            Controls back;
+            back.played = Controls::kSettled;
+            back.down = true;
+            Run(back, Bit(device), at);
+            Run(back, Bit(device), 0.05f, {.goggles = true});
+            Controls before = back;
+            for (int step = 0; step < 600; step++) {
+                back.Tick(0.01f, {}, Bit(device));
+                assert(std::fabs(back.lowered - before.lowered) < 0.06f && back.seated >= before.seated - (back.lowered >= 1.0f && before.lowered < 1.0f ? 1.0f : 0.0f));
+                assert(back.stow <= before.stow || before.wearing == kNone);
+                assert(before.reach <= 0.0f || before.wearing == back.wearing);
+                before = back;
+            }
+            assert(back.reach == 0.0f && back.lowered == 0.0f && back.stow == 0.0f);
+        }
+    }
+}
+
 int main() {
+    CheckHandling();
     // Clear air by day and by night, and rain as it was before there was any other weather.
     const auto near = [](float a, float b) { return std::fabs(a - b) < 0.002f; };
     const Levels noon = LevelsAt(14.5f, {}), night = LevelsAt(2.5f, {}), rain = LevelsAt(14.5f, {1, 1, 1});
@@ -53,7 +117,7 @@ int main() {
     Run(hand, two, 0.1f);
     Run(hand, two, 0.1f, hold);
     assert(Run(hand, two, 0.35f) == Event::None && hand.reach > 0.5f && hand.lowered == 0.0f);
-    assert(Run(hand, two, 0.2f) == Event::FlipDown && hand.reach == 1.0f && hand.lowered > 0.0f);
+    assert(Run(hand, two, 0.25f) == Event::FlipDown && hand.reach == 1.0f && hand.lowered > 0.0f);
     // Pressed again half way, they turn back with the hand still on them.
     Run(hand, two, 0.05f, hold);
     assert(Run(hand, two, 0.05f) == Event::FlipUp && hand.reach == 1.0f);
@@ -80,6 +144,14 @@ int main() {
     Run(stuck, two, 0.1f);
     Run(stuck, two, 0.1f, hold);
     assert(Run(stuck, two, 20.0f, busy) == Event::FlipDown && stuck.lowered == 1.0f);
+    // So it is for a pair still in the bag, unless that is dropped meanwhile.
+    Controls bagged;
+    bagged.played = Controls::kSettled;
+    Run(bagged, two, 0.1f, hold);
+    assert(Run(bagged, two, 1.0f, busy) == Event::None && bagged.down && bagged.reach == 0.0f);
+    Controls lost = bagged;
+    assert(Run(bagged, two, 5.0f) == Event::FlipDown && bagged.lowered == 1.0f);
+    assert(Run(lost, 0, 5.0f) == Event::None && lost.wearing == kNone && lost.reach == 0.0f && lost.lowered == 0.0f);
     // Four palettes and round again. The hand goes to the button first, and back.
     assert(Run(c, two, 0.4f, {.palette = true}) == Event::None && c.palette == Palette::WhiteHot && c.reach > 0.7f && c.across == 1.0f);
     assert(Run(c, two, 1.0f) == Event::Palette && c.palette == Palette::BlackHot && c.reach < 1.0f && c.press == 0.0f);
@@ -119,7 +191,7 @@ int main() {
     assert(Run(c, two, 0.5f, hold) == Event::Open && c.picking && c.down);
     assert(c.Tick(0.01f, {.goggles = true, .step = 1}, two) == Event::Move && c.pick == Device::Gen1);
     assert(c.Tick(0.01f, {}, two) == Event::Choose && c.chosen == Device::Gen1);
-    Run(c, two, 2.5f);
+    Run(c, two, 5.0f);
     assert(c.wearing == Device::Gen1 && c.lowered == 1.0f && c.mode == Mode::NightVision);
     // The wheel turned with the key just down opens it too, one on already, and what is then let go of is no tap.
     Controls quick = c;
@@ -139,7 +211,10 @@ int main() {
     Controls f;
     const uint32_t fusion = Bit(Device::Fusion);
     Run(f, fusion, 0.1f, hold);
-    Run(f, fusion, 1.5f);
+    // The first one he gets is not on his head, but in the bag.
+    assert(f.wearing == kNone);
+    Run(f, fusion, 4.0f);
+    assert(f.wearing == Device::Fusion && f.lowered == 1.0f && f.reach == 0.0f);
     // With none on, the key is a thermal sight's, if there is one.
     Controls bare;
     assert(Run(bare, 0, 0.01f, {.palette = true}) == Event::None);

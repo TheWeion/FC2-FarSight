@@ -88,6 +88,7 @@ int main() { CheckShaders(); }
 
 #include "engine.h"
 #include "goggles.h"
+#include "handling.h"
 #include "heat.h"
 #include "scope_frame.h"
 #include "scope_rules.h"
@@ -649,12 +650,13 @@ int main(int argc, char** argv) {
         if (part(2)) {
             for (const Device device : {Device::Gen1, Device::Gen3Dual, Device::ThermalHigh}) {
                 const std::string name = to + "swing-" + names[static_cast<size_t>(device)];
+                const float flip = HandlingOf(device).flip;
                 const auto swing = [&](Screen::Look& look, float at) {
-                    look.lowered = (std::min)(at / Controls::kFlip, 1.0f);
-                    look.on = (std::max)(at - Screen::kSwitch * Controls::kFlip, 0.0f);
+                    look.lowered = (std::min)(at / flip, 1.0f);
+                    look.on = (std::max)(at - Screen::kSwitch * flip, 0.0f);
                 };
                 for (const auto& [part, seconds] : {std::pair{"-25", 0.25f}, std::pair{"-50", 0.5f}, std::pair{"-75", 0.75f}}) {
-                    Run(name + part + size + ".png", scene, seconds * Controls::kFlip + 0.001f, wear(device), swing);
+                    Run(name + part + size + ".png", scene, seconds * flip + 0.001f, wear(device), swing);
                 if (device == Device::ThermalHigh && seconds == 0.5f) {
                     // Its picture comes down with it: no row of it is drawn out over those above.
                     int same = 0, longest = 0;
@@ -669,8 +671,8 @@ int main(int argc, char** argv) {
                     assert(longest < static_cast<int>(height / 30));
                 }
                 }
-                Run(name + "-up50" + size + ".png", scene, 1.0f + 0.5f * Controls::kFlip, wear(device), [&](Screen::Look& look, float at) {
-                    look.lowered = (std::min)(1.0f - (at - 1.0f) / Controls::kFlip, 1.0f);
+                Run(name + "-up50" + size + ".png", scene, 1.0f + 0.5f * flip, wear(device), [&](Screen::Look& look, float at) {
+                    look.lowered = (std::min)(1.0f - (at - 1.0f) / flip, 1.0f);
                     look.on = look.lowered >= Screen::kSwitch ? look.on : 0.0f;
                 });
             }

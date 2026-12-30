@@ -7,6 +7,7 @@ Struck things are modal: a force (knocks a millisecond long, or the grains of pa
 ringing of an object, a set of damped resonances that stays the same from sound to sound as the object does.
 What runs is built in the frequency domain with a whole number of cycles in the loop, so that it has no seam.
 """
+import re
 import sys
 import wave
 import zlib
@@ -17,7 +18,7 @@ import numpy as np
 RATE = 44100
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "assets" / "sounds"
-SWING = 0.50  # seconds from the key to the stop: Controls::kFlip, less the player's buffers
+BUFFERS = 0.05  # seconds the player's buffers hold a sound back
 BLEND = 0.25  # seconds the hum takes to take over from the power supply's rise: kBlend in sound.cpp
 
 
@@ -71,6 +72,9 @@ BODIES = {
     "gen2": [(Body("pvs5 bracket", 900, 16000, 38, 0.09, 0.8, -0.55), 0.45), (Body("pvs5 shell", 230, 2400, 16, 0.07), 1.3)],
     "gen3": [(Body("mount", 1700, 16000, 30, 0.04, 0.7, -0.5), 0.45), (Body("polymer", 380, 3600, 18, 0.035), 1.2)],
     "metal": [(Body("arm", 1250, 16000, 34, 0.065, 0.7, -0.35), 1.0), (Body("arm root", 330, 1700, 10, 0.035), 0.9)],
+    "light": [(Body("x200 clip", 2100, 16000, 22, 0.025, 0.7, -0.5), 0.5), (Body("x200 shell", 620, 4200, 14, 0.022), 1.1)],
+    "stiff": [(Body("renegade arm", 980, 16000, 36, 0.08, 0.7, -0.4), 1.0), (Body("renegade shell", 260, 1500, 12, 0.04), 1.1)],
+    "fused": [(Body("psq20 mount", 1500, 16000, 32, 0.05, 0.7, -0.4), 0.8), (Body("psq20 shell", 340, 2600, 16, 0.035), 1.1)],
     "switch": [(Body("toggle", 1900, 16000, 26, 0.022, 0.6, -0.4), 1.0), (Body("toggle body", 420, 1800, 8, 0.02), 0.7)],
     "solenoid": [(Body("vane", 2300, 16000, 24, 0.03, 0.7, -0.4), 0.8), (Body("core", 600, 2100, 9, 0.02), 1.0)],
     "rubber": [(Body("pad", 150, 700, 7, 0.028), 1.5), (Body("dome", 1700, 6200, 9, 0.009), 0.45)],
@@ -153,38 +157,99 @@ def finish(x, peak, fade=0.03):
 
 # ---- what each device does ---------------------------------------------------------------------------------
 
-# How each housing swings: how loud, how loose, how long the parts touch, and how much they chatter.
+# How each housing swings: what it is made of, how loud, how loose, how long the parts touch, how much they chatter, and what
+# sets it before the eyes. In the devices' own order; how long it all takes is in src/handling.h, line for line.
 HOUSINGS = {
-    "gen1": dict(peak=-12, loose=0.55, grains=260, contact=0.00055, bounces=5, spread=0.013),
-    "gen2": dict(peak=-14, loose=0.38, grains=200, contact=0.0005, bounces=4, spread=0.010),
-    "gen3": dict(peak=-17, loose=0.12, grains=120, contact=0.0004, bounces=1, spread=0.004),
-    "metal": dict(peak=-17, loose=0.04, grains=90, contact=0.0003, bounces=1, spread=0.003),
+    "pnv57": dict(body="gen1", peak=-12, loose=0.55, grains=260, contact=0.00055, bounces=5, spread=0.013, seat="ring"),
+    "pvs5": dict(body="gen2", peak=-14, loose=0.38, grains=200, contact=0.0005, bounces=4, spread=0.010, seat="mask"),
+    "pvs7": dict(body="gen3", peak=-17, loose=0.12, grains=120, contact=0.0004, bounces=1, spread=0.004, seat=None),
+    "pvs15": dict(body="metal", peak=-17, loose=0.04, grains=90, contact=0.0003, bounces=1, spread=0.003, seat="tube"),
+    "x200": dict(body="light", peak=-19, loose=0.10, grains=70, contact=0.0003, bounces=1, spread=0.003, seat=None),
+    "renegade": dict(body="stiff", peak=-16, loose=0.03, grains=170, contact=0.0004, bounces=1, spread=0.003, seat="slide"),
+    "psq20": dict(body="fused", peak=-17, loose=0.05, grains=90, contact=0.0003, bounces=1, spread=0.003, seat="ring"),
 }
+TIMES = [
+    dict(zip(("latch", "flip", "seat_seconds", "stow", "weight", "halt"), map(float, line)))
+    for line in re.findall(r"^    \{" + r"(\d\.\d+)f,\s" * 6, (ROOT / "src" / "handling.h").read_text(), re.M)
+]
+assert len(TIMES) == len(HOUSINGS)
+for house, times in zip(HOUSINGS.values(), TIMES):
+    house.update(times)
 
 
-def flip(kind, down, take):
-    h = HOUSINGS[kind]
-    r = seeded(f"flip {kind} {down} {take}")
-    contact, loose = h["contact"], h["loose"]
-    out = empty(0.68 if loose > 0.2 else 0.58)
+def seat(out, h, at, r):
+    """What is done to them once they are down, from `at`."""
+    kind, end = h["body"], at + h["seat_seconds"]
+    if h["seat"] == "ring":  # to focus: ribbed, and stiff with grease
+        slide(out, "rubber", at + 0.04, end - 0.04, 0.02, r, 260, 200, 3000)
+        for tick in np.linspace(at + 0.07, end - 0.09, 7):
+            strike(out, kind, tick + r.uniform(-0.006, 0.006), r.uniform(0.05, 0.09), r, 0.0004, 0)
+    elif h["seat"] == "mask":  # the cushion against the face
+        strike(out, "rubber", at + 0.10, 0.45, r, 0.005, 0, grit=0.1)
+        slide(out, "strap", at + 0.06, end - 0.05, 0.035, r, 900, 90, 1600)
+    elif h["seat"] == "tube":  # along its bar, a click each step
+        slide(out, kind, at + 0.05, end - 0.12, 0.02, r, 240, 700, 9000)
+        for tick, level in ((at + 0.12, 0.14), (at + 0.18, 0.16), (end - 0.12, 0.30)):
+            strike(out, kind, tick, level, r, 0.0003, 0)
+    elif h["seat"] == "slide":  # back to the eye
+        slide(out, kind, at + 0.04, end - 0.14, 0.03, r, 420, 400, 6000)
+        strike(out, "rubber", end - 0.13, 0.35, r, 0.003, 0)
+
+
+def flip(name, down, take):
+    h = HOUSINGS[name]
+    kind = h["body"]
+    r = seeded(f"flip {name} {down} {take}")
+    contact, loose, latch = h["contact"], h["loose"], h["latch"]
+    stop = latch + h["flip"] - BUFFERS
+    after = h["seat_seconds"] + BUFFERS if down else 0
+    out = empty(stop + max(after, 0.18 if loose > 0.2 else 0.08) + 0.03)
+    if latch:
+        strike(out, "switch", 0.45 * latch, 0.35, r, 0.0003, 1, 0.003)
     # The detent lets go; upward it is the thumb that breaks it free, harder.
-    strike(out, kind, 0.004, 0.35 if down else 0.6, r, contact * 0.7, 1, 0.004)
-    slide(out, "strap", 0.01, 0.40, 0.022, r, 900, 90, 1400)
-    slide(out, kind, 0.03, SWING - 0.03, 0.007 + 0.045 * loose, r, h["grains"], 500, 8000)
-    for at in np.sort(r.uniform(0.10, SWING - 0.06, round(9 * loose))):
+    strike(out, kind, latch + 0.004, 0.35 if down else 0.6, r, contact * 0.7, 1, 0.004)
+    slide(out, "strap", 0.01, stop - 0.08, 0.022, r, 900, 90, 1400)
+    slide(out, kind, latch + 0.03, stop - 0.03, 0.007 + 0.045 * loose, r, h["grains"], 500, 8000)
+    for at in np.sort(r.uniform(latch + 0.10, stop - 0.06, round(9 * loose))):
         strike(out, kind, at, r.uniform(0.10, 0.30) * loose, r, contact * 1.3, 1, 0.008)
-    if kind == "gen1":
-        at = r.uniform(0.10, 0.22)
-        creak(out, kind, at, at + 0.13, 520, 760, 0.16, r)
-    if kind == "gen2":
-        creak(out, "strap", 0.06, 0.38, 70, 130, 0.14, r)
+    if name == "pnv57":
+        at = r.uniform(0.12, 0.30)
+        creak(out, kind, at, at + 0.16, 520, 760, 0.16, r)
+    if name == "pvs5":
+        creak(out, "strap", 0.06, stop - 0.10, 70, 130, 0.14, r)
+    if h["halt"]:
+        # A stiff joint creeps, stands, and is pushed on.
+        creak(out, kind, 0.05, 0.45 * stop, 240, 340, 0.10, r)
+        strike(out, kind, 0.5 * stop, 0.35, r, contact, 0)
+        creak(out, kind, 0.58 * stop, stop - 0.04, 260, 380, 0.10, r)
     # The stop: the detent ball drops in just before the arm lands on its pad.
-    strike(out, kind, SWING - 0.013, 0.45, r, contact * 0.6, 0)
-    strike(out, kind, SWING, 1.0 if down else 0.75, r, contact, h["bounces"], h["spread"])
-    strike(out, "rubber", SWING + 0.002, 0.8 if down else 0.4, r, 0.002, 0)
+    strike(out, kind, stop - 0.013, 0.45, r, contact * 0.6, 0)
+    strike(out, kind, stop, 1.0 if down else 0.75, r, contact, h["bounces"], h["spread"])
+    strike(out, "rubber", stop + 0.002, 0.8 if down else 0.4, r, 0.002, 0)
     for i in range(round(6 * loose)):
-        strike(out, kind, SWING + 0.035 + 0.03 * i * r.uniform(0.8, 1.2), 0.22 * 0.6**i, r, contact * 1.4, 1, 0.007)
+        strike(out, kind, stop + 0.035 + 0.03 * i * r.uniform(0.8, 1.2), 0.22 * 0.6**i, r, contact * 1.4, 1, 0.007)
+    if down:
+        seat(out, h, stop + BUFFERS, r)
     return finish(room(out, r), h["peak"] - (0 if down else 2))
+
+
+def stow(name, off, _take):
+    """Off the head and into the canvas bag on the hip, or out of it and on."""
+    h = HOUSINGS[name]
+    kind, long = h["body"], h["stow"]
+    r = seeded(f"stow {name} {off}")
+    out = empty(long + 0.32)
+    head, bag = (0.02, long - 0.10) if off else (long - BUFFERS, 0.0)
+    # The straps come free of the head, or draw tight about it.
+    slide(out, "strap", max(head - 0.16, 0.0), head + 0.18, 0.05, r, 1300, 100, 2600)
+    strike(out, "rubber", head, 0.45, r, 0.004, 0, grit=0.1)
+    strike(out, kind, head + (0.05 if off else 0.02), 0.30, r, h["contact"], 1, 0.006)
+    # Canvas, all the way round it, and what it is heavy enough to do at the bottom.
+    slide(out, "strap", bag, bag + 0.26, 0.07, r, 2200, 160, 4200)
+    strike(out, "earth", bag + (0.14 if off else 0.02), 0.25 + 0.5 * h["loose"], r, 0.006, 0, grit=0.05)
+    for at in np.sort(r.uniform(0.15, long - 0.05, 1 + round(7 * h["loose"]))):
+        strike(out, kind, at, r.uniform(0.06, 0.16), r, h["contact"] * 1.3, 1, 0.008)
+    return finish(room(out, r), h["peak"] - 3)
 
 
 # The high-voltage supply: its whistle's Hz once settled, the overtones' levels, how far it wavers, the seconds it
@@ -344,10 +409,12 @@ def hum(kind, _on, _take):
 
 
 def sounds():
-    for kind in HOUSINGS:
+    for name in HOUSINGS:
         for take in (1, 2):
-            yield f"flipdown_{kind}_{take}", flip(kind, True, take)
-            yield f"flipup_{kind}_{take}", flip(kind, False, take)
+            yield f"flipdown_{name}_{take}", flip(name, True, take)
+            yield f"flipup_{name}_{take}", flip(name, False, take)
+        yield f"takeoff_{name}_1", stow(name, True, 1)
+        yield f"puton_{name}_1", stow(name, False, 1)
     for kind in SUPPLIES:
         yield f"poweron_{kind}_1", power(kind, True, 1)
         yield f"poweroff_{kind}_1", power(kind, False, 1)

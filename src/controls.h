@@ -19,8 +19,9 @@ struct Keys {
 
 struct Controls {
     static constexpr float kHold = 0.35f;     // seconds that make a press a hold
-    static constexpr float kFlip = 0.55f;     // seconds to swing the goggles down or up
-    static constexpr float kReach = 0.50f;    // seconds for the hand to get to them, and back
+    static constexpr float kReach = 0.50f;    // seconds for the hand to get to them, and back; what else they take is each pair's own, in handling.h
+    static constexpr float kRummage = 0.25f;  // seconds in the bag, in which the next pair's models load too
+    static constexpr float kSettled = 3.0f;   // seconds into a loaded game before what he has is no longer on his head already
     static constexpr float kMostWait = 10.0f; // seconds it lets the hands finish what they are at
     static constexpr float kAcross = 0.22f;   // seconds between the housing and the mode's button or knob
     static constexpr float kPress = 0.36f;    // seconds to press or turn it once
@@ -29,6 +30,10 @@ struct Controls {
     Device chosen = kNone;   // what the goggle key flips
     Device wearing = kNone;  // on the head, up or down
     bool down = false;       // where they are going
+    float stow = 0.0f;       // 0 on the head, 1 at the bag, more with the hand in it
+    float latched = 0.0f;    // how far their catch has been worked
+    float seated = 1.0f;     // how far they have been set before the eyes since they came down
+    float played = 0.0f;     // seconds since the game was loaded, or the first few of them
     float lowered = 0.0f;    // 0 up, 1 before the eyes
     float reach = 0.0f;      // 0 the hand is where it was, 1 on the goggles, which only then move
     float waited = 0.0f;     // seconds the hand has been kept from starting
@@ -44,9 +49,12 @@ struct Controls {
     float held = 0.0f;
     bool was = false;
 
-    enum class Event : uint8_t { None, FlipDown, FlipUp, Open, Move, Choose, Palette, Drop };
+    enum class Event : uint8_t { None, FlipDown, FlipUp, TakeOff, PutOn, Open, Move, Choose, Palette, Drop };
     // One frame. Drop is only asked for, with `pick`: Gear does it, and `carried` tells the next frame.
     Event Tick(float seconds, const Keys& keys, uint32_t carried);
+
+private:
+    void Wear(Device device, float from);
 };
 
 }

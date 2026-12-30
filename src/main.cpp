@@ -56,6 +56,8 @@ namespace {
         switch (event) {
         case Event::FlipDown: Sound::Play(Sound::Cue::FlipDown, worn); break;
         case Event::FlipUp: Sound::Play(Sound::Cue::FlipUp, worn); break;
+        case Event::TakeOff: Sound::Play(Sound::Cue::TakeOff, worn); break;
+        case Event::PutOn: Sound::Play(Sound::Cue::PutOn, worn); break;
         case Event::Palette: Sound::Play(Sound::Cue::Click, worn); break;
         case Event::Open:
         case Event::Move:

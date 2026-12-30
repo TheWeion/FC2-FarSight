@@ -40,14 +40,15 @@ namespace {
     Clip g_hums[kDevices];
 
     // What devices share: a housing, a power supply.
-    constexpr const char* kHousings[kDevices] = {"gen1", "gen2", "gen3", "metal", "gen2", "metal", "metal"};
+    constexpr const char* kHousings[kDevices] = {"pnv57", "pvs5", "pvs7", "pvs15", "x200", "renegade", "psq20"};
     constexpr const char* kSupplies[kDevices] = {"gen1", "gen2", "gen3", "dual", "thermal", "thermal", "dual"};
     constexpr const char* kShutters[kDevices] = {"fine", "fine", "fine", "fine", "coarse", "fine", "fine"};
     constexpr const char* kFalls[kDevices] = {"gen1", "gen1", "gen3", "gen3", "gen3", "gen3", "gen3"};
     constexpr struct {
         const char* name;
         const char* const* kinds; // null where every device sounds alike
-    } kCues[] = {{"flipdown", kHousings}, {"flipup", kHousings}, {"poweron", kSupplies}, {"poweroff", kSupplies},
+    } kCues[] = {{"flipdown", kHousings}, {"flipup", kHousings}, {"takeoff", kHousings}, {"puton", kHousings},
+                 {"poweron", kSupplies}, {"poweroff", kSupplies},
                  {"shutter", kShutters}, {"click", nullptr}, {"move", nullptr}, {"drop", kFalls}, {"fit", nullptr}};
     static_assert(std::size(kCues) == static_cast<size_t>(Cue::Count));
 
@@ -297,10 +298,10 @@ void Sound::Play(Cue cue, Device device) {
     }
     AcquireSRWLockExclusive(&g_lock);
     const bool power = cue == Cue::PowerOn || cue == Cue::PowerOff;
-    const bool flip = cue == Cue::FlipDown || cue == Cue::FlipUp;
+    const auto moves = [](Cue one) { return one >= Cue::FlipDown && one <= Cue::PutOn; };
     for (Voice& voice : g_voices) {
         // Turned back halfway, they never reach the stop they were going to.
-        voice.ending |= flip && (voice.cue == Cue::FlipDown || voice.cue == Cue::FlipUp);
+        voice.ending |= moves(cue) && moves(voice.cue);
         // One supply, which cannot rise and fall at once; nor is a core that is off calibrated.
         voice.ending |= power && (voice.cue == Cue::PowerOn || voice.cue == Cue::PowerOff || voice.cue == Cue::Shutter);
     }
