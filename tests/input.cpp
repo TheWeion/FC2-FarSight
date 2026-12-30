@@ -1,4 +1,10 @@
 // The game's signals, which the goggles' key and the hand keep to themselves: tests/run.sh.
+#include <windows.h>
+namespace {
+    bool g_isDown[256] = {};
+    short KeyState(int code) { return static_cast<short>(g_isDown[code] ? 0x8000 : 0); }
+}
+#define GetAsyncKeyState KeyState
 #include "../src/input.cpp"
 
 #undef NDEBUG
@@ -61,5 +67,16 @@ int main() {
     assert(Send(kReload) == kReload && !g_selecting && g_calls == 2);
     NightVision::Input::CloseSelector();
     assert(Send(kReload) == kReload && g_calls == 3);
+    // Shift counts as it was when the key went down, however long either is held after.
+    Key key{VK_OEM_6};
+    const auto press = [&](bool shift, bool down) {
+        g_isDown[VK_SHIFT] = shift;
+        g_isDown[VK_OEM_6] = down;
+        return key.Pressed(true);
+    };
+    assert(!press(true, false) && press(true, true) && key.scale == NightVision::kBright);
+    assert(!press(false, true) && key.down && key.scale == NightVision::kBright);
+    assert(!press(false, false) && press(false, true) && key.scale == 1);
+    assert(!press(true, true) && key.scale == 1);
     std::puts("signals: ok");
 }
