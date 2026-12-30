@@ -89,6 +89,13 @@ inline ArmPose::Vec Lying(const Control& control, bool own) {
     return own ? ArmPose::Vec{control.turned[0], control.turned[1], control.turned[2] + round} : ArmPose::Vec{0, 0, round};
 }
 
+// Which way it stands out, on the housing or as he sees it himself.
+inline ArmPose::Vec Out(const Control& control, bool own) {
+    using namespace ArmPose;
+    const Vec out = {control.out[0], control.out[1], control.out[2]}, turned = {control.turned[0], control.turned[1], control.turned[2]};
+    return own ? About(Unit(turned, {1, 0, 0}), Length(turned))(out) : out;
+}
+
 // The piece of housing it is on as the wearer sees it, in his view's axes.
 inline void Own(const Control& control, float (&out)[16]) {
     using namespace ArmPose;

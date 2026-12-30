@@ -375,12 +375,12 @@ void NightVision::Arm::Update(const Controls& controls, const SightControls& sig
     g_viewAge++;
     if (atGun && bone >= 0) {
         const Control on = ControlOf(mount.module, sight.part), from = ControlOf(mount.module, sight.from);
-        // From one key to the next the finger is lifted a little.
-        const auto at = [&](int i) { return std::lerp(from.at[i], on.at[i], ArmPose::Smooth(sight.slid)) + 0.008f * std::sin(3.1415927f * sight.slid) * on.out[i] + mount.at[i]; };
+        const auto at = [&](int i) { return std::lerp(from.at[i], on.at[i], ArmPose::Smooth(sight.slid)) + mount.at[i]; };
         g_gun = bone;
         g_gunRoot = Field<Matrix>(BoneAt(root, 0), kBonePosed);
         g_motion = {ArmPose::Held::Sight, shown, 0.0f, on.knob, {at(0), at(1), at(2)}, 1.0f, sight.Seen(sight.part).press,
                     {on.turned[0], on.turned[1], on.turned[2]}};
+        g_motion.out = {on.out[0], on.out[1], on.out[2]};
         return;
     }
     if (atGun || (shown <= 0.0f && g_gun >= 0)) {
@@ -395,6 +395,7 @@ void NightVision::Arm::Update(const Controls& controls, const SightControls& sig
     std::copy_n(eyes, 16, g_eyes);
     g_motion = {g_motion.held, shown, controls.lowered, control.knob, {at[0], at[1], at[2]}, controls.across, controls.Seen(controls.part).press, turned, housing,
                 HandlingOf(controls.wearing).manner, controls.latched, controls.seated < 1.0f ? controls.seated : 0.0f, controls.stow};
+    g_motion.out = Worn::Out(control, !seen);
 }
 
 void NightVision::Arm::Unload() {

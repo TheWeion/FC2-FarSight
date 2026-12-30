@@ -233,6 +233,9 @@ inline constexpr Hand kPoint = {{{0, 0.30f, 0.30f}, {0.42f, 0.86f, 0.62f}, {0.46
                                 {0, 0.10f, 0.02f, -0.05f, -0.12f}, {1.46f, 0.62f, -0.12f}};
 inline constexpr Hand kPress = {{{0, 0.30f, 0.30f}, {0.60f, 0.96f, 0.74f}, {0.46f, 0.62f, 0.34f}, {0.52f, 0.66f, 0.36f}, {0.60f, 0.70f, 0.38f}},
                                 {0, 0.10f, 0.02f, -0.05f, -0.12f}, {1.46f, 0.62f, -0.12f}};
+// How far straight off a key the finger waits. It keeps its shape: bent on its own it would sweep over the next key, which is as near
+// as a finger is wide.
+inline constexpr float kOffKey = 0.007f;
 // A knob between the thumb and two fingers.
 inline constexpr Hand kPinch = {{{0, 0.03f, 0.04f}, {0.52f, 0.82f, 0.62f}, {0.66f, 0.84f, 0.56f}, {0.92f, 0.94f, 0.52f}, {1.10f, 1.02f, 0.54f}},
                                 {0, 0.10f, 0.02f, -0.02f, -0.05f}, {1.56f, 0.56f, 0.01f}};
@@ -346,6 +349,7 @@ struct Motion {
     // Through working the catch and setting them before the eyes, and 0 on the head to 1 in the bag; past that the hand is down in it.
     float latched = 0.0f, seated = 0.0f, stow = 0.0f;
     bool loose = false; // a gun not before the eye, which can be brought nearer
+    Vec out{};          // which way the button stands out, as it is turned
 };
 // How far a wrist bends, in radians, and how much of its length an arm reaches out to at ease.
 inline constexpr float kWristBends = 0.45f, kAtEase = 0.97f;
@@ -454,6 +458,9 @@ Goal ToGoggles(const Arm& arm, const float* camera, const Motion& motion, Vec wr
         palmTo = round(palmTo);
         grip = turned(round, grip, touch);
     }
+    if (!motion.knob) {
+        grip = grip + as(motion.out) * (kOffKey * (1.0f - std::sin(3.1415927f * std::clamp(motion.press, 0.0f, 1.0f))) * over);
+    }
     // And a gun whose control is still too far is brought in.
     const float lacks = Length(grip - at.shoulder) - kAtEase * (at.upper + at.fore);
     goal.brought = Unit(at.shoulder - grip, {}) * (motion.loose ? std::max(lacks, 0.0f) : 0.0f);
@@ -491,7 +498,7 @@ void Reach(const Arm (&arms)[2], std::span<const Limb> left, std::span<const Lim
     // The fingers let go at once, open widest on the way and close as they arrive.
     const float press = std::clamp(motion.press, 0.0f, 1.0f);
     const Hand control = motion.knob ? Mix(kPinch, kOpen, 0.35f * std::sin(3.1415927f * std::clamp((press - kTurned) / (1.0f - kTurned), 0.0f, 1.0f)))
-                                     : Mix(kPoint, kPress, std::sin(3.1415927f * press));
+                                     : kPress;
     // A finger goes down on the catch, and the hand opens in the bag.
     const Hand held = Mix(Mix(motion.manner.shape, kPress, 0.6f * std::sin(3.1415927f * std::clamp(motion.latched, 0.0f, 1.0f))), kOpen,
                           0.8f * std::clamp((motion.stow - 1.0f) * 6.0f, 0.0f, 1.0f));
