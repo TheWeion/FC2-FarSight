@@ -26,20 +26,16 @@ namespace {
         return (SpecOf(device).modes & Has(Mode::NightVision)) != 0 ? Mode::NightVision : Mode::Thermal;
     }
 
-    // Night vision, fused, then each thermal palette, leaving out what the device lacks. For one that has thermal.
-    void StepPicture(const Spec& spec, Mode& mode, Palette& palette) {
-        if (mode == Mode::NightVision) {
-            mode = (spec.modes & Has(Mode::Fusion)) != 0 ? Mode::Fusion : Mode::Thermal;
-        } else if (mode == Mode::Fusion) {
-            mode = Mode::Thermal;
-        } else {
-            palette = static_cast<Palette>(static_cast<int>(palette) + 1);
-            if (palette != Palette::Count) {
-                return;
-            }
-            mode = (spec.modes & Has(Mode::NightVision)) != 0 ? Mode::NightVision : Mode::Thermal;
-        }
-        palette = Palette::WhiteHot;
+    // Night vision, fused, then each thermal palette, and round again either way, leaving out what the device lacks. For one that has thermal.
+    void StepPicture(const Spec& spec, int way, Mode& mode, Palette& palette) {
+        constexpr Mode kFirst[] = {Mode::NightVision, Mode::Fusion};
+        constexpr int kModes = 2, kAll = kModes + static_cast<int>(Palette::Count);
+        int at = mode == Mode::NightVision ? 0 : mode == Mode::Fusion ? 1 : kModes + static_cast<int>(palette);
+        do {
+            at = (at + way + kAll) % kAll;
+        } while (at < kModes && (spec.modes & Has(kFirst[at])) == 0);
+        mode = at < kModes ? kFirst[at] : Mode::Thermal;
+        palette = at < kModes ? Palette::WhiteHot : static_cast<Palette>(at - kModes);
     }
 }
 
@@ -128,12 +124,14 @@ Controls::Event Controls::Tick(float seconds, const Keys& keys, uint32_t carried
     if (moving) {
         pressing = press > 0.0f;
         stay = 0.0f;
-    } else if (keys.palette && !picking && lowered >= 1.0f && (SpecOf(wearing).modes & Has(Mode::Thermal)) != 0) {
-        // Never more than the one: presses kept for later would go on once the key is let go of.
+    } else if (keys.palette != 0 && !picking && lowered >= 1.0f && (SpecOf(wearing).modes & Has(Mode::Thermal)) != 0) {
+        // Never more than the one: presses kept for later would go on once the key is let go of. But the other key is heeded.
         pressing = true;
         again = false;
+        next = keys.palette;
+        stay = kStay;
     }
-    stay = pressing ? kStay : std::max(stay - moved, 0.0f);
+    stay = std::max(stay - seconds, 0.0f);
     const bool there = pressing || stay > 0.0f;
     const bool wanted = moving || there || seated < 1.0f;
     const auto bagged = [](Device device) { return 1.0f + kRummage / HandlingOf(device).stow; };
@@ -153,21 +151,24 @@ Controls::Event Controls::Tick(float seconds, const Keys& keys, uint32_t carried
     if (reach >= 1.0f && wanted) {
         across = std::clamp(across + (there ? moved : -moved) / kAcross, 0.0f, 1.0f);
     }
-    if (reach >= 1.0f && pressing && across >= 1.0f && again && !keys.holding && press < 0.5f) {
-        // Let go of before this one changed anything: back out.
+    way = press <= 0.0f ? next : way;
+    if (reach >= 1.0f && pressing && across >= 1.0f && press < 0.5f && (next != way || (again && keys.holding != way))) {
+        // Let go of, or the other key pressed, before this one changed anything: back out.
         press = std::max(press - moved / kPress, 0.0f);
-        pressing = press > 0.0f;
+        pressing = press > 0.0f || next != way;
     } else if (reach >= 1.0f && pressing && across >= 1.0f) {
         const bool half = press >= 0.5f;
         press += moved / kPress;
         if (!half && press >= 0.5f) {
-            StepPicture(SpecOf(wearing), mode, palette);
+            StepPicture(SpecOf(wearing), way, mode, palette);
             event = Event::Palette;
         }
         if (press >= 1.0f) {
             press = 0.0f;
-            pressing = again = keys.holding;
-            pressed++;
+            pressed += way;
+            again = next == way && keys.holding != 0;
+            pressing = again || next != way;
+            next = again ? keys.holding : next;
         }
     } else if (reach >= 1.0f && across <= 0.0f && wanted) {
         const Handling& on = HandlingOf(wearing);
@@ -206,7 +207,7 @@ Controls::Event Controls::Tick(float seconds, const Keys& keys, uint32_t carried
         }
     }
     // With no goggles before the eyes the key is the gun's own, which has white hot and black hot.
-    if (keys.palette && !picking && lowered <= 0.0f && keys.sight) {
+    if (keys.palette != 0 && !picking && lowered <= 0.0f && keys.sight) {
         palette = palette == Palette::WhiteHot ? Palette::BlackHot : Palette::WhiteHot;
         event = Event::Palette;
     }

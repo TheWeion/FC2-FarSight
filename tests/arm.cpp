@@ -304,13 +304,13 @@ int main(int argc, char** argv) {
             assert(Near(Row(now[arms[0].digits[1][2]].m, 3), from(view, at), 0.07f)); // the joint before its tip
             // It goes in as it is pressed, or round by one grip, and is where it was when the next begins.
             float pressed[16];
-            const auto moved = [&](unsigned turns, float press, Vec v) {
+            const auto moved = [&](int turns, float press, Vec v) {
                 NightVision::Worn::Pressed(control, turns, press, pressed);
                 const Vec eyesAt = {NightVision::Worn::kEyes[0], NightVision::Worn::kEyes[1], NightVision::Worn::kEyes[2]};
                 return from(pressed, v + eyesAt) - eyesAt;
             };
             const Vec rim = at + Vec{0, 0.01f, 0};
-            assert(Near(moved(0, 0, rim), rim) && Near(moved(0, 0.999f, rim), moved(1, 0, rim)) && Near(moved(10, 0, rim), rim));
+            assert(Near(moved(0, 0, rim), rim) && Near(moved(0, 0.999f, rim), moved(1, 0, rim)) && Near(moved(10, 0, rim), rim) && Near(moved(-1, 0.999f, rim), rim));
             const float gone = Length(moved(0, 0.5f, rim) - rim);
             assert(control.knob ? gone > 0.004f && Near(moved(0, 0.5f, at), at) : gone > 0.0015f && gone < 0.0025f);
         }

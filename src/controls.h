@@ -1,4 +1,4 @@
-// The keys, with no engine in it: a tap flips, a hold opens the picker, another key works the mode's button or knob.
+// The keys, with no engine in it: a tap flips, a hold opens the picker, two others work the mode's button or knob either way.
 // Tested by tests/logic.cpp.
 #pragma once
 
@@ -8,8 +8,8 @@ namespace NightVision {
 
 struct Keys {
     bool goggles = false; // held down now
-    bool palette = false; // went down this frame
-    bool holding = false; // the palette key, held down now
+    int palette = 0;      // which of the mode keys went down this frame: -1 the previous, 1 the next
+    int holding = 0;      // which of them is held down now
     bool drop = false;    // went down this frame
     int step = 0;         // the wheel: -1, 0, 1
     bool sight = false;   // a thermal module or sight is on the gun
@@ -26,7 +26,7 @@ struct Controls {
     static constexpr float kMostWait = 10.0f; // seconds it lets the hands finish what they are at
     static constexpr float kAcross = 0.22f;   // seconds between the housing and the mode's button or knob
     static constexpr float kPress = 0.36f;    // seconds to press or turn it once
-    static constexpr float kStay = 0.6f;      // seconds the hand then stays there, should the key be pressed again
+    static constexpr float kStay = 0.5f;      // seconds from a key going down in which the hand waits there for the next one
 
     Device chosen = kNone;   // what the goggle key flips
     Device wearing = kNone;  // on the head, up or down
@@ -46,8 +46,10 @@ struct Controls {
     bool pressing = false;   // the mode's button is to be pressed, or its knob turned
     bool again = false;      // not by a press of the key, but because that is still held
     float press = 0.0f;      // how far it has got
-    float stay = 0.0f;       // seconds the hand still waits there for another
-    unsigned pressed = 0;    // how many have been, for where the knob has got to
+    int way = 1;             // to which picture: -1 the previous, 1 the next
+    int next = 1;            // and that of the one after it, by the key pressed last
+    float stay = 0.0f;       // what is left of those seconds
+    int pressed = 0;         // how many there have been, those back taken off, for where the knob has got to
     float across = 0.0f;     // 0 the hand is for the housing, 1 for the mode's button or knob
     float held = 0.0f;
     bool was = false;
@@ -55,6 +57,13 @@ struct Controls {
     enum class Event : uint8_t { None, FlipDown, FlipUp, TakeOff, PutOn, Open, Move, Choose, Palette, Drop };
     // One frame. Drop is only asked for, with `pick`: Gear does it, and `carried` tells the next frame.
     Event Tick(float seconds, const Keys& keys, uint32_t carried);
+
+    // The knob, and the hand at it, seen turning: one back is one forward played backwards.
+    struct Shown {
+        int turns;
+        float press;
+    };
+    Shown Seen() const { return way < 0 && press > 0.0f ? Shown{pressed - 1, 1.0f - press} : Shown{pressed, press}; }
 
 private:
     void Wear(Device device, float from);

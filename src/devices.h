@@ -19,7 +19,7 @@ enum class Module : uint8_t { None, NightVision, Thermal, NatoSight, SovietSight
 
 enum class Mode : uint8_t { NightVision, Thermal, Fusion };
 
-// Thermal pictures, in the order the palette key steps through them.
+// Thermal pictures, in the order the next mode key steps through them.
 enum class Palette : uint8_t { WhiteHot, BlackHot, RedHot, Ironbow, Count };
 
 // How a device gives its wearer away to others, as in life. A passive thermal imager gives off nothing.

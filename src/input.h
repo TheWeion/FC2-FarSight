@@ -6,7 +6,7 @@
 namespace NightVision::Input {
 
 bool Install();
-void SetKeys(int goggles, int palette, int drop);
+void SetKeys(int goggles, int next, int previous, int drop);
 // Once a frame. While the goggles' key is down the wheel and the number keys do nothing else, and `reaching` keeps every key that
 // needs a hand from doing anything. At a menu, a message or the shop's computer none is read.
 Keys Read(bool picking, bool reaching);

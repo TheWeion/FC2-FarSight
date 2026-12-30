@@ -69,7 +69,7 @@ inline void Carried(const float (&eyes)[16], const ArmPose::Manner& how, float s
 }
 
 // Where a pair's button or knob is on its housing once `turns` presses are done and another has got so far.
-inline void Pressed(const Control& control, unsigned turns, float press, float (&out)[16]) {
+inline void Pressed(const Control& control, int turns, float press, float (&out)[16]) {
     using namespace ArmPose;
     const Vec way = {control.out[0], control.out[1], control.out[2]};
     const Vec at = {control.at[0] + kEyes[0], control.at[1] + kEyes[1], control.at[2] + kEyes[2]};

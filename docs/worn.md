@@ -23,12 +23,13 @@ goes on and swings down (`stow` in `Controls`, `ToBag` in `src/arm_pose.h`). So 
 does not tell which pair was on, so for three seconds after it is loaded the best one is simply on his head, up. Pressed again on the way, a
 pair in the hand goes on the head and stays up; with the hand still in the bag, it comes back empty.
 
-`]` brings the hand up the same way, then over to what changes the picture (0.22 s), and works it (0.36 s): the rubber button on top of
+`]`, the next mode's key, and `[`, the previous one's, bring the hand up the same way, then over to what changes the picture (0.22 s), and works it (0.36 s): the rubber button on top of
 the X200xp and the Renegade-320, the knob on the right of the AN/PSQ-20, as `ControlOf` in `src/devices.h` has them and `art/devices.py`
 models them. The picture changes half way through. Held, it goes on; let go of, it stops, and presses
-made while the hand is busy are not kept for later. The hand stays there for 0.6 s after each (`kStay`), so pressing again and again does not
-send it back and forth. The
-button goes in 2 mm under the finger, and the knob goes round by one of its ten grips with the hand and stays there.
+made while the hand is busy are not kept for later, but for one of the other key: that stops a change just begun, or takes it back once it
+is made. The hand waits there for 0.5 s from the last press (`kStay`), so pressing again and again does not send it back and forth, and
+after a single press it goes at once. The button goes in 2 mm under the finger, and the knob goes round by one of its ten grips with the
+hand and stays there. Back is the same turn backwards (`Controls::Seen`).
 
 `src/arm.cpp` hooks the two functions that pose a skeleton, `0x003322C0` and the job `0x0064EC50`. Once the player's is posed, both
 arms are turned (`src/arm_pose.h`), and before it is posed again each bone that still is as it was left gets its own pose back, so

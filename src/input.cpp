@@ -107,7 +107,7 @@ namespace {
             return pressed;
         }
     };
-    Key g_goggles{'N'}, g_palette{VK_OEM_6}, g_drop{VK_BACK};
+    Key g_goggles{'N'}, g_next{VK_OEM_6}, g_previous{VK_OEM_4}, g_drop{VK_BACK};
 
     bool Playing() {
         const uint32_t now = Player::Entity() != nullptr ? Player::KeysNow() : 0;
@@ -131,9 +131,10 @@ bool NightVision::Input::Install() {
     return true;
 }
 
-void NightVision::Input::SetKeys(int goggles, int palette, int drop) {
+void NightVision::Input::SetKeys(int goggles, int next, int previous, int drop) {
     g_goggles.code = goggles;
-    g_palette.code = palette;
+    g_next.code = next;
+    g_previous.code = previous;
     g_drop.code = drop;
 }
 
@@ -147,7 +148,7 @@ NightVision::Keys NightVision::Input::Read(bool picking, bool reaching) {
     Keys keys;
     keys.playing = Playing();
     // Looked at all the same, so that one pressed at a menu does not count as pressed when that closes.
-    const bool palette = g_palette.Pressed(front), drop = g_drop.Pressed(front);
+    const bool next = g_next.Pressed(front), previous = g_previous.Pressed(front), drop = g_drop.Pressed(front);
     g_holding = g_goggles.down && keys.playing;
     g_reaching = reaching;
     if (!g_holding) {
@@ -157,12 +158,12 @@ NightVision::Keys NightVision::Input::Read(bool picking, bool reaching) {
         return keys;
     }
     keys.goggles = g_goggles.down;
-    keys.palette = palette;
-    keys.holding = g_palette.down;
+    keys.palette = next ? 1 : previous ? -1 : 0;
+    keys.holding = g_next.down ? 1 : g_previous.down ? -1 : 0;
     keys.drop = drop;
-    // The palette key moves the picker too, for hands that have no wheel.
+    // The mode keys move the picker too, for hands that have no wheel.
     const int steps = g_steps;
-    keys.step = steps != 0 ? (steps > 0 ? 1 : -1) : (picking && keys.palette ? 1 : 0);
+    keys.step = steps != 0 ? (steps > 0 ? 1 : -1) : (picking ? keys.palette : 0);
     g_steps -= steps != 0 ? keys.step : 0;
     return keys;
 }

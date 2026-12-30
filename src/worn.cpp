@@ -99,7 +99,8 @@ namespace {
         const Models models = worn ? kModels[static_cast<size_t>(controls.wearing)] : Models{};
         float pressed[16], ownMount[16], ownControl[16];
         const Control control = ControlOf(controls.wearing);
-        Worn::Pressed(control, controls.pressed, controls.press, pressed);
+        const auto [turns, press] = controls.Seen();
+        Worn::Pressed(control, turns, press, pressed);
         Worn::Own(control, ownMount);
         ArmPose::Times(pressed, ownMount, ownControl);
         // Made as he puts on a pair that has one, to be there when he reaches for it.

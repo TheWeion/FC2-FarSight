@@ -33,11 +33,12 @@ The better ones go on sale later in the story. Where the figures come from is in
 |---|---|
 | N | flips the goggles down or up |
 | N, held | chooses between those carried with the mouse wheel, which does nothing else meanwhile; Backspace drops the one chosen |
-| ] | next thermal mode, and on through them while held: white hot, black hot, red hot, ironbow; on the AN/PSQ-20 night vision and both at once too. With no goggles down, white hot or black hot on the gun's thermal module or sight |
+| ] | next mode, and on through them while held: white hot, black hot, red hot, ironbow; on the AN/PSQ-20 night vision and both at once too. With no goggles down, white hot or black hot on the gun's thermal module or sight |
+| [ | the previous mode, the same way |
 
 They count while playing, not in the pause menu, the main menu, a message or the shop's computer.
 
-Under `[Night Vision]` in `bin\fcse.ini` and on FCSE's Mod Configuration Menu: the three keys, `Enemies notice night vision`, `Sound effects`, `Thermal sights wear with the gun`, and `Debug: unlock everything`, which lends every goggle and module without touching the save.
+Under `[Night Vision]` in `bin\fcse.ini` and on FCSE's Mod Configuration Menu: the four keys, `Enemies notice night vision`, `Sound effects`, `Thermal sights wear with the gun`, and `Debug: unlock everything`, which lends every goggle and module without touching the save.
 
 ## Installing
 

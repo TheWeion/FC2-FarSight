@@ -361,7 +361,7 @@ void NightVision::Arm::Update(const Controls& controls) {
     g_viewAge++;
     g_seen = seen;
     std::copy_n(eyes, 16, g_eyes);
-    g_motion = {g_motion.held, shown, controls.lowered, control.knob, {at[0], at[1], at[2]}, controls.across, controls.press, turned, housing,
+    g_motion = {g_motion.held, shown, controls.lowered, control.knob, {at[0], at[1], at[2]}, controls.across, controls.Seen().press, turned, housing,
                 HandlingOf(controls.wearing).manner, controls.latched, controls.seated < 1.0f ? controls.seated : 0.0f, controls.stow};
 }
 

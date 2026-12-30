@@ -5,6 +5,7 @@
 
 #undef NDEBUG
 #include <cassert>
+#include <cmath>
 #include <cstdio>
 #include <vector>
 
@@ -16,7 +17,8 @@ static Event Run(Controls& c, uint32_t carried, float seconds, Keys keys = {}) {
     for (float t = 0; t < seconds; t += 0.01f) {
         const Event event = c.Tick(0.01f, keys, carried);
         last = event != Event::None ? event : last;
-        keys.palette = keys.drop = false;
+        keys.palette = 0;
+        keys.drop = false;
         keys.step = 0;
     }
     return last;
@@ -153,22 +155,22 @@ int main() {
     assert(Run(bagged, two, 5.0f) == Event::FlipDown && bagged.lowered == 1.0f);
     assert(Run(lost, 0, 5.0f) == Event::None && lost.wearing == kNone && lost.reach == 0.0f && lost.lowered == 0.0f);
     // Four palettes and round again. The hand goes to the button first, and back.
-    assert(Run(c, two, 0.4f, {.palette = true}) == Event::None && c.palette == Palette::WhiteHot && c.reach > 0.7f && c.across == 1.0f);
+    assert(Run(c, two, 0.4f, {.palette = 1}) == Event::None && c.palette == Palette::WhiteHot && c.reach > 0.7f && c.across == 1.0f);
     assert(Run(c, two, 1.2f) == Event::Palette && c.palette == Palette::BlackHot && c.reach < 1.0f && c.press == 0.0f);
     for (int i = 2; i <= 4; i++) {
-        assert(Run(c, two, 2.0f, {.palette = true}) == Event::Palette && static_cast<int>(c.palette) == i % 4 && c.reach == 0.0f);
+        assert(Run(c, two, 2.0f, {.palette = 1}) == Event::Palette && static_cast<int>(c.palette) == i % 4 && c.reach == 0.0f);
     }
     // Hammered at for two seconds and let go of, it makes the press it is at and no other. However often: they do not add up.
-    const Keys tap{.palette = true, .holding = true};
+    const Keys tap{.palette = 1, .holding = 1}, back{.palette = -1, .holding = -1};
     Controls spam = c;
     for (int i = 0; i < 20; i++) {
         Run(spam, two, 0.05f, tap);
         Run(spam, two, 0.05f);
     }
-    const unsigned made = spam.pressed;
+    const int made = spam.pressed;
     assert(made >= c.pressed + 2 && made <= c.pressed + 5);
-    // Pressed again and again, slowly or fast, the hand stays at the button from the first press to the last.
-    for (const float apart : {0.1f, 0.25f, 0.45f, 0.7f}) {
+    // Pressed again and again, as fast as such pressing is, the hand stays at the button from the first press to the last. Then it goes at once.
+    for (const float apart : {0.1f, 0.25f, 0.35f, 0.45f}) {
         Controls often = c;
         Run(often, two, 1.0f, tap);
         for (float t = 0.0f; t < 4.0f; t += apart) {
@@ -178,7 +180,20 @@ int main() {
                 assert(often.reach == 1.0f && often.across == 1.0f);
             }
         }
-        assert(Run(often, two, 2.0f) != Event::FlipUp && often.reach == 0.0f);
+        Run(often, two, 0.8f);
+        assert(often.press == 0.0f && often.reach < 1.0f);
+        assert(Run(often, two, 1.0f) == Event::None && often.reach == 0.0f);
+    }
+    // After one press, or one held and let go of, it does not wait.
+    for (const float kept : {0.05f, 1.3f}) {
+        Controls once = c;
+        Run(once, two, 0.01f, tap);
+        Run(once, two, kept, {.holding = 1});
+        for (int i = 0; i < 200 && (once.pressing || once.across < 1.0f); i++) {
+            Run(once, two, 0.01f);
+        }
+        Run(once, two, 0.03f);
+        assert(!once.pressing && once.reach < 1.0f);
     }
     Run(spam, two, 2.0f);
     assert(spam.pressed <= made + 1 && !spam.pressing && spam.reach == 0.0f);
@@ -187,12 +202,38 @@ int main() {
     Run(on, two, 1.3f, tap);
     assert(on.pressed == c.pressed + 2 && on.again && on.press > 0.0f && on.press < 0.5f && on.palette == Palette::RedHot);
     assert(Run(on, two, 2.0f) == Event::None && on.pressed == c.pressed + 2 && on.palette == Palette::RedHot && on.press == 0.0f && on.reach == 0.0f);
+    // The other key goes back the same way, from the first to the last too, and takes the knob back with it.
+    Controls round = c;
+    for (const Palette palette : {Palette::Ironbow, Palette::RedHot, Palette::BlackHot, Palette::WhiteHot}) {
+        assert(Run(round, two, 2.0f, {.palette = -1}) == Event::Palette && round.palette == palette && round.reach == 0.0f);
+    }
+    assert(round.pressed == c.pressed - 4);
+    // Held it goes on, back too; and what turns has no jump in it, a turn back being one forward backwards.
+    Controls turned = c;
+    for (const Keys& keys : {back, tap, back}) {
+        Run(turned, two, 0.01f, keys);
+        for (float t = 0.0f, was = static_cast<float>(turned.Seen().turns) + turned.Seen().press; t < 0.7f; t += 0.01f) {
+            Run(turned, two, 0.01f, {.holding = keys.holding});
+            const float now = static_cast<float>(turned.Seen().turns) + turned.Seen().press;
+            assert(std::fabs(now - was) < 0.03f);
+            was = now;
+        }
+    }
+    // One too many, and back at once: the press begun changes nothing any more, or is made and taken back.
+    for (const float after : {0.05f, 0.55f, 0.65f, 0.75f, 0.85f, 0.95f}) {
+        Controls sorry = c;
+        Run(sorry, two, after, {.palette = 1});
+        const bool changed = sorry.palette == Palette::BlackHot;
+        assert(changed == (after > 0.69f));
+        assert(Run(sorry, two, 3.0f, {.palette = -1}) == Event::Palette && sorry.reach == 0.0f && !sorry.pressing);
+        assert(sorry.palette == (changed ? Palette::WhiteHot : Palette::Ironbow) && sorry.pressed == c.pressed - (changed ? 0 : 1));
+    }
     // It waits for a reload as for the goggles.
-    Run(c, two, 2.0f, {.palette = true});
-    Run(c, two, 2.0f, {.palette = true});
-    assert(Run(c, two, 3.0f, {.palette = true, .busy = true}) == Event::None && c.reach == 0.0f && c.pressing);
+    Run(c, two, 2.0f, {.palette = 1});
+    Run(c, two, 2.0f, {.palette = 1});
+    assert(Run(c, two, 3.0f, {.palette = 1, .busy = true}) == Event::None && c.reach == 0.0f && c.pressing);
     assert(Run(c, two, 2.0f) == Event::Palette && c.palette == Palette::Ironbow);
-    assert(Run(c, two, 2.0f, {.palette = true}) == Event::Palette && c.palette == Palette::WhiteHot);
+    assert(Run(c, two, 2.0f, {.palette = 1}) == Event::Palette && c.palette == Palette::WhiteHot);
     // Taken off meanwhile: the press begun is made, no other, and they swing up once the hand is back at the housing.
     Controls off = c;
     Run(off, two, 0.8f, tap);
@@ -200,7 +241,7 @@ int main() {
     Run(off, two, 0.02f, hold);
     assert(Run(off, two, 3.0f) == Event::FlipUp && off.lowered == 0.0f && off.palette == Palette::BlackHot && !off.pressing);
     // And if they are up it is no use pressing.
-    assert(Run(off, two, 1.0f, {.palette = true}) == Event::None && off.reach == 0.0f);
+    assert(Run(off, two, 1.0f, {.palette = 1}) == Event::None && off.reach == 0.0f);
 
     // A menu: no key counts, what was held is let go of, and with the game paused nothing moves.
     Controls menu = c;
@@ -226,7 +267,7 @@ int main() {
     assert(quick.Tick(0.01f, {.goggles = true, .step = -1}, two) == Event::Open && quick.picking && quick.pick == Device::ThermalHigh);
     assert(quick.Tick(0.01f, {}, two) == Event::Choose && quick.chosen == Device::ThermalHigh && quick.down);
     // Generation 1 has no thermal picture to step to.
-    assert(Run(c, two, 1.0f, {.palette = true}) == Event::None && c.reach == 0.0f);
+    assert(Run(c, two, 1.0f, {.palette = 1}) == Event::None && c.reach == 0.0f);
 
     // Dropped off the head while picking.
     Run(c, two, 0.5f, hold);
@@ -244,10 +285,10 @@ int main() {
     assert(f.wearing == Device::Fusion && f.lowered == 1.0f && f.reach == 0.0f);
     // With none on, the key is a thermal sight's, if there is one.
     Controls bare;
-    assert(Run(bare, 0, 0.01f, {.palette = true}) == Event::None);
-    assert(Run(bare, 0, 0.01f, {.palette = true, .sight = true}) == Event::Palette && bare.palette == Palette::BlackHot);
-    assert(Run(bare, 0, 0.01f, {.palette = true, .sight = true}) == Event::Palette && bare.palette == Palette::WhiteHot);
-    const Keys palette{.palette = true};
+    assert(Run(bare, 0, 0.01f, {.palette = 1}) == Event::None);
+    assert(Run(bare, 0, 0.01f, {.palette = 1, .sight = true}) == Event::Palette && bare.palette == Palette::BlackHot);
+    assert(Run(bare, 0, 0.01f, {.palette = -1, .sight = true}) == Event::Palette && bare.palette == Palette::WhiteHot);
+    const Keys palette{.palette = 1};
     assert(f.mode == Mode::NightVision);
     Run(f, fusion, 1.5f, palette);
     assert(f.mode == Mode::Fusion);
@@ -257,5 +298,11 @@ int main() {
         Run(f, fusion, 1.5f, palette);
     }
     assert(f.mode == Mode::NightVision);
+    Run(f, fusion, 1.5f, {.palette = -1});
+    assert(f.mode == Mode::Thermal && f.palette == Palette::Ironbow);
+    for (int i = 0; i < 4; i++) {
+        Run(f, fusion, 1.5f, {.palette = -1});
+    }
+    assert(f.mode == Mode::Fusion && f.palette == Palette::WhiteHot);
     std::puts("logic: ok");
 }

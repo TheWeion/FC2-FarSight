@@ -30,11 +30,12 @@ namespace {
     constexpr int kKeys[] = {'N', VK_OEM_6, VK_OEM_4, VK_BACK, VK_DELETE, 'B', 'J', 'K', 'O', 'P', 'U', 'Y', 'Z',
                              VK_OEM_7, VK_OEM_5, VK_XBUTTON1, VK_XBUTTON2, VK_MBUTTON, VK_LMENU, VK_CAPITAL};
     static_assert(std::size(kKeyNames) == std::size(kKeys));
-    enum : uint32_t { kGoggleKey = 0, kPaletteKey = 1, kDropKey = 3 };
+    enum : uint32_t { kGoggleKey = 0, kNextKey = 1, kPreviousKey = 2, kDropKey = 3 };
 
     // Places in the lists above.
     uint32_t g_goggleKey = kGoggleKey;
-    uint32_t g_paletteKey = kPaletteKey;
+    uint32_t g_nextKey = kNextKey;
+    uint32_t g_previousKey = kPreviousKey;
     uint32_t g_dropKey = kDropKey;
     bool g_detection = true;
 
@@ -155,7 +156,7 @@ namespace {
 
     void OnKey(const FCSE_SettingValue* value, void* key) {
         *static_cast<uint32_t*>(key) = value->asChoice;
-        Input::SetKeys(kKeys[g_goggleKey], kKeys[g_paletteKey], kKeys[g_dropKey]);
+        Input::SetKeys(kKeys[g_goggleKey], kKeys[g_nextKey], kKeys[g_previousKey], kKeys[g_dropKey]);
     }
     void OnDetection(const FCSE_SettingValue* value, void*) { g_detection = value->asCheckbox; }
     void OnSound(const FCSE_SettingValue* value, void*) { Sound::SetOn(value->asCheckbox); }
@@ -193,7 +194,8 @@ extern "C" __declspec(dllexport) bool FCSE_Load(const FCSE_PluginAPI* api) {
     constexpr uint32_t kCount = std::size(kKeyNames);
     const FCSE_Setting settings[] = {
         {"Goggles key (hold to choose)", FCSE_CHOICE(kGoggleKey), &OnKey, &g_goggleKey, kKeyNames, kCount, 0, 0, nullptr, 0, 0},
-        {"Thermal mode key", FCSE_CHOICE(kPaletteKey), &OnKey, &g_paletteKey, kKeyNames, kCount, 0, 0, nullptr, 0, 0},
+        {"Next mode key", FCSE_CHOICE(kNextKey), &OnKey, &g_nextKey, kKeyNames, kCount, 0, 0, nullptr, 0, 0},
+        {"Previous mode key", FCSE_CHOICE(kPreviousKey), &OnKey, &g_previousKey, kKeyNames, kCount, 0, 0, nullptr, 0, 0},
         {"Drop key (while choosing)", FCSE_CHOICE(kDropKey), &OnKey, &g_dropKey, kKeyNames, kCount, 0, 0, nullptr, 0, 0},
         {"Enemies notice night vision", FCSE_CHECKBOX(true), &OnDetection, nullptr, nullptr, 0, 0, 0, nullptr, 0, 0},
         {"Sound effects", FCSE_CHECKBOX(true), &OnSound, nullptr, nullptr, 0, 0, 0, nullptr, 0, 0},
