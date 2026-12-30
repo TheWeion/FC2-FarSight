@@ -144,6 +144,7 @@ int main() { TestRules(); }
 #include "attachment.h"
 #include "engine.h"
 #include "gear.h"
+#include "heat.h"
 #include "scope.h"
 #include "scope_frame.h"
 #include "sound.h"
@@ -438,6 +439,18 @@ namespace {
     }
 }
 
+// What Bullet Time draws.
+static bool g_keeps = false;
+static int g_asked = 0, g_rings = 0;
+bool Screen::KeepSlowMotion(IDirect3DDevice9*, const float (&)[4][6]) {
+    ++g_asked;
+    return g_keeps;
+}
+void Heat::Ripple(IDirect3DDevice9*, const void*, unsigned triangles, unsigned stride) {
+    assert(triangles == 4 && stride == 52);
+    ++g_rings;
+}
+
 bool Gear::Owns(Module module) { return (g_owned >> static_cast<int>(module) & 1) != 0; }
 void Sound::Play(Cue cue, Device device) {
     assert(cue == Cue::Fit && device < kNone);
@@ -529,6 +542,7 @@ int main(int argc, char** argv) {
 
     LoadAs("\\version.dll", "aimingoverhaul.DLL");
     LoadAs("\\msimg32.dll", "WEAPONCUSTOMIZATION.dll");
+    LoadAs("\\hid.dll", "bulletTime.dll");
     MakeScoped(g_rifle);
     Give(g_rifle);
     g_inHand = g_rifle.component;
@@ -616,6 +630,24 @@ int main(int argc, char** argv) {
     assert(Scope::CatchReticle(nullptr) && !Scope::CatchReticle(nullptr));
     Mark();
     assert(g_drawnTo == frame);
+
+    // Bullet Time's own draws are told by where they are called from: its gauge and tint may be kept back, its rings go on the heat too.
+    auto* const theirs = reinterpret_cast<uint8_t*>(GetModuleHandleA("BulletTime.dll")) + 0x1000;
+    uint8_t call[] = {0xFF, 0x74, 0x24, 0x14, 0xFF, 0x74, 0x24, 0x14, 0xFF, 0x74, 0x24, 0x14, 0xFF, 0x74, 0x24, 0x14, 0xFF, 0x74, 0x24, 0x14,
+                      0xB8, 0, 0, 0, 0, 0xFF, 0xD0, 0xC2, 0x14, 0}; // the same five arguments, then the draw
+    Field<void*>(call, 21) = reinterpret_cast<void*>(&DrawEntry);
+    VirtualProtect(theirs, sizeof(call), PAGE_EXECUTE_READWRITE, &was);
+    std::memcpy(theirs, call, sizeof(call));
+    const auto Theirs = reinterpret_cast<decltype(&FakeDraw)>(theirs);
+    const float rings[12][13] = {};
+    int drawn = g_draws;
+    assert(SUCCEEDED(Theirs(direct3D, D3DPT_TRIANGLESTRIP, 2, quad, sizeof(quad[0]))) && g_asked == 1 && g_draws == drawn + 1);
+    g_keeps = true;
+    assert(SUCCEEDED(Theirs(direct3D, D3DPT_TRIANGLESTRIP, 2, quad, sizeof(quad[0]))) && g_asked == 2 && g_draws == drawn + 1);
+    assert(SUCCEEDED(Theirs(direct3D, D3DPT_TRIANGLELIST, 4, rings, sizeof(rings[0]))) && g_rings == 1 && g_draws == drawn + 2);
+    direct3D->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 4, rings, sizeof(rings[0]));
+    direct3D->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(quad[0]));
+    assert(g_asked == 2 && g_rings == 1 && g_draws == drawn + 4);
 
     // On its irons or a holographic sight the gun has no module's picture, and the scope back brings it back.
     g_rifle.component[0x85] = 0;

@@ -1,6 +1,7 @@
 #include "scope_frame.h"
 
 #include "engine.h"
+#include "heat.h"
 #include "scope_rules.h"
 
 #include <d3d9.h>
@@ -39,6 +40,16 @@ namespace {
     std::mutex g_lock;
     Scope::Circle g_last;
 
+    // Whether Bullet Time is what called from there.
+    bool IsBulletTime(const void* caller) {
+        static const auto* const base = reinterpret_cast<const uint8_t*>(GetModuleHandleA("BulletTime.dll"));
+        if (base == nullptr) {
+            return false;
+        }
+        static const size_t size = Field<IMAGE_NT_HEADERS32>(base, Field<IMAGE_DOS_HEADER>(base, 0).e_lfanew).OptionalHeader.SizeOfImage;
+        return static_cast<size_t>(static_cast<const uint8_t*>(caller) - base) < size;
+    }
+
     HRESULT DrawApart(IDirect3DDevice9* device, D3DPRIMITIVETYPE type, UINT count, const void* vertices, UINT stride) {
         IDirect3DSurface9* frame = nullptr;
         D3DVIEWPORT9 viewport = {};
@@ -63,6 +74,17 @@ namespace {
 
     HRESULT STDMETHODCALLTYPE DrawDetour(IDirect3DDevice9* device, D3DPRIMITIVETYPE type, UINT count,
                                          const void* vertices, UINT stride) {
+        if (IsBulletTime(__builtin_return_address(0))) {
+            using Rectangle = const float (*)[4][6];
+            if (type == D3DPT_TRIANGLESTRIP && count == 2 && stride == sizeof(float[6]) && Screen::KeepSlowMotion(device, *static_cast<Rectangle>(vertices))) {
+                return D3D_OK;
+            }
+            const HRESULT drawn = g_originalDraw(device, type, count, vertices, stride);
+            if (type == D3DPT_TRIANGLELIST) {
+                Heat::Ripple(device, vertices, count, stride);
+            }
+            return drawn;
+        }
         if (type == D3DPT_TRIANGLESTRIP && count == 2 && stride == sizeof(Scope::Corner) &&
             vertices != nullptr) {
             float constants[16];

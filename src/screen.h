@@ -44,5 +44,8 @@ constexpr bool ShutterClosed(float on) {
 bool Install();
 // From the game thread; the render thread draws the last one given.
 void Set(const Look& look);
+// A rectangle Bullet Time is about to draw, by the render thread: true when it is not to, as goggles would hide it and it is
+// shown with them instead.
+bool KeepSlowMotion(IDirect3DDevice9* device, const float (&corners)[4][6]);
 
 }

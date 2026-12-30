@@ -10,6 +10,7 @@ float4 eye : register(c7);    // the tilt's squash, the rim's softness, light pa
 float4 box : register(c8);    // half the picture's own size, in radii; how far to blur what is past; the housing's reach
 float4 stage : register(c13);  // 1 for a display, which moves with the housing; through a tube the world stays where it is
 float4 middle : register(c14);
+float4 slow : register(c16);  // how far into bullet time, and the pulse as it starts
 sampler2D scene : register(s0);
 sampler2D picture : register(s1);
 sampler2D around : register(s2);
@@ -37,7 +38,17 @@ float4 main(float2 uv : TEXCOORD0) : COLOR
     float2 bowed = lerp((place - middle.xy) / middle.z, q, stage.x);
     bowed *= power.z * (1.0 + optics.y * dot(bowed, bowed)) / (1.0 + optics.y);
     float2 at = ToUv(middle.xy + bowed * middle.z);
-    float3 seen = tex2D(picture, at).rgb;
+    // Bullet Time's effect as these goggles have it: the picture drawn toward its middle, in its own one colour,
+    // and dark to the rim.
+    float edge = saturate(dot(bowed, bowed));
+    float2 reach = bowed * middle.z / float2(screen.x, 1.0) * (edge * slow.x * 0.09 + slow.y * 0.12);
+    float3 seen = tex2D(picture, at).rgb * 0.23;
+    seen += tex2D(picture, at - reach * 0.2).rgb * 0.2;
+    seen += tex2D(picture, at - reach * 0.4).rgb * 0.17;
+    seen += tex2D(picture, at - reach * 0.6).rgb * 0.17;
+    seen += tex2D(picture, at - reach * 0.8).rgb * 0.1;
+    seen += tex2D(picture, at - reach).rgb * 0.13;
+    seen *= (1.0 - edge * slow.x * 0.55) * (1.0 + 0.6 * slow.y);
     seen *= seen;
 
     float2 offset = float2(centre.z / centre.w, 0.0);

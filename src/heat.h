@@ -20,5 +20,8 @@ void Reset();
 IDirect3DTexture9* Texture(IDirect3DDevice9* device, const Screen::Lens& lens);
 // The same without the first person's arms and gun, as a sight on that gun has it before it.
 IDirect3DTexture9* WithoutGun();
+// The rings Bullet Time has just bent the world's picture in behind its rounds, drawn again on the heat: triangles in pixels, with
+// all of the state that needs.
+void Ripple(IDirect3DDevice9* device, const void* vertices, unsigned triangles, unsigned stride);
 
 }

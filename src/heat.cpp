@@ -1597,3 +1597,25 @@ IDirect3DTexture9* NightVision::Heat::Texture(IDirect3DDevice9* device, const Sc
 }
 
 IDirect3DTexture9* NightVision::Heat::WithoutGun() { return g_main.depth != nullptr && g_wanted ? g_main.heat : nullptr; }
+
+void NightVision::Heat::Ripple(IDirect3DDevice9* device, const void* vertices, unsigned triangles, unsigned stride) {
+    Ref<IDirect3DSurface9> depth, scene;
+    device->GetDepthStencilSurface(depth.Out());
+    Canvas* const canvas = CanvasOf(depth);
+    if (canvas == nullptr || FAILED(device->GetRenderTarget(0, scene.Out()))) {
+        return;
+    }
+    Ref<IDirect3DBaseTexture9> picture;
+    D3DVIEWPORT9 viewport = {};
+    device->GetTexture(0, picture.Out());
+    device->GetViewport(&viewport);
+    if (SUCCEEDED(device->SetRenderTarget(0, canvas->target))) {
+        device->SetViewport(&viewport);
+        device->SetTexture(0, canvas->heat);
+        device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, triangles, vertices, stride);
+        canvas->changed = true;
+    }
+    device->SetTexture(0, picture);
+    device->SetRenderTarget(0, scene);
+    device->SetViewport(&viewport);
+}

@@ -102,6 +102,7 @@ int main() { CheckShaders(); }
 #include <functional>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -158,9 +159,44 @@ namespace {
         state->Release();
         frame->Release();
     }
+    // Bullet Time's, likewise: its tint, here a plain red, and its gauge, a blue bar, unless the plugin keeps them.
+    IDirect3DPixelShader9* g_plain = nullptr;
+    float g_slow = 0.0f;
+    int g_kept = 0;
+    void DrawSlow() {
+        const float width = static_cast<float>(g_present.BackBufferWidth), height = static_cast<float>(g_present.BackBufferHeight);
+        const float bar[4] = {0.4f * width, 0.93f * height, 0.6f * width, 0.96f * height}, all[4] = {0, 0, width, height};
+        const float tint[4] = {g_slow, 0, 0, 0}, blue[4] = {0, 0, 1, 1};
+        IDirect3DPixelShader9* had = nullptr;
+        D3DVIEWPORT9 viewport = {};
+        g_device->GetPixelShader(&had);
+        g_device->GetViewport(&viewport);
+        const D3DVIEWPORT9 whole = {0, 0, g_present.BackBufferWidth, g_present.BackBufferHeight, 0.0f, 1.0f};
+        g_device->SetViewport(&whole);
+        g_device->SetPixelShader(g_plain);
+        g_device->SetFVF(D3DFVF_XYZRHW | D3DFVF_TEX1);
+        g_kept = 0;
+        for (const auto& [at, colour, u] : {std::tuple{all, tint, 0.0f}, std::tuple{bar, blue, -38.0f}}) {
+            const float quad[4][6] = {{at[0], at[1], 0, 1, u, u}, {at[2], at[1], 0, 1, 1, u}, {at[0], at[3], 0, 1, u, 1}, {at[2], at[3], 0, 1, 1, 1}};
+            g_device->SetPixelShaderConstantF(0, colour, 1);
+            if (Screen::KeepSlowMotion(g_device, quad)) {
+                g_kept++;
+            } else {
+                g_device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(quad[0]));
+            }
+        }
+        g_device->SetPixelShader(had);
+        g_device->SetViewport(&viewport);
+        if (had != nullptr) {
+            had->Release();
+        }
+    }
     HRESULT __fastcall EngineEndScene(void*, void*) {
         if (g_reticle != nullptr) {
             DrawReticle();
+        }
+        if (g_slow > 0.0f) {
+            DrawSlow();
         }
         return g_device->EndScene();
     }
@@ -793,6 +829,36 @@ int main(int argc, char** argv) {
                     assert(std::abs(static_cast<int>(plain >> shift & 0xFF) - static_cast<int>(outside >> shift & 0xFF)) < 40);
                 }
             }
+            // Bullet Time's gauge is over the goggles as it is without them, and its tint is not over them but in what they show.
+            constexpr DWORD kPlain[] = {0xFFFF0200, 0x02000001, 0x800F0800, 0xA0E40000, 0x0000FFFF}; // mov oC0, c0
+            assert(SUCCEEDED(g_device->CreatePixelShader(kPlain, &g_plain)));
+            for (const auto& [name, device, mode] : {std::tuple{"gen3", Device::Gen3, Mode::NightVision}, std::tuple{"thermalhigh", Device::ThermalHigh, Mode::Thermal},
+                                                     std::tuple{"bare", kNone, Mode::NightVision}}) {
+                const Screen::Look look = device == kNone ? Screen::Look{} : wear(device, mode);
+                Run(to + "slow-none" + size + ".png", scene, 1.5f, look);
+                const auto light = [&](UINT y) {
+                    int sum = 0;
+                    for (int i = 0; i < 40; i++) {
+                        sum += static_cast<int>(PixelAt(width / 2 - 100 + i * 5, y) >> 8 & 0xFF);
+                    }
+                    return sum / 40;
+                };
+                const int middle = light(height * 55 / 100), low = light(height * 81 / 100);
+                g_slow = 1.0f;
+                Run(to + "slow-" + name + size + ".png", scene, 1.5f, look);
+                const uint32_t bar = PixelAt(width / 2, height * 94 / 100), seen = PixelAt(width / 2, height / 2);
+                const int middleNow = light(height * 55 / 100), lowNow = light(height * 81 / 100);
+                g_slow = 0.0f;
+                std::printf("  slow motion, %s: %d kept, the gauge %06x; %d becomes %d in the middle and %d becomes %d by the rim\n", name, g_kept, bar, middle,
+                            middleNow, low, lowNow);
+                assert(bar == 0x0000FF);
+                if (device == kNone) {
+                    assert(g_kept == 0 && seen == 0xFF0000);
+                } else {
+                    assert(g_kept == 2 && std::abs(middleNow - middle) < 12 && lowNow < low * 9 / 10);
+                }
+            }
+            Release(g_plain);
             // A thermal pair has its picture as it is switched on, as bright as it will be.
             const auto row = [&] {
                 std::vector<int> greens;

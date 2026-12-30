@@ -461,10 +461,13 @@ namespace {
         return all;
     }
 
-    void EndPass() {
+    void EndPass(void (*after)() = nullptr) {
         const std::vector<DWORD> before = Snapshot();
         Heat::PassEnded(g_device);
         assert(Snapshot() == before);
+        if (after != nullptr) {
+            after();
+        }
         g_device->EndScene();
     }
 
@@ -581,6 +584,32 @@ namespace {
         return FromEye((face.x - kEye.x - kEyePart.x) * away, 0.5f, (face.z + 1.6f - kEye.z - kEyePart.z) * away - g_raised);
     }
 
+    // Bullet Time's rings, by its own hook on the sky's pass: here a bar in the sky and through the wall, as far off as between them.
+    void Ring() {
+        const POINT sky = Pixel(FromEye(1.5f, 7.0f, 1.5f)), wall = Pixel(FromEye(1.5f, 7.0f, 0.0f));
+        const float left = static_cast<float>(sky.x) - 3.0f, top = static_cast<float>(sky.y) - 3.0f, bottom = static_cast<float>(wall.y) + 3.0f;
+        const float a = kFar / (kFar - kNear), z = a - kNear * a / 8.0f;
+        const float corners[6][4] = {{left, top, z, 1}, {left + 6, top, z, 1}, {left, bottom, z, 1},
+                                     {left, bottom, z, 1}, {left + 6, top, z, 1}, {left + 6, bottom, z, 1}};
+        const D3DVIEWPORT9 whole = {0, 0, kWidth, kHeight, 0.0f, 1.0f};
+        const float colour[4] = {1.2f, 0, 0, 1}; // of which that shader leaves three quarters
+        g_device->SetViewport(&whole);
+        g_device->SetVertexShader(nullptr);
+        g_device->SetPixelShader(g_flat);
+        g_device->SetPixelShaderConstantF(0, colour, 1);
+        g_device->SetFVF(D3DFVF_XYZRHW);
+        g_device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+        IDirect3DSurface9 *target = nullptr, *now = nullptr;
+        D3DVIEWPORT9 viewport = {};
+        g_device->GetRenderTarget(0, &target);
+        Heat::Ripple(g_device, corners, 2, sizeof(corners[0]));
+        g_device->GetRenderTarget(0, &now);
+        g_device->GetViewport(&viewport);
+        assert(now == target && viewport.Width == kWidth && viewport.MaxZ == 1.0f);
+        now->Release();
+        target->Release();
+    }
+
     constexpr float kFlameX = 2.0f;
     // The frame's passes in the engine's order.
     void Frame(const View& main, const View& reflection, const View& scope, const View& late) {
@@ -621,7 +650,7 @@ namespace {
             World(0);
             EndPass();
             Begin(*view, 0.999f, 1.0f, false);
-            EndPass();
+            EndPass(view == &main ? &Ring : nullptr);
             Begin(*view, 0.0f, 1.0f, false);
             g_device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
             g_device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
@@ -778,6 +807,8 @@ namespace {
         Expect("a barrel after 30 rounds", picture.At(Beside(g_gunThing, 0, 0.5f, 0.02f)), 0.6f, 1.0f);
         Expect("the gun's receiver", picture.At(Beside(g_gunThing, 0, 0.0f, 0.02f)), 0.2f, 0.52f);
         Expect("the hand that holds it", picture.At(FromEye(0.25f, 0.4f, -0.25f)), 0.85f, 1.0f);
+        Expect("a bullet's ring in the sky", picture.At(FromEye(1.5f, 7.0f, 1.5f)), 0.88f, 0.92f);
+        Expect("and behind the wall", picture.At(FromEye(1.5f, 7.0f, 0.0f)), 0.28f, 0.52f);
         Expect("a flame", picture.At(FromEye(kFlameX + 0.35f + 0.1f, 8.5f, -0.6f)), 0.6f, 1.0f);
         Expect("a flame behind the wall", picture.At(FromEye(kFlameX - 0.2f, 8.5f, -0.6f)), 0.28f, 0.52f);
         Expect("a heat haze", picture.At(FromEye(-2.0f, 20.0f, 3.0f)), 0.0f, 0.12f);

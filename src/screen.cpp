@@ -88,6 +88,7 @@ namespace {
         Float4 stage;    // each shader's own
         Float4 middle;   // the picture's middle in heights from the screen's, and its radius
         Float4 lens;     // a scope's with a module's picture in it, seen through the goggles: its middle likewise, its radius
+        Float4 slow;     // how far into bullet time, and the pulse as it starts
     } g_constants;
 
     // The render thread's, made on first use and let go as the device resets.
@@ -112,6 +113,17 @@ namespace {
     Module g_onGun = Module::None;
     // Set when the device refuses one of them, so it is not asked every frame.
     bool g_refused = false;
+
+    // What Bullet Time draws over the finished frame, which goggles would hide: its tint, seen through them instead, and its
+    // gauge, which goes on after them.
+    struct Quad {
+        IDirect3DPixelShader9* shader;
+        Float4 constant;
+        float corners[4][6];
+    };
+    std::vector<Quad> g_gauge;
+    Float4 g_slow = {};
+    float g_covered = 0.0f; // how far down they are while it draws
 
     // The render thread's too: what carries over from frame to frame.
     struct Carried {
@@ -143,7 +155,15 @@ namespace {
         }
     }
 
+    void DropGauge() {
+        for (Quad& quad : g_gauge) {
+            Release(quad.shader);
+        }
+        g_gauge.clear();
+    }
+
     void ReleaseAll() {
+        DropGauge();
         Release(g_state);
         for (IDirect3DPixelShader9*& shader : g_shaders) {
             Release(shader);
@@ -718,6 +738,7 @@ namespace {
         g_constants.eye = {1.0f - 0.55f * (1.0f - down), 0.018f + 0.025f * spec.blemish, past * past, 1.0f};
         g_constants.box[2] = down;
         g_constants.box[3] = wear.reach;
+        g_constants.slow = g_slow;
         if (Through()) {
             const float height = static_cast<float>(desc.Height);
             g_constants.lens = {(g_lens.x - 0.5f * static_cast<float>(desc.Width)) / height, g_lens.y / height - 0.5f, g_lens.radius / height};
@@ -741,6 +762,7 @@ namespace {
         Describe(desc, spec, thermal ? Mode::Thermal : Mode::NightVision, palette, radius, x, y, g_eye->carried.glow, 1.0f, seconds);
         g_constants.centre = {x, y, 0.0f, radius};
         g_constants.eye = {1.0f, 0.015f, 1.0f, 0.0f};
+        g_constants.slow = {};
         // The scope's own glass bows the picture and is round: the core's picture fills it.
         g_constants.optics[1] = 0.0f;
         g_constants.box = {9.0f, 9.0f, 0.0f, 9.0f};
@@ -961,6 +983,12 @@ namespace {
             }
             device->SetRenderState(D3DRS_COLORWRITEENABLE, 0x7);
             device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+            for (const Quad& quad : g_gauge) {
+                device->SetPixelShader(quad.shader);
+                device->SetPixelShaderConstantF(0, quad.constant.data(), 1);
+                device->SetFVF(D3DFVF_XYZRHW | D3DFVF_TEX1);
+                device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad.corners, sizeof(quad.corners[0]));
+            }
             if (g_picker > 0.0f) {
                 DrawPicker(device, desc, shown.look, g_picker);
             }
@@ -1020,7 +1048,11 @@ namespace {
         DrawUnder(device, frame, shown);
         IDirect3DSurface9* marks = Marks(device, frame, shown);
         Scope::CatchReticle(marks);
+        DropGauge();
+        g_slow = {};
+        g_covered = shown.worn ? shown.look.lowered : 0.0f;
         const HRESULT ended = g_originalEndScene(self, unused);
+        g_covered = 0.0f;
         g_marked = Scope::CatchReticle(nullptr);
         g_window = Scope::FrameWindow(g_onGun);
         if (g_window == nullptr) {
@@ -1049,6 +1081,23 @@ bool NightVision::Screen::Install() {
         FCSE::Logf("screen: the frame cannot be hooked, so the goggles show nothing");
         return false;
     }
+    return true;
+}
+
+bool NightVision::Screen::KeepSlowMotion(IDirect3DDevice9* device, const float (&corners)[4][6]) {
+    if (g_covered <= 0.0f) {
+        return false;
+    }
+    Quad quad = {};
+    device->GetPixelShaderConstantF(0, quad.constant.data(), 1);
+    if (corners[0][4] == 0.0f && corners[0][5] == 0.0f && corners[3][4] == 1.0f && corners[3][5] == 1.0f) {
+        // The whole screen's. Until they are down some of that is still seen past them.
+        g_slow = {quad.constant[0], quad.constant[1]};
+        return g_covered >= 1.0f;
+    }
+    device->GetPixelShader(&quad.shader);
+    std::copy_n(corners[0], 24, quad.corners[0]);
+    g_gauge.push_back(quad);
     return true;
 }
 
