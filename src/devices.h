@@ -65,6 +65,18 @@ inline constexpr std::array<Spec, kDevices> kSpecs = {{
 }};
 constexpr const Spec& SpecOf(Device device) { return kSpecs[static_cast<size_t>(device)]; }
 
+// What changes the picture on a pair that has more than one, as art/devices.py has it: a rubber button on top or a knob on the
+// right side, and where that is from between the wearer's eyes, in metres: right, ahead, up.
+struct Control {
+    bool knob;
+    float at[3];
+};
+constexpr Control ControlOf(Device device) {
+    return device == Device::ThermalLow    ? Control{false, {0.018f, 0.101f, 0.026f}}
+           : device == Device::ThermalHigh ? Control{false, {0.004f, 0.046f, 0.032f}}
+                                           : Control{true, {0.072f, 0.078f, 0.006f}};
+}
+
 inline constexpr const char* kModuleIds[] = {"", "nvg scope module", "thermal scope module", "nato thermal sight", "soviet thermal sight"};
 
 // The thermal sights, the first from Module::NatoSight on.

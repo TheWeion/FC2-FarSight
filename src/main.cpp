@@ -96,7 +96,9 @@ namespace {
         keys.busy = Arm::Busy();
         keys.pace = Pace::Now();
         keys.sight = Scope::ThermalOnGun();
-        Sound::SetPace(keys.pace);
+        if (keys.pace > 0.0f) {
+            Sound::SetPace(keys.pace);
+        }
         const Event event = g_controls.Tick(seconds, keys, carried);
         if (event != Event::Drop || Gear::Drop(g_controls.pick)) {
             PlayEvent(event);
@@ -104,7 +106,7 @@ namespace {
         const bool on = g_controls.wearing != kNone && g_controls.lowered >= Screen::kSwitch;
         SetPower(on ? g_controls.wearing : kNone);
         TickShutter(seconds);
-        Arm::Update(g_controls.reach, g_controls.lowered);
+        Arm::Update(g_controls);
         Worn::Update(g_controls.wearing, g_controls.lowered);
         Crate::Update(Player::Entity(), Gear::Waiting());
         Scope::Tick();

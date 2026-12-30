@@ -86,8 +86,7 @@ namespace {
 
     std::atomic<const uint8_t*> g_skeleton = nullptr; // his, once the arm has been turned
     std::recursive_mutex g_mutex; // over all that follows, as skeletons are posed on the engine's own threads
-    float g_reach = 0.0f, g_lowered = 0.0f;
-    ArmPose::Held g_held = ArmPose::Held::Gun;
+    ArmPose::Motion g_motion;
     const uint8_t* g_bones = nullptr;
     int g_count = 0;
     int g_camera = -1;
@@ -159,7 +158,7 @@ namespace {
     }
 
     void TurnArms(const uint8_t* skeleton) {
-        if (g_reach <= 0.0f || !Know(skeleton)) {
+        if (g_motion.reach <= 0.0f || !Know(skeleton)) {
             return;
         }
         for (int i = 0; i < g_count; i++) {
@@ -169,7 +168,7 @@ namespace {
             }
         }
         const Matrix left = Posed(g_arms[0].hand), right = Posed(g_arms[1].hand);
-        ArmPose::Reach(g_arms, g_limbs[0], g_limbs[1], Posed(g_camera).m, g_held, g_reach, g_lowered, [](int i) { return Posed(i).m; });
+        ArmPose::Reach(g_arms, g_limbs[0], g_limbs[1], Posed(g_camera).m, g_motion, [](int i) { return Posed(i).m; });
         ArmPose::Along(left.m, right.m, Posed(g_arms[1].hand).m, g_paper.m);
         for (Turned& turned : g_turned) {
             turned.left = Posed(turned.bone);
@@ -206,7 +205,7 @@ namespace {
             return;
         }
         const std::lock_guard lock(g_mutex);
-        if (!g_turned.empty() && g_held == ArmPose::Held::Paper && Field<int32_t>(child, kChildBone) == g_arms[0].hand) {
+        if (!g_turned.empty() && g_motion.held == ArmPose::Held::Paper && Field<int32_t>(child, kChildBone) == g_arms[0].hand) {
             ArmPose::Times(g_paper.m, matrix, &Field<float>(child, kChildMatrix));
         }
     }
@@ -219,19 +218,19 @@ namespace {
         return weapon == nullptr || g_wielder(weapon) != g_pawn;
     }
 
-    // What the right hand has to hold on to; nothing where both hands have better to do, as on a wheel or a phone.
+    // What the right hand has to hold on to; nothing where both hands have better to do, as with a phone.
     std::optional<ArmPose::Held> Holds(uint8_t* pawn) {
-        if (!Player::OnFoot(pawn)) {
-            return std::nullopt;
-        }
+        using ArmPose::Held;
+        const bool foot = Player::OnFoot(pawn);
         uint8_t* inventory = Player::Data(pawn) + kInventory;
         const uint8_t* gadget = g_gadget ? g_gadget(inventory) : nullptr;
         if (gadget == nullptr) {
-            return ArmPose::Held::Gun;
+            return foot ? Held::Gun : Held::Wheel;
         }
-        const bool paper = g_placed && std::any_of(std::begin(kPapers), std::end(kPapers),
-                                                   [&](const uint32_t& one) { return g_gadgetOf(inventory, nullptr, &one) == gadget; });
-        return paper ? std::optional(ArmPose::Held::Paper) : std::nullopt;
+        const bool paper = std::any_of(std::begin(kPapers), std::end(kPapers),
+                                       [&](const uint32_t& one) { return g_gadgetOf && g_gadgetOf(inventory, nullptr, &one) == gadget; });
+        // Behind a wheel the map hangs before the eye by itself, from the camera's bone.
+        return !paper ? std::nullopt : !foot ? std::optional(Held::Wheel) : g_placed ? std::optional(Held::Paper) : std::nullopt;
     }
 
     uint8_t* PawnNow() {
@@ -257,28 +256,32 @@ bool NightVision::Arm::Install() {
     return true;
 }
 
-void NightVision::Arm::Update(float reach, float lowered) {
+void NightVision::Arm::Update(const Controls& controls) {
     if (!g_installed) {
         return;
     }
     uint8_t* pawn = PawnNow();
     uint8_t* graphic = pawn != nullptr ? Field<uint8_t*>(Player::Data(pawn), Player::kGraphic) : nullptr;
-    if (reach <= 0.0f) {
+    if (controls.reach <= 0.0f) {
         g_shown = false;
-    } else if (g_reach <= 0.0f && !g_shown) {
+    } else if (g_motion.reach <= 0.0f && !g_shown) {
         const std::optional<ArmPose::Held> held = pawn != nullptr ? Holds(pawn) : std::nullopt;
         g_shown = held.has_value();
         const std::lock_guard lock(g_mutex);
-        g_held = held.value_or(ArmPose::Held::Gun);
+        g_motion.held = held.value_or(ArmPose::Held::Gun);
     }
-    const float shown = g_shown && graphic != nullptr ? reach : 0.0f;
+    const float shown = g_shown && graphic != nullptr ? controls.reach : 0.0f;
     g_pawn = shown > 0.0f ? pawn : nullptr;
     if (g_pawn != nullptr) {
         Field<uint8_t>(Player::Data(pawn), kDesiredFlags) &= static_cast<uint8_t>(~kIronSights);
     }
-    if (shown <= 0.0f && g_reach <= 0.0f) {
+    if (shown <= 0.0f && g_motion.reach <= 0.0f) {
         return;
     }
+    const Control control = ControlOf(controls.wearing);
+    // He does not see the housing that would hide the hand, so to him it works a little out of the picture's way.
+    const bool own = pawn != nullptr && Player::FirstPerson(pawn);
+    const ArmPose::Vec at = {control.at[0] - (own && !control.knob ? 0.09f : 0.0f), control.at[1], control.at[2] - (own && control.knob ? 0.02f : 0.0f)};
     // Asked for once more after the last, so that the arm is seen back in its place.
     const uint8_t* skeleton = graphic != nullptr ? Field<SkeletonFn*>(graphic, 0)[kChangeSkeletonSlot](graphic) : nullptr;
     const std::lock_guard lock(g_mutex);
@@ -286,23 +289,25 @@ void NightVision::Arm::Update(float reach, float lowered) {
         Forget();
         g_skeleton = skeleton;
     }
-    g_reach = shown;
-    g_lowered = lowered;
+    g_motion = {g_motion.held, shown, controls.lowered, control.knob, at, controls.across, controls.press};
 }
 
 void NightVision::Arm::Unload() {
     const std::lock_guard lock(g_mutex);
     Forget();
     g_skeleton = nullptr;
-    g_reach = 0.0f;
+    g_motion = {};
     g_shown = false;
     g_pawn = nullptr;
 }
 
 bool NightVision::Arm::Busy() {
     uint8_t* pawn = PawnNow();
-    if (pawn == nullptr || !g_belongs || !Player::OnFoot(pawn)) {
+    if (pawn == nullptr || !g_belongs) {
         return false;
+    }
+    if (Player::KeysNow() == FCSE::Crc32("vehicle_transitions")) {
+        return true;
     }
     uint8_t* driver = Field<SkeletonFn*>(pawn, 0)[kDriverSlot](pawn);
     return driver != nullptr && std::any_of(std::begin(kBusy), std::end(kBusy), [&](const uint32_t& group) { return g_belongs(driver, nullptr, &group); });

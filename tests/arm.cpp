@@ -1,5 +1,6 @@
 // The arm that reaches for the goggles: tests/run.sh. With a skeleton's file it poses that one instead, for a picture:
-// arm <in> <out> <reach> <lowered> <gun|paper>, the file a count, then each bone's name's length, name, parent and matrix.
+// arm <in> <out> <reach> <lowered> <gun|paper|wheel> [button|knob <x> <y> <z> <across> <press>], the file a count, then each
+// bone's name's length, name, parent and matrix.
 #include "arm_pose.h"
 #include "worn_pose.h"
 
@@ -24,7 +25,7 @@ namespace {
     }
     bool Near(Vec a, Vec b, float by = 1e-3f) { return Length(a - b) < by; }
 
-    int Pose(char** argv) {
+    int Pose(int argc, char** argv) {
         std::ifstream in(argv[1], std::ios::binary);
         const auto read = [&]<class T>(T& to) { in.read(reinterpret_cast<char*>(&to), sizeof to); };
         int32_t count = 0;
@@ -49,8 +50,12 @@ namespace {
         assert(arms[0].Whole() && arms[1].Whole());
         const auto parent = [&](int i) { return parents[i]; };
         const Bone camera = bones[find("Camera")];
-        Reach(arms, Limbs(arms[0], count, parent), Limbs(arms[1], count, parent), camera.m, argv[5][0] == 'g' ? Held::Gun : Held::Paper,
-              std::strtof(argv[3], nullptr), std::strtof(argv[4], nullptr), [&](int i) { return bones[i].m; });
+        const auto number = [&](int i) { return std::strtof(argv[i], nullptr); };
+        Motion motion = {argv[5][0] == 'g' ? Held::Gun : argv[5][0] == 'p' ? Held::Paper : Held::Wheel, number(3), number(4)};
+        if (argc > 11) {
+            motion = {motion.held, motion.reach, motion.lowered, argv[6][0] == 'k', {number(7), number(8), number(9)}, number(10), number(11)};
+        }
+        Reach(arms, Limbs(arms[0], count, parent), Limbs(arms[1], count, parent), camera.m, motion, [&](int i) { return bones[i].m; });
         std::ofstream(argv[2], std::ios::binary).write(reinterpret_cast<const char*>(bones.data()), static_cast<std::streamsize>(count * sizeof(Bone)));
         return 0;
     }
@@ -58,7 +63,7 @@ namespace {
 
 int main(int argc, char** argv) {
     if (argc > 5) {
-        return Pose(argv);
+        return Pose(argc, argv);
     }
     // A turn and its parts.
     const Turn quarter = About({0, 0, 1}, 1.5707963f);
@@ -112,18 +117,21 @@ int main(int argc, char** argv) {
     assert(left[find("L UpperArm")] == Limb::Upper && left[find("L D Forearm twist U")] == Limb::Fore && left[find("L Pinky03")] == Limb::Hand);
     assert(left[0] == Limb::None && left[find("R Hand")] == Limb::None && right[find("R Hand")] == Limb::Hand);
 
-    for (const Held held : {Held::Gun, Held::Paper}) {
+    for (const Held held : {Held::Gun, Held::Paper, Held::Wheel}) {
         for (const float pitch : {-1.2f, 0.0f, 1.2f}) {
             Bone camera = At(0, 0.1f, 1.6f);
             SetRow(camera.m, 1, {0, std::cos(pitch), std::sin(pitch)});
             SetRow(camera.m, 2, {0, -std::sin(pitch), std::cos(pitch)});
-            std::vector<Bone> last = posed;
+            std::vector<Bone> last = posed, before;
             float mostOpen = 9.0f, clear = 9.0f;
-            // Up to the goggles, and with them down before the eyes.
-            for (int step = 0; step <= 160; step++) {
-                const float reach = std::min(static_cast<float>(step) / 80.0f, 1.0f), lowered = std::max(static_cast<float>(step) / 80.0f - 1.0f, 0.0f);
+            // Up to the goggles, with them down before the eyes, over to what changes the picture, and a press of it and another begun.
+            const bool knob = pitch == 0.0f && held != Held::Paper;
+            const Vec control = knob ? Vec{0.072f, 0.078f, 0.006f} : Vec{0.004f, 0.046f, 0.032f};
+            for (int step = 0; step <= 360; step++) {
+                const auto part = [&](int from) { return std::clamp(static_cast<float>(step - from) / 80.0f, 0.0f, 1.0f); };
                 std::vector<Bone> now = posed;
-                Reach(arms, left, right, camera.m, held, reach, lowered, [&](int i) { return now[i].m; });
+                Reach(arms, left, right, camera.m, {held, part(0), part(80), knob, control, part(160), step <= 320 ? part(240) : part(320)},
+                      [&](int i) { return now[i].m; });
                 const auto place = [&](int i) { return Row(now[i].m, 3); };
                 if (step == 0) {
                     assert(std::equal(now.begin(), now.end(), posed.begin(), [](const Bone& a, const Bone& b) { return std::equal(a.m, a.m + 16, b.m); }));
@@ -146,18 +154,32 @@ int main(int argc, char** argv) {
                 mostOpen = std::min(mostOpen, open);
                 // The barrel, out of the right hand: the left one never comes nearer to it than where it held it.
                 const Vec barrel = Unit(Row(now[other].m, 0), {}), off = place(hand) - place(other);
-                if (held == Held::Gun) {
+                if (held == Held::Gun && step <= 160) {
                     clear = std::min(clear, Length(off - barrel * Dot(off, barrel)));
                 }
                 if (step == 80 || step == 160) {
                     assert(open > mostOpen + 0.01f);
-                    // What the right hand holds is down, and a gun's muzzle with it.
+                    // What the right hand holds is down, and a gun's muzzle with it; but it stays on a wheel.
                     const Vec down = place(other) - Row(posed[other].m, 3);
-                    assert(Dot(down, Row(camera.m, 2)) < (held == Held::Gun ? -0.12f : -0.03f));
-                    assert(held == Held::Paper || pitch != 0.0f || barrel.z < -0.5f);
+                    const float by = Dot(down, Row(camera.m, 2));
+                    assert(held == Held::Wheel ? std::equal(now[other].m, now[other].m + 16, posed[other].m) : by < (held == Held::Gun ? -0.12f : -0.03f));
+                    assert(held != Held::Gun || pitch != 0.0f || barrel.z < -0.5f);
                     // The hand is beside the face, on its own side; with the head far back or down the arm may be too short.
                     const Vec eye = place(hand) - Row(camera.m, 3);
                     assert(pitch != 0.0f || (Length(eye) < 0.30f && eye.x < -0.08f));
+                }
+                if (step == 240) {
+                    // The button is on the hand's own side, the knob on the other.
+                    const float over = place(hand).x - Row(camera.m, 3).x;
+                    assert(pitch != 0.0f || (knob ? over > 0.05f : over < -0.05f));
+                    before = now;
+                }
+                if (step == 280) {
+                    // The hand goes round with a knob; at a button it stays, and a finger bends.
+                    const auto turned = [&](int bone) {
+                        return Length(AxisAngle(Between(Row(before[bone].m, 0), Row(before[bone].m, 1), Row(now[bone].m, 0), Row(now[bone].m, 1))));
+                    };
+                    assert(knob ? turned(hand) > 0.4f : turned(hand) < 1e-3f && turned(arms[0].digits[1][2]) > 0.2f);
                 }
             }
             const Vec held0 = Row(posed[arms[0].hand].m, 3) - Row(posed[arms[1].hand].m, 3);

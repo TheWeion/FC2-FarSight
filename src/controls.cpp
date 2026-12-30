@@ -24,11 +24,8 @@ namespace {
         return (SpecOf(device).modes & Has(Mode::NightVision)) != 0 ? Mode::NightVision : Mode::Thermal;
     }
 
-    // Night vision, fused, then each thermal palette, leaving out what the device lacks.
-    bool StepPicture(const Spec& spec, Mode& mode, Palette& palette) {
-        if ((spec.modes & Has(Mode::Thermal)) == 0) {
-            return false;
-        }
+    // Night vision, fused, then each thermal palette, leaving out what the device lacks. For one that has thermal.
+    void StepPicture(const Spec& spec, Mode& mode, Palette& palette) {
         if (mode == Mode::NightVision) {
             mode = (spec.modes & Has(Mode::Fusion)) != 0 ? Mode::Fusion : Mode::Thermal;
         } else if (mode == Mode::Fusion) {
@@ -36,12 +33,11 @@ namespace {
         } else {
             palette = static_cast<Palette>(static_cast<int>(palette) + 1);
             if (palette != Palette::Count) {
-                return true;
+                return;
             }
             mode = (spec.modes & Has(Mode::NightVision)) != 0 ? Mode::NightVision : Mode::Thermal;
         }
         palette = Palette::WhiteHot;
-        return true;
     }
 }
 
@@ -54,7 +50,13 @@ Controls::Event Controls::Tick(float seconds, const Keys& keys, uint32_t carried
         // Dropped off the head: there is nothing left to swing up.
         wearing = kNone;
         down = false;
-        lowered = 0.0f;
+        lowered = press = 0.0f;
+        presses = 0;
+    }
+    if (!keys.playing) {
+        // What was held when a menu came up is let go of, and nothing comes of it.
+        picking = was = false;
+        held = 0.0f;
     }
 
     held = keys.goggles ? held + seconds : held;
@@ -97,14 +99,37 @@ Controls::Event Controls::Tick(float seconds, const Keys& keys, uint32_t carried
     const bool swap = wearing != chosen;
     const float goal = down && !swap ? 1.0f : 0.0f;
     const bool moving = lowered != goal || (swap && down);
-    const bool there = reach >= 1.0f;
-    // Not for ever, should the game call something busy that never ends.
-    waited = moving && reach <= 0.0f && keys.busy ? waited + moved : 0.0f;
-    if (!moving || reach > 0.0f || !keys.busy || waited > kMostWait) {
-        reach = std::clamp(reach + (moving ? moved : -moved) / kReach, 0.0f, 1.0f);
+    if (moving) {
+        presses = press > 0.0f ? 1 : 0;
+    } else if (keys.palette && !picking && lowered >= 1.0f && (SpecOf(wearing).modes & Has(Mode::Thermal)) != 0) {
+        presses = std::min(presses + 1, kMostPresses);
     }
-    if (reach >= 1.0f && lowered != goal) {
-        if (event == Event::None && (!there || goal != going)) {
+    const bool wanted = moving || presses > 0;
+    if (reach <= 0.0f) {
+        going = -1.0f;
+        across = presses > 0 ? 1.0f : 0.0f;
+    }
+    // Not for ever, should the game call something busy that never ends.
+    waited = wanted && reach <= 0.0f && keys.busy ? waited + moved : 0.0f;
+    if (!wanted || reach > 0.0f || !keys.busy || waited > kMostWait) {
+        reach = std::clamp(reach + (wanted ? moved : -moved) / kReach, 0.0f, 1.0f);
+    }
+    if (reach >= 1.0f && wanted) {
+        across = std::clamp(across + (presses > 0 ? moved : -moved) / kAcross, 0.0f, 1.0f);
+    }
+    if (reach >= 1.0f && presses > 0 && across >= 1.0f) {
+        const bool half = press >= 0.5f;
+        press += moved / kPress;
+        if (!half && press >= 0.5f) {
+            StepPicture(SpecOf(wearing), mode, palette);
+            event = Event::Palette;
+        }
+        if (press >= 1.0f) {
+            press = 0.0f;
+            presses--;
+        }
+    } else if (reach >= 1.0f && across <= 0.0f && lowered != goal) {
+        if (event == Event::None && goal != going) {
             event = goal > 0.0f ? Event::FlipDown : Event::FlipUp;
         }
         going = goal;
@@ -115,9 +140,6 @@ Controls::Event Controls::Tick(float seconds, const Keys& keys, uint32_t carried
         wearing = chosen;
         mode = FirstMode(chosen);
         palette = Palette::WhiteHot;
-    }
-    if (keys.palette && !picking && wearing != kNone && lowered >= 1.0f && StepPicture(SpecOf(wearing), mode, palette)) {
-        event = Event::Palette;
     }
     // With no goggles before the eyes the key is the gun's own, which has white hot and black hot.
     if (keys.palette && !picking && lowered <= 0.0f && keys.sight) {

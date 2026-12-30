@@ -20,6 +20,19 @@ constexpr ptrdiff_t kGraphic = 0x0C;
 constexpr ptrdiff_t kEffectiveFlags = 0x2D4;
 constexpr uint8_t kFirstPerson = 0x80;
 
+// Which map of the keys is in use, by its name: on top of a stack in the terminal's implementation, or one laid over it.
+constexpr ptrdiff_t kKeysOver = 0xE4 + 0x28, kKeysOnTop = 0xE4 + 0x4C, kKeysName = 0x68;
+inline uint32_t KeysNow() {
+    const uint8_t* terminal = g_terminal ? g_terminal() : nullptr;
+    const uint8_t* implementation = terminal != nullptr ? Field<const uint8_t*>(terminal, 4) : nullptr;
+    if (implementation == nullptr) {
+        return 0;
+    }
+    const uint8_t* over = Field<const uint8_t*>(implementation, kKeysOver);
+    const uint8_t* keys = over != nullptr ? over : Field<const uint8_t*>(implementation, kKeysOnTop);
+    return keys != nullptr ? Field<uint32_t>(keys, kKeysName) : 0;
+}
+
 inline uint8_t* Entity() {
     const uint8_t* terminal = g_terminal && g_lock && g_component ? g_terminal() : nullptr;
     const void* implementation = terminal != nullptr ? Field<const void*>(terminal, 4) : nullptr;

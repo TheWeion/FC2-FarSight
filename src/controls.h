@@ -1,4 +1,5 @@
-// The keys, with no engine in it: a tap flips, a hold opens the picker. Tested by tests/logic.cpp.
+// The keys, with no engine in it: a tap flips, a hold opens the picker, another key works the mode's button or knob.
+// Tested by tests/logic.cpp.
 #pragma once
 
 #include "devices.h"
@@ -12,6 +13,7 @@ struct Keys {
     int step = 0;         // the wheel, or an arrow: -1, 0, 1
     bool sight = false;   // a thermal module or sight is on the gun
     bool busy = false;    // the hands are at something the goggles wait for
+    bool playing = true;  // no menu, message or computer has the keys
     float pace = 1.0f;    // how fast the player's own time runs, which the hand and the goggles move by
 };
 
@@ -20,6 +22,9 @@ struct Controls {
     static constexpr float kFlip = 0.55f;     // seconds to swing the goggles down or up
     static constexpr float kReach = 0.50f;    // seconds for the hand to get to them, and back
     static constexpr float kMostWait = 10.0f; // seconds it lets the hands finish what they are at
+    static constexpr float kAcross = 0.22f;   // seconds between the housing and the mode's button or knob
+    static constexpr float kPress = 0.36f;    // seconds to press or turn it once
+    static constexpr int kMostPresses = 5;    // it keeps in mind, which is once round every picture
 
     Device chosen = kNone;   // what the goggle key flips
     Device wearing = kNone;  // on the head, up or down
@@ -31,7 +36,10 @@ struct Controls {
     Device pick = kNone;     // under the cursor while picking
     Mode mode = Mode::NightVision;
     Palette palette = Palette::WhiteHot;
-    float going = 0.0f;      // where the last swing went
+    float going = -1.0f;     // where the last swing went, below 0 before the hand has made one
+    int presses = 0;         // of the mode's button, or turns of its knob, still to be made
+    float press = 0.0f;      // how far the one being made has got
+    float across = 0.0f;     // 0 the hand is for the housing, 1 for the mode's button or knob
     float held = 0.0f;
     bool was = false;
 

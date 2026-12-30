@@ -19,9 +19,10 @@ namespace {
     AnimateFn g_originalThird = nullptr;
     constexpr ptrdiff_t kPawn = 0x10;
 
-    // The game's one CTimer: the frame's real seconds, and how fast the world goes.
+    // The game's one CTimer: the frame's real seconds, a byte set while the game is paused, and how fast the world goes.
     FCSE::Relocation<uint8_t**> g_timer{FCSE::Uplay(0x01606360)};
     constexpr ptrdiff_t kRealSeconds = 0x40;
+    constexpr ptrdiff_t kPaused = 0x48;
     constexpr ptrdiff_t kScale = 0x50;
 
     const uint8_t* g_pawn = nullptr; // the player's, only compared
@@ -45,6 +46,11 @@ bool NightVision::Pace::Install() {
     return true;
 }
 
+bool NightVision::Pace::Paused() {
+    const uint8_t* timer = g_timer ? *g_timer.get() : nullptr;
+    return timer != nullptr && Field<uint8_t>(timer, kPaused) != 0;
+}
+
 float NightVision::Pace::Now() {
     void* player = Player::Entity();
     g_pawn = player != nullptr ? Player::Pawn(player) : nullptr;
@@ -52,6 +58,9 @@ float NightVision::Pace::Now() {
     const uint8_t* timer = g_timer ? *g_timer.get() : nullptr;
     if (timer == nullptr) {
         return 1.0f;
+    }
+    if (Paused()) {
+        return 0.0f;
     }
     const double real = Field<double>(timer, kRealSeconds);
     // At the wheel or in a menu he may not be animated at all.

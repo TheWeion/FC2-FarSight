@@ -5,6 +5,10 @@
 `src/controls.cpp` first brings the hand to the goggles (0.5 s), then swings them (0.55 s), then lets the hand go back. Pressed
 again on the way, they turn back with the hand still on them.
 
+`]` brings the hand up the same way, then over to what changes the picture (0.22 s), and works it (0.36 s): the rubber button on top of
+the X200xp and the Renegade-320, the knob on the right of the AN/PSQ-20, as `ControlOf` in `src/devices.h` has them and `art/devices.py`
+models them. The picture changes half way through. Pressed again while the hand is there it presses again, up to five times ahead.
+
 `src/arm.cpp` hooks the two functions that pose a skeleton, `0x003322C0` and the job `0x0064EC50`. Once the player's is posed, both
 arms are turned (`src/arm_pose.h`), and before it is posed again each bone that still is as it was left gets its own pose back, so
 neither the game nor Aiming Overhaul, which turns the same bones in the same place, builds on it.
@@ -12,14 +16,25 @@ neither the game nor Aiming Overhaul, which turns the same bones in the same pla
 - **The left hand** drops out from under the gun, comes up from the outside with its fingers opening, closes them on the housing,
   and follows it round the hinge. Two limbs, the elbow kept down and out, the wrist's twist spread along the forearm.
 - **The right hand** lowers the gun, muzzle down, and the gun goes with it because it hangs from that hand.
+- **At the button** a finger comes over the top of the housing; **the knob** is taken from below between thumb and finger and turned.
+  In his own view the housing is not drawn, so the hand works a few centimetres aside of the real place, out of the picture.
 - **Paper**, which is the map and Inventory Overhaul's notebook, hangs from the left hand. While that is away the right one carries it:
   `0x005530F0`, which places what hangs from a bone, is hooked, and the paper is put where the right hand has it. It sags a little.
 
 While the hands are at it nothing else can be done with them. `input.cpp` swallows the signals of firing, sights, reloading,
-changing, throwing, healing, using and sprinting, `CWeaponState::CanFire` (`0x0012EC50`) says no, and the sights are let go of. The other
+changing, throwing, healing, using, sprinting, the watch, and leaving or changing a seat, `CWeaponState::CanFire` (`0x0012EC50`) says no, and the sights are let go of. The other
 way round, a reload, a change of weapon, a throw, a blow, a shot or a syringe is let finish first, for 10 s at most.
 
-In a vehicle, or with another gadget out, the arms stay with the game and the goggles move by themselves.
+In a vehicle, as driver, passenger or gunner, the left hand does the same and the right one stays on the wheel or the gun. The map hangs
+from the view there, not from a hand. Getting in, out and across is let finish first. With another gadget out, such as the phone, the
+arms stay with the game and the goggles move by themselves.
+
+## When the keys count
+
+Only while the game's own keys are those of playing. The engine keeps a stack of key maps and compares the name of the top one before it
+lays another over it; the pause menu and the shop's computer lay `pausemenu`, a message `showconsole`. `input.cpp` reads the same name and
+goes on only for the maps of `kPlay`. In any other, in the main menu and while the game is paused, no key counts and nothing moves. The log
+names each map it stopped for, once: `the goggles' keys rest while the game's keys are map`.
 
 ## The goggles
 
@@ -34,6 +49,7 @@ player's model. Another body gets none, and `fcse.log` says so.
 
 ## Not known without the game
 
-- Whether the hands' way suits every weapon's pose: it was drawn with an AK-47, the notebook and the map.
+- Whether the hands' way suits every weapon's pose: it was drawn with an AK-47, the notebook, the map, a jeep's wheel, a
+  mounted gun, a passenger's seat and an airboat.
 - Whether any state the hands wait for lasts longer than it should.
 - Whether the harness stays put as the head moves: it was fitted in the rest pose.

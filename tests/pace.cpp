@@ -1,4 +1,5 @@
-// pace.exe <Dunia.dll>: the player's pace, hooked into the game's real image. Steam build only.
+// pace.exe <Dunia.dll>: the player's pace, and whether he is playing, on the game's real image. Steam build only.
+#include "../src/input.cpp"
 #include "../src/pace.cpp"
 
 #include <windows.h>
@@ -15,7 +16,7 @@ namespace {
     float g_given = 0.0f;
     void __fastcall Fake(uint8_t*, void*, float seconds) { g_given = seconds; }
 
-    alignas(16) uint8_t g_entity[0x20], g_terminal[0x10], g_implementation[0x10], g_proxy[0x10], g_playerPawn[0x20], g_other[0x20], g_clock[0x60], g_classes[0x20];
+    alignas(16) uint8_t g_entity[0x20], g_terminal[0x10], g_implementation[0x140], g_proxy[0x10], g_playerPawn[0x20], g_other[0x20], g_clock[0x60], g_classes[0x20];
     uint8_t* g_clockAt = g_clock;
     uint8_t* __cdecl Terminal() { return g_terminal; }
     void __fastcall Lock(void*) {}
@@ -101,6 +102,42 @@ int main(int argc, char** argv) {
     scale = 1.0;
     Animate(0x0A0D40, g_playerPawn, 0.012f);
     assert(Near(Pace::Now(), 1.0f));
+    // Paused, everything stands still.
+    Field<uint8_t>(g_clock, 0x48) = 1;
+    assert(Pace::Now() == 0.0f && Pace::Paused());
+    Field<uint8_t>(g_clock, 0x48) = 0;
+
+    // The keys' map now in use is read as the engine does it: mov eax, [ecx+4]; add eax, 0xE4; ret, and in the shop's own code then
+    // [eax+0x28], or else [eax+0x4C], and of that +0x68.
+    constexpr uint8_t kKeysOf[] = {0x8B, 0x41, 0x04, 0x05, 0xE4, 0x00, 0x00, 0x00, 0xC3};
+    assert(std::equal(std::begin(kKeysOf), std::end(kKeysOf), g_base + 0x4FE590));
+    const auto has = [&](uint32_t from, uint32_t to, std::initializer_list<uint8_t> code) {
+        return std::search(g_base + from, g_base + to, code.begin(), code.end()) != g_base + to;
+    };
+    assert(has(0x730A70, 0x730A9E, {0x8B, 0x48, 0x28}) && has(0x730A9E, 0x730AA4, {0x8B, 0x40, 0x4C, 0x8B, 0x48, 0x68}));
+    alignas(4) uint8_t map[0x70] = {}, over[0x70] = {};
+    uint32_t& name = Field<uint32_t>(map, 0x68);
+    Field<void*>(g_implementation, 0xE4 + 0x4C) = map;
+    name = FCSE::Crc32("default");
+    assert(Playing() && Input::Read(false, false).playing);
+    name = FCSE::Crc32("driving");
+    assert(Playing());
+    // The shop's computer, a message and the pause menu lay these over it.
+    for (const uint32_t rva : {0xF9B7CCu, 0xF9CBB4u, 0xF9D594u}) {
+        name = Field<uint32_t>(g_base, rva);
+        assert(name != 0 && !Playing() && !Input::Read(false, false).playing);
+    }
+    name = FCSE::Crc32("default");
+    Field<void*>(g_implementation, 0xE4 + 0x28) = over;
+    Field<uint32_t>(over, 0x68) = FCSE::Crc32("pausemenu");
+    assert(!Playing());
+    Field<void*>(g_implementation, 0xE4 + 0x28) = nullptr;
+    Field<uint8_t>(g_clock, 0x48) = 1;
+    assert(!Playing());
+    Field<uint8_t>(g_clock, 0x48) = 0;
+    // The main menu has no player.
+    Field<void*>(g_implementation, 8) = nullptr;
+    assert(!Playing());
     g_clockAt = nullptr;
     assert(Near(Pace::Now(), 1.0f));
     std::puts("pace: ok");

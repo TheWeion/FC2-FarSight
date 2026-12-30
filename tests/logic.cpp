@@ -80,10 +80,40 @@ int main() {
     Run(stuck, two, 0.1f);
     Run(stuck, two, 0.1f, hold);
     assert(Run(stuck, two, 20.0f, busy) == Event::FlipDown && stuck.lowered == 1.0f);
-    // Four palettes and round again.
-    for (int i = 1; i <= 4; i++) {
-        assert(Run(c, two, 0.01f, {.palette = true}) == Event::Palette && static_cast<int>(c.palette) == i % 4);
+    // Four palettes and round again. The hand goes to the button first, and back.
+    assert(Run(c, two, 0.4f, {.palette = true}) == Event::None && c.palette == Palette::WhiteHot && c.reach > 0.7f && c.across == 1.0f);
+    assert(Run(c, two, 1.0f) == Event::Palette && c.palette == Palette::BlackHot && c.reach < 1.0f && c.press == 0.0f);
+    for (int i = 2; i <= 4; i++) {
+        assert(Run(c, two, 1.5f, {.palette = true}) == Event::Palette && static_cast<int>(c.palette) == i % 4 && c.reach == 0.0f);
     }
+    // Pressed while the hand is there, it presses again before it leaves; and it waits for a reload as for the goggles.
+    Run(c, two, 0.01f, {.palette = true});
+    Run(c, two, 0.3f, {.palette = true});
+    assert(c.presses == 2 && Run(c, two, 2.0f) == Event::Palette && c.palette == Palette::RedHot && c.reach == 0.0f);
+    assert(Run(c, two, 3.0f, {.palette = true, .busy = true}) == Event::None && c.reach == 0.0f && c.presses == 1);
+    assert(Run(c, two, 2.0f) == Event::Palette && c.palette == Palette::Ironbow);
+    assert(Run(c, two, 1.5f, {.palette = true}) == Event::Palette && c.palette == Palette::WhiteHot);
+    // Taken off meanwhile: the press begun is made, no other, and they swing up once the hand is back at the housing.
+    Controls off = c;
+    Run(off, two, 0.01f, {.palette = true});
+    Run(off, two, 0.6f, {.palette = true});
+    assert(off.press > 0.0f && off.presses == 2);
+    Run(off, two, 0.02f, hold);
+    assert(Run(off, two, 3.0f) == Event::FlipUp && off.lowered == 0.0f && off.palette == Palette::BlackHot && off.presses == 0);
+    // And if they are up it is no use pressing.
+    assert(Run(off, two, 1.0f, {.palette = true}) == Event::None && off.reach == 0.0f);
+
+    // A menu: no key counts, what was held is let go of, and with the game paused nothing moves.
+    Controls menu = c;
+    Run(menu, two, 0.1f, hold);
+    assert(Run(menu, two, 1.0f, {.playing = false}) == Event::None && menu.down && menu.lowered == 1.0f);
+    assert(Run(menu, two, 0.5f, hold) == Event::Open && Run(menu, two, 0.1f, {.playing = false}) == Event::None && !menu.picking);
+    Run(menu, two, 0.1f, hold);
+    Run(menu, two, 0.8f);
+    const float half_way = menu.lowered;
+    assert(half_way > 0.0f && half_way < 1.0f);
+    Run(menu, two, 1.0f, {.playing = false, .pace = 0.0f});
+    assert(menu.lowered == half_way && Run(menu, two, 2.0f) == Event::None && menu.lowered == 0.0f);
 
     // Held: the picker, one step on, and the other pair is swapped in on release.
     assert(Run(c, two, 0.5f, hold) == Event::Open && c.picking && c.down);
@@ -92,7 +122,7 @@ int main() {
     Run(c, two, 2.5f);
     assert(c.wearing == Device::Gen1 && c.lowered == 1.0f && c.mode == Mode::NightVision);
     // Generation 1 has no thermal picture to step to.
-    assert(Run(c, two, 0.01f, {.palette = true}) == Event::None);
+    assert(Run(c, two, 1.0f, {.palette = true}) == Event::None && c.reach == 0.0f);
 
     // Dropped off the head while picking.
     Run(c, two, 0.5f, hold);
@@ -112,12 +142,12 @@ int main() {
     assert(Run(bare, 0, 0.01f, {.palette = true, .sight = true}) == Event::Palette && bare.palette == Palette::WhiteHot);
     const Keys palette{.palette = true};
     assert(f.mode == Mode::NightVision);
-    Run(f, fusion, 0.01f, palette);
+    Run(f, fusion, 1.5f, palette);
     assert(f.mode == Mode::Fusion);
-    Run(f, fusion, 0.01f, palette);
+    Run(f, fusion, 1.5f, palette);
     assert(f.mode == Mode::Thermal && f.palette == Palette::WhiteHot);
     for (int i = 0; i < 4; i++) {
-        Run(f, fusion, 0.01f, palette);
+        Run(f, fusion, 1.5f, palette);
     }
     assert(f.mode == Mode::NightVision);
     std::puts("logic: ok");

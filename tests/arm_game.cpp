@@ -77,7 +77,7 @@ int main() {
     g_said = true; // no FCSE to log to
 
     // Another man's skeleton is not touched.
-    g_reach = 1.0f;
+    g_motion.reach = 1.0f;
     PoseDetour(g_fakeSkeleton);
     assert(g_poses == 1 && At(kLeftHand) == Animated(kLeftHand) && At(kRightHand) == Animated(kRightHand));
 
@@ -105,10 +105,10 @@ int main() {
     float hand[16];
     ArmPose::Times(At(kLeftHand).m, world, hand);
     assert(Apart(placed(), hand) < 1e-4f);
-    g_held = ArmPose::Held::Paper;
+    g_motion.held = ArmPose::Held::Paper;
     float right[16];
     for (const float reach : {0.001f, 0.5f, 1.0f}) {
-        g_reach = reach;
+        g_motion.reach = reach;
         PoseDetour(g_fakeSkeleton);
         PlaceChildDetour(parent, nullptr, child, world);
         ArmPose::Times(At(kRightHand).m, world, right);
@@ -124,13 +124,13 @@ int main() {
     Field<const void*>(parent, kParentSkeleton) = parent;
     PlaceChildDetour(parent, nullptr, child, world);
     assert(Apart(placed(), hand) < 1e-4f);
-    g_held = ArmPose::Held::Gun;
+    g_motion.held = ArmPose::Held::Gun;
     // The hand let go of, the arm is the game's again.
-    g_reach = 0.0f;
+    g_motion.reach = 0.0f;
     PoseDetour(g_fakeSkeleton);
     assert(At(kLeftHand) == Animated(kLeftHand) && At(kRightHand) == Animated(kRightHand) && g_turned.empty());
     // A body that is not a man's stays as it is.
-    g_reach = 1.0f;
+    g_motion.reach = 1.0f;
     Field<uint32_t>(g_fakeBones + kLeftHand * kBoneSize, kBoneName) = 1;
     Forget();
     PoseDetour(g_fakeSkeleton);

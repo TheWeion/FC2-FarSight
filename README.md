@@ -17,8 +17,8 @@ An [FCSE](https://github.com/jbebe/farcry-sdk/tree/main/tools/FCSE) plugin for F
 The better ones go on sale later in the story. Where the figures come from is in [docs/devices.md](docs/devices.md).
 
 - **Night vision** (`screen.cpp`) is a tube, not a tint: it gathers light over time, blooms round lamps, drowns in noise when it is dark, and is seen through that model's eyepieces. Daylight washes it out, the older the tube the more.
-- **Thermal** (`heat.cpp`) draws the game's people, animals, engines, barrels and fires again by how warm they are, behind whatever hides them. The dead cool, and so do engines and barrels. Rain, fog and cloud, Sky Overhaul's too, cost it contrast and reach. See [docs/heat.md](docs/heat.md).
-- **The hands**: the left one reaches up and swings them down while the right one lowers the gun, or holds on to the map or notebook (`arm.cpp`). Nothing else can be done with them meanwhile. From outside, as with Third Person, the goggles are seen on the head (`worn.cpp`). See [docs/worn.md](docs/worn.md).
+- **Thermal** (`heat.cpp`) draws the game's people, animals, engines, barrels and fires again by how warm they are, behind whatever hides them. The dead cool, and so do engines and barrels. A smoking engine glows, its smoke does not show, and falling water is as cool as the river. Rain, fog and cloud, Sky Overhaul's too, cost it contrast and reach. See [docs/heat.md](docs/heat.md).
+- **The hands**: the left one reaches up, swings them down and presses the button or turns the knob that changes the picture, while the right one lowers the gun, or holds on to the map, the notebook or a wheel (`arm.cpp`). Nothing else can be done with them meanwhile. From outside, as with Third Person, the goggles are seen on the head (`worn.cpp`). See [docs/worn.md](docs/worn.md).
 - **Soldiers notice** night vision by its type (`detect.cpp`), with or without Combat Overhaul. Thermals give off nothing. See [docs/detection.md](docs/detection.md).
 - **Scope modules** (`scope.cpp`), night vision for 30 diamonds and thermal for 55, need Aiming Overhaul and Weapon Customization. Hold reload for the selector and press 4. Their picture is seen through goggles too. See [docs/scope.md](docs/scope.md).
 - **Thermal sights** take the place of Weapon Customization's holographic ones: the AN/PAS-23 for 50 diamonds on NATO guns, the Katran-2 for 30 on Warsaw Pact ones. Press 4 there too. A red dot gives off no heat, so thermal goggles do not show it.
@@ -33,6 +33,8 @@ The better ones go on sale later in the story. Where the figures come from is in
 | N | flips the goggles down or up |
 | N, held | chooses between those carried, with the mouse wheel or `]`; Backspace drops the one chosen |
 | ] | next thermal mode: white hot, black hot, red hot, ironbow; on the AN/PSQ-20 night vision and both at once too. With no goggles down, white hot or black hot on the gun's thermal module or sight |
+
+They count while playing, not in the pause menu, the main menu, a message or the shop's computer.
 
 Under `[Night Vision]` in `bin\fcse.ini` and on FCSE's Mod Configuration Menu: the three keys, `Enemies notice night vision`, `Sound effects`, and `Debug: unlock everything`, which lends every goggle and module without touching the save.
 
