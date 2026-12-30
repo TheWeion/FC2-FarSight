@@ -24,4 +24,10 @@
     <string enum="NightVision.Renegade-320_DESC" value="Montre la chaleur, nettement et sans saccades. N'émet aucune lumière." />
     <string enum="NightVision.PSQ-20_DESC" value="La vision nocturne avec la chaleur par-dessus. Ce qui se fait de plus récent." />
   </section>
+  <section name="Tutorial">
+    <string enum="COMPUTER_ADVERT_NV1" value="La nuit appartient à ceux qui y voient. Nos lunettes de vision nocturne vont du surplus de char soviétique à l'AN/PVS-15 à deux tubes : plus vous payez, plus l'image est nette. Gardez-les pour la nuit tombée, car le jour noie l'image." />
+    <string enum="COMPUTER_ADVERT_NV2" value="Pas de lune ? Pas de lampe ? Un homme dégage toujours de la chaleur. Les lunettes thermiques montrent les gens, les moteurs qui tournent et les armes qui viennent de tirer, de jour comme de nuit. Elles n'émettent aucune lumière : personne ne vous verra. Le brouillard et la pluie réduisent leur portée." />
+    <string enum="COMPUTER_ADVERT_NV3" value="Voir, c'est la moitié du travail. Ne pas être vu, c'est l'autre. Les vieilles lunettes éclairent la scène avec une lampe infrarouge, et chaque tube renvoie un peu de lumière sur votre visage. Les soldats le remarquent. Les modèles récents vous trahissent moins, les thermiques pas du tout." />
+    <string enum="COMPUTER_ADVERT_NV4" value="Pourquoi choisir ? L'AN/PSQ-20 superpose la chaleur à la vision nocturne, et montre aussi l'une sans l'autre. Quel que soit votre achat, vos lunettes vous attendront dans la caisse ouverte de l'armurerie voisine. Emportez-en autant que vous voulez, et portez celles qui conviennent à la nuit." />
+  </section>
 </oasisstrings>

@@ -24,4 +24,10 @@
     <string enum="NightVision.Renegade-320_DESC" value="Shows heat, sharply and smoothly. Gives off no light." />
     <string enum="NightVision.PSQ-20_DESC" value="Night vision with heat laid over it. The newest there is." />
   </section>
+  <section name="Tutorial">
+    <string enum="COMPUTER_ADVERT_NV1" value="The night belongs to whoever can see in it. Our Night Vision Goggles run from Soviet tank surplus to the two-tube AN/PVS-15, and the price buys you a cleaner picture. Save them for after dark, though: daylight washes the picture out." />
+    <string enum="COMPUTER_ADVERT_NV2" value="No moon? No lamp? A man still gives off heat. Thermal Goggles show people, running engines and guns that have just been fired, by day or by night. They give off no light of their own, so nobody will see you looking. Fog and heavy rain shorten their reach." />
+    <string enum="COMPUTER_ADVERT_NV3" value="Seeing is half the job. Not being seen is the other half. Old goggles light the view with an infrared lamp, and every tube throws some light back on your face. Soldiers will notice. Newer goggles give you away less, and thermals not at all." />
+    <string enum="COMPUTER_ADVERT_NV4" value="Why choose? The AN/PSQ-20 lays heat over night vision, and shows either one alone. Whatever you buy, your goggles will be waiting in the open crate at the Armoury next door. Carry as many pairs as you like, and wear the one that suits the night." />
+  </section>
 </oasisstrings>

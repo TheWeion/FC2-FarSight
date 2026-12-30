@@ -24,4 +24,10 @@
     <string enum="NightVision.Renegade-320_DESC" value="Pokazuje ciepło, ostro i płynnie. Nie daje światła." />
     <string enum="NightVision.PSQ-20_DESC" value="Noktowizja z nałożonym obrazem ciepła. Najnowsze, co istnieje." />
   </section>
+  <section name="Tutorial">
+    <string enum="COMPUTER_ADVERT_NV1" value="Noc należy do tego, kto w niej widzi. Nasze noktowizory to wszystko od demobilu z radzieckich czołgów po dwulampowy AN/PVS-15, a wyższa cena to czystszy obraz. Zachowaj je jednak na noc: światło dzienne prześwietla obraz." />
+    <string enum="COMPUTER_ADVERT_NV2" value="Nie ma księżyca? Nie ma lampy? Człowiek i tak oddaje ciepło. Termowizory pokazują ludzi, pracujące silniki i broń, z której właśnie strzelano, w dzień i w nocy. Same nie świecą, więc nikt nie zobaczy, że patrzysz. Mgła i ulewa skracają ich zasięg." />
+    <string enum="COMPUTER_ADVERT_NV3" value="Widzieć to połowa roboty. Druga połowa to nie dać się zobaczyć. Stare gogle oświetlają widok lampą podczerwieni, a każda lampa obrazu rzuca trochę światła na twarz. Żołnierze to zauważą. Nowsze gogle zdradzają cię mniej, a termowizory wcale." />
+    <string enum="COMPUTER_ADVERT_NV4" value="Po co wybierać? AN/PSQ-20 nakłada ciepło na obraz noktowizji i pokazuje też każde z osobna. Cokolwiek kupisz, gogle będą czekać w otwartej skrzyni w zbrojowni obok. Noś tyle par, ile chcesz, i zakładaj tę, która pasuje do nocy." />
+  </section>
 </oasisstrings>

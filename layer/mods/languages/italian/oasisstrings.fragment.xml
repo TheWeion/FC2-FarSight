@@ -24,4 +24,10 @@
     <string enum="NightVision.Renegade-320_DESC" value="Mostra il calore, nitido e fluido. Non emette luce." />
     <string enum="NightVision.PSQ-20_DESC" value="Visione notturna con il calore sovrapposto. Il più recente che ci sia." />
   </section>
+  <section name="Tutorial">
+    <string enum="COMPUTER_ADVERT_NV1" value="La notte è di chi ci vede. I nostri visori notturni vanno dai residuati dei carri sovietici all'AN/PVS-15 a due tubi, e spendendo di più si compra un'immagine più pulita. Teneteli però per il buio: la luce del giorno cancella l'immagine." />
+    <string enum="COMPUTER_ADVERT_NV2" value="Niente luna? Niente torcia? Un uomo emana comunque calore. I visori termici mostrano persone, motori accesi e armi che hanno appena sparato, di giorno e di notte. Non emettono luce, quindi nessuno vi vedrà guardare. Nebbia e pioggia forte ne accorciano la portata." />
+    <string enum="COMPUTER_ADVERT_NV3" value="Vedere è metà del lavoro. Non essere visti è l'altra metà. I vecchi visori illuminano la scena con una lampada a infrarossi, e ogni tubo riflette un po' di luce sul viso. I soldati se ne accorgono. I modelli nuovi vi tradiscono meno, quelli termici per niente." />
+    <string enum="COMPUTER_ADVERT_NV4" value="Perché scegliere? L'AN/PSQ-20 sovrappone il calore alla visione notturna, e mostra anche l'uno senza l'altra. Qualunque cosa compriate, il visore vi aspetterà nella cassa aperta dell'armeria qui accanto. Portatene quanti ne volete, e indossate quello adatto alla notte." />
+  </section>
 </oasisstrings>

@@ -24,4 +24,10 @@
     <string enum="NightVision.Renegade-320_DESC" value="Muestran el calor, con nitidez y fluidez. No emiten luz." />
     <string enum="NightVision.PSQ-20_DESC" value="Visión nocturna con el calor superpuesto. Lo más nuevo que hay." />
   </section>
+  <section name="Tutorial">
+    <string enum="COMPUTER_ADVERT_NV1" value="La noche es de quien ve en ella. Nuestras gafas de visión nocturna van del excedente de tanques soviéticos a las AN/PVS-15 de dos tubos, y pagar más da una imagen más limpia. Guárdelas para cuando oscurezca: la luz del día borra la imagen." />
+    <string enum="COMPUTER_ADVERT_NV2" value="¿Sin luna? ¿Sin linterna? Un hombre siempre desprende calor. Las gafas térmicas muestran personas, motores en marcha y armas recién disparadas, de día y de noche. No emiten luz, así que nadie le verá mirar. La niebla y la lluvia fuerte acortan su alcance." />
+    <string enum="COMPUTER_ADVERT_NV3" value="Ver es la mitad del trabajo. Que no le vean es la otra mitad. Las gafas viejas alumbran con una lámpara infrarroja, y todo tubo refleja algo de luz en la cara. Los soldados se fijan. Las gafas nuevas le delatan menos, y las térmicas nada." />
+    <string enum="COMPUTER_ADVERT_NV4" value="¿Por qué elegir? Las AN/PSQ-20 superponen el calor a la visión nocturna, y muestran también cada una por separado. Compre lo que compre, sus gafas le esperarán en la caja abierta de la armería de al lado. Lleve cuantas quiera y póngase las que pida la noche." />
+  </section>
 </oasisstrings>

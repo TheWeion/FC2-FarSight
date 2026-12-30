@@ -9,11 +9,19 @@ The arms dealer's list is `<WeaponBazaar>` in `gamemodesconfig.xml`. JackAll mer
 item that is not there as taken out, so `WeaponBazaar.xml` holds the whole stock list with ours after it. Weapon Customization
 ships the same file; both mods' items come through in either order.
 
-The modules are of no use without Aiming Overhaul and Weapon Customization, and the shop cannot ask what is installed. So they are a
+The modules and thermal sights are of no use without Aiming Overhaul and Weapon Customization, and the shop cannot ask what is installed. So they are a
 package of their own, `layer-modules/`, to be installed with those two.
 
 A picture is a material in the game's ten `ui/hud.mgb` files, over a 128 x 32 texture. `assets/icons/<device number>.png` becomes one, or
-`<model>.png` for a module; an item without one shows none, like the stock equipment.
+`<model>.png` for a module or sight; an item without one shows none, like the stock equipment. A thermal sight's `dependencyItem` is
+Weapon Customization's holographic sight for the same guns.
+
+## The shop's computer
+
+`CBazaarComputerUI::PopBazaarAd` shows one of nine messages, `MESSAGEBOX_BAZAAR_AD1` to `9`, each a page of the ten `ui/weapon_bazaar.mgb`.
+Ours are the first of them over again as `MESSAGEBOX_BAZAAR_NV1` to `6`, with our words (`tools/adverts.py`) and pictures; 5 and 6, on
+modules and sights, are in `layer-modules/`. `pages.cpp` hooks what makes a message box of a page's name and draws one of the nine or
+of ours, each as likely, leaving out ours that are not there and the one it showed last. `pages:` in the log says which.
 
 ## Kept
 
@@ -54,9 +62,12 @@ with what they last were. A row gone or one fewer is a pair dropped there, and g
 carried. If the pair cannot be put down, the row comes back. Other rows are left as they are. The rows are written with or without Inventory
 Overhaul, so it can be added to a running game.
 
+Its note has a square mosquito for whatever is no gun. When it shows that and the note's name is one of ours, `pages.cpp` shows the
+wide picture that is the machete's instead, with the material of the pair's shop picture, and gives the machete its own back.
+
 ## Ids
 
-Entity ids 81420 to 81426 are the pickups and 81427 and 81428 the modules on the gun, and 81429 to 81442 the goggles worn, harness and housing, 81443 the crate and 81444 to 81450 the pairs in it. A mod that uses the same ones clashes.
+Entity ids 81420 to 81426 are the pickups and 81427 and 81428 the modules on the gun, and 81429 to 81442 the goggles worn, harness and housing, 81443 the crate and 81444 to 81450 the pairs in it, and 81451 and 81452 the thermal sights. A mod that uses the same ones clashes.
 
 ## The layer
 

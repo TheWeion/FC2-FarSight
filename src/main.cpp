@@ -8,6 +8,7 @@
 #include "heat.h"
 #include "input.h"
 #include "pace.h"
+#include "pages.h"
 #include "player.h"
 #include "scope.h"
 #include "screen.h"
@@ -178,6 +179,7 @@ extern "C" __declspec(dllexport) bool FCSE_Load(const FCSE_PluginAPI* api) {
     Scope::Install();
     Arm::Install();
     Worn::Install();
+    Pages::Install();
     Screen::Install();
 
     constexpr uint32_t kCount = std::size(kKeyNames);

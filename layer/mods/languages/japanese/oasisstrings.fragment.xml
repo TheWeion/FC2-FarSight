@@ -24,4 +24,10 @@
     <string enum="NightVision.Renegade-320_DESC" value="熱を鮮明かつ滑らかに映す。光は出さない。" />
     <string enum="NightVision.PSQ-20_DESC" value="暗視映像に熱を重ねて映す。最新型。" />
   </section>
+  <section name="Tutorial">
+    <string enum="COMPUTER_ADVERT_NV1" value="夜は、夜目の利く者のもの。当店の暗視ゴーグルは、ソ連戦車の放出品から双眼のAN/PVS-15まで。値が張るほど映像は鮮明です。ただし使うのは日没後に。昼の光では映像が白く飛んでしまいます。" />
+    <string enum="COMPUTER_ADVERT_NV2" value="月も明かりもない？それでも人は熱を発します。熱感知ゴーグルは、人間、動いているエンジン、撃ったばかりの銃を昼夜問わず映し出します。光を出さないので、見ていることは誰にも気づかれません。霧と大雨では見える距離が縮みます。" />
+    <string enum="COMPUTER_ADVERT_NV3" value="見ることは仕事の半分。見られないことが残りの半分。古いゴーグルは赤外線ランプで照らし、どの管もわずかに顔を照らします。兵士は気づきます。新しい型ほど目立たず、熱感知ならまったく気づかれません。" />
+    <string enum="COMPUTER_ADVERT_NV4" value="なぜ選ぶ必要が？AN/PSQ-20は暗視映像に熱を重ね、片方だけでも映せます。お買い上げのゴーグルは、隣の武器庫の開いた木箱でお待ちしています。いくつでも持ち歩き、その夜に合うものをお使いください。" />
+  </section>
 </oasisstrings>

@@ -24,4 +24,10 @@
     <string enum="NightVision.Renegade-320_DESC" value="Zeigt Wärme, scharf und flüssig. Gibt kein Licht ab." />
     <string enum="NightVision.PSQ-20_DESC" value="Nachtsicht mit darübergelegtem Wärmebild. Das Neueste, was es gibt." />
   </section>
+  <section name="Tutorial">
+    <string enum="COMPUTER_ADVERT_NV1" value="Die Nacht gehört dem, der in ihr sieht. Unsere Nachtsichtbrillen reichen vom sowjetischen Panzerbestand bis zur AN/PVS-15 mit zwei Röhren, und mehr Geld bringt ein klareres Bild. Heben Sie sie für die Dunkelheit auf: Tageslicht überstrahlt das Bild." />
+    <string enum="COMPUTER_ADVERT_NV2" value="Kein Mond? Keine Lampe? Ein Mensch gibt immer Wärme ab. Wärmebildbrillen zeigen Menschen, laufende Motoren und eben abgefeuerte Waffen, bei Tag und bei Nacht. Sie geben kein Licht ab, also sieht Sie niemand schauen. Nebel und starker Regen verkürzen die Reichweite." />
+    <string enum="COMPUTER_ADVERT_NV3" value="Sehen ist die halbe Arbeit. Nicht gesehen werden ist die andere Hälfte. Alte Brillen leuchten mit einer Infrarotlampe, und jede Röhre wirft etwas Licht auf Ihr Gesicht. Soldaten bemerken das. Neuere Brillen verraten Sie weniger, Wärmebildbrillen gar nicht." />
+    <string enum="COMPUTER_ADVERT_NV4" value="Warum wählen? Die AN/PSQ-20 legt Wärme über die Nachtsicht und zeigt auch beides einzeln. Was Sie auch kaufen, Ihre Brille wartet in der offenen Kiste in der Waffenkammer nebenan. Nehmen Sie so viele mit, wie Sie wollen, und tragen Sie die, die zur Nacht passt." />
+  </section>
 </oasisstrings>

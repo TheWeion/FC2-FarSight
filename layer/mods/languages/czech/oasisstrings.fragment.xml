@@ -24,4 +24,10 @@
     <string enum="NightVision.Renegade-320_DESC" value="Ukazuje teplo, ostře a plynule. Nevydává žádné světlo." />
     <string enum="NightVision.PSQ-20_DESC" value="Noční vidění s teplem navrch. To nejnovější, co existuje." />
   </section>
+  <section name="Tutorial">
+    <string enum="COMPUTER_ADVERT_NV1" value="Noc patří tomu, kdo v ní vidí. Naše noktovizory sahají od přebytků ze sovětských tanků po dvoutubusový AN/PVS-15 a za vyšší cenu dostanete čistší obraz. Nechte si je ale na tmu: denní světlo obraz přesvítí." />
+    <string enum="COMPUTER_ADVERT_NV2" value="Žádný měsíc? Žádná lampa? Člověk pořád vydává teplo. Termovizní brýle ukážou lidi, běžící motory i zbraně, ze kterých se právě střílelo, ve dne i v noci. Samy nesvítí, takže nikdo neuvidí, že se díváte. Mlha a silný déšť zkracují jejich dosah." />
+    <string enum="COMPUTER_ADVERT_NV3" value="Vidět je půl práce. Nebýt viděn je ta druhá půlka. Staré brýle si svítí infračervenou lampou a každý zesilovač vrhá trochu světla na tvář. Vojáci si toho všimnou. Novější brýle vás prozradí méně a termovizní vůbec." />
+    <string enum="COMPUTER_ADVERT_NV4" value="Proč si vybírat? AN/PSQ-20 klade teplo přes noční vidění a umí ukázat i každé zvlášť. Ať koupíte cokoli, brýle na vás budou čekat v otevřené bedně ve zbrojnici vedle. Noste jich, kolik chcete, a nasaďte si ty, které se k noci hodí." />
+  </section>
 </oasisstrings>

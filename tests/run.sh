@@ -62,6 +62,7 @@ start arm-game host arm tests/arm_game.cpp ""
 start worn-game host worn tests/worn.cpp ""
 start crate-game host crate tests/crate.cpp ""
 start pace-game host pace tests/pace.cpp ""
+start pages-game host pages "tests/pages.cpp src/pages.cpp" ""
 [ ! -f "$(dirname "$FC2_DUNIA")/FCSE.exe" ] || start addresses python3 -I tests/addresses.py "$(dirname "$FC2_DUNIA")/FCSE.exe" src
 start goggles-game host goggles "tests/goggles.cpp -ld3d9" ""
 start heat-game host heat "tests/heat.cpp -ld3dx9_36 -ld3d9" build-tests/heat.png

@@ -24,4 +24,10 @@
     <string enum="NightVision.Renegade-320_DESC" value="A hőt mutatja, élesen és folyamatosan. Nem bocsát ki fényt." />
     <string enum="NightVision.PSQ-20_DESC" value="Éjjellátás, rajta a hőképpel. A legújabb, ami létezik." />
   </section>
+  <section name="Tutorial">
+    <string enum="COMPUTER_ADVERT_NV1" value="Az éjszaka azé, aki lát benne. Éjjellátóink a szovjet harckocsikból maradt készlettől a kétcsöves AN/PVS-15-ig terjednek, és a magasabb ár tisztább képet jelent. De tartogassa őket sötétedés utánra: a nappali fény kiégeti a képet." />
+    <string enum="COMPUTER_ADVERT_NV2" value="Nincs hold? Nincs lámpa? Az ember akkor is hőt ad le. A hőkamerás szemüveg megmutatja az embereket, a járó motorokat és a frissen elsütött fegyvereket, éjjel-nappal. Fényt nem bocsát ki, így senki sem látja, hogy figyeli. A köd és a zápor csökkenti a hatótávját." />
+    <string enum="COMPUTER_ADVERT_NV3" value="Látni csak a munka fele. A másik fele az, hogy ne lássák meg. A régi szemüvegek infralámpával világítanak, és minden cső vet egy kis fényt az arcra. A katonák észreveszik. Az újabbak kevésbé árulják el, a hőkamerák egyáltalán nem." />
+    <string enum="COMPUTER_ADVERT_NV4" value="Minek választani? Az AN/PSQ-20 a hőképet az éjjellátásra vetíti, és külön is mutatja bármelyiket. Bármit vesz, a szemüveg a szomszédos fegyverraktár nyitott ládájában várja. Vigyen annyit, amennyit akar, és vegye fel azt, amelyik az éjszakához illik." />
+  </section>
 </oasisstrings>

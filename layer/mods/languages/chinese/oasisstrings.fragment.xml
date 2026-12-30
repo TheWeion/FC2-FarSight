@@ -24,4 +24,10 @@
     <string enum="NightVision.Renegade-320_DESC" value="显示热源，清晰而流畅。不发光。" />
     <string enum="NightVision.PSQ-20_DESC" value="夜视画面叠加热源。最新的装备。" />
   </section>
+  <section name="Tutorial">
+    <string enum="COMPUTER_ADVERT_NV1" value="黑夜属于看得见的人。本店的夜视仪从苏联坦克的库存货到双管的AN/PVS-15应有尽有，价钱越高，画面越干净。不过请留到天黑再用：白天的光线会让画面一片惨白。" />
+    <string enum="COMPUTER_ADVERT_NV2" value="没有月亮？没有灯？人总会散发热量。热成像仪不分昼夜，都能显示人、运转的发动机和刚开过火的枪。它本身不发光，没有人会发现你在看。大雾和暴雨会缩短它的距离。" />
+    <string enum="COMPUTER_ADVERT_NV3" value="看得见只是一半，不被看见是另一半。老式夜视仪靠红外灯照明，每支管也都会在你脸上映出一点光。士兵会注意到。越新的型号越不容易暴露你，热成像仪则完全不会。" />
+    <string enum="COMPUTER_ADVERT_NV4" value="何必选择？AN/PSQ-20把热像叠加在夜视画面上，也能单独显示其中一种。无论买哪一款，你的货都会放在隔壁军械库打开的箱子里。想带几副就带几副，戴上最适合今夜的那一副。" />
+  </section>
 </oasisstrings>
