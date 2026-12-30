@@ -638,6 +638,9 @@ int main(int argc, char** argv) {
             Run(to + "prompt" + size + ".png", scene, 0.1f, {});
             assert(bare != PixelAt(width / 2, height * 148 / 720));
             g_prompt = nullptr;
+            Screen::Look over;
+            over.aimed = Device::Fusion;
+            Run(to + "aimed" + size + ".png", scene, 0.1f, over);
             for (const uint32_t carried : {0x7Fu, 0x44u}) {
                 Screen::Look look;
                 look.picking = true;

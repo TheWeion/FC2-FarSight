@@ -35,7 +35,8 @@ player is 80 m away, and comes back if something still waits.
 
 The crate has no persist component and the pairs in it have persist level 0, so no save keeps them; they are made again from the
 ledger. A pair in it has `NightVision.Bought`, by which picking it up is told from picking up a dropped one. Where the game's build
-does not allow any of this, what is bought is handed over at once. The scope modules never wait: they are not objects.
+does not allow any of this, what is bought is handed over at once. While the game's hand is over a pair, there or on the ground, its name
+is under the hand: the pawn's `CPawnInteractionMonitor` says what that is. The scope modules never wait: they are not objects.
 
 ## Dropped
 

@@ -26,6 +26,7 @@ struct Look {
     float seconds = 0; // since the game started, for noise and the thermal frame rate
     const char* dropKey = "Backspace"; // its name, for the picker's hint
     float on = 0; // seconds since the worn pair was switched on, 0 while off
+    Device aimed = kNone; // the pair on the ground or in the crate that the game would pick up now
 };
 
 // How far down the housing's tilt switch turns the pair on, and off again on the way up: as it comes into view.

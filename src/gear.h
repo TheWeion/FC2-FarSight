@@ -17,6 +17,8 @@ uint32_t Waiting();
 bool Owns(Module module);
 // Puts it on the ground at the player's feet, where it can be picked up again.
 bool Drop(Device device);
+// The pair the game's hand is over, which it would pick up now; kNone for anything else.
+Device Aimed();
 // The debug setting. Nothing it unlocks is saved.
 void SetUnlockAll(bool on);
 

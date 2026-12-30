@@ -332,7 +332,7 @@ namespace {
         uint32_t length, capacity;
     };
     Name g_names[8] = {};
-    uint8_t g_terminal[0x10], g_implementation[0x10], g_wallet[0x20], g_pawn[0x10], g_classes[0x20], g_system[4], g_physics[4];
+    uint8_t g_terminal[0x10], g_implementation[0x10], g_wallet[0x20], g_pawn[0x10], g_classes[0x20], g_monitor[0x20], g_system[4], g_physics[4];
     bool g_hasWallet = true, g_driving = false, g_wall = false, g_archetype = true;
     std::string g_spawned;
     float g_place[3], g_yaw;
@@ -363,8 +363,20 @@ namespace {
         if (*type == 0xCAFE) {
             return g_pawn;
         }
+        if (*type == 0xF00D) {
+            return g_monitor;
+        }
         assert(*type == FCSE::Crc32("CEconomyComponent"));
         return g_hasWallet ? g_wallet : nullptr;
+    }
+    uint8_t g_monitorKind[0x20] = {};
+    const uint8_t* __cdecl FakeMonitorKind() { return g_monitorKind; }
+    // Counted, as the engine hands them out; and for no id one with nothing in it.
+    uint8_t g_nobody[0x10] = {};
+    void** __fastcall FakeProxyOf(const uint32_t* id, void*, void** proxy) {
+        *proxy = (id[0] & id[1]) == 0xFFFFFFFF ? g_nobody : g_pickup.proxy;
+        Field<int32_t>(*proxy, 8)++;
+        return proxy;
     }
     void __cdecl FakeLayer(uint32_t* layer) { *layer = 9; }
     void __fastcall FakeSpawn(void* system, void*, void** proxy, const uint8_t* name, const uint32_t* layer) {
@@ -472,6 +484,15 @@ namespace {
         assert(Pick(g_player) == 1 && Gear::Carried() == (gen3 | low));
         Pick(g_player);
         assert(g_picks == 3 && Items().find("NightVision.PVS-7 1 ") != std::string::npos);
+        // What the hand is over is told by its id, and nothing is kept of it.
+        const int held = Field<int32_t>(g_pickup.proxy, 8);
+        Field<uint64_t>(g_monitor, 0x18) = 0x1234567890ull;
+        assert(Gear::Aimed() == Device::Gen3 && Field<int32_t>(g_pickup.proxy, 8) == held);
+        Field<uint64_t>(g_monitor, 0x18) = ~0ull;
+        assert(Gear::Aimed() == kNone && Field<int32_t>(g_nobody, 8) == 1);
+        Field<uint64_t>(g_monitor, 0x18) = 1;
+        g_pickup.values.clear();
+        assert(Gear::Aimed() == kNone);
         // Another mod's pickup, and one that is none of our devices.
         g_pickup.values.clear();
         Pick(g_player);
@@ -572,6 +593,11 @@ int main(int argc, char** argv) {
     Fake(0x4E01C0, FakeAngles);
     Fake(0x29B7F0, FakeDestroy);
     Fake(0x228AD0, FakeFree);
+    Field<uint32_t>(g_monitorKind, 0x10) = 0xF00D;
+    Field<uint64_t>(g_monitor, 0x18) = ~0ull;
+    Field<int32_t>(g_nobody, 8) = 1; // the engine's own
+    Fake(0x040D90, FakeMonitorKind);
+    Fake(0x09D3C0, FakeProxyOf);
     Fake(0x48EC40, FakeFilter);
     Fake(0x48DD30, FakeRay);
     g_originals[0x147900] = reinterpret_cast<void*>(&FakePick);

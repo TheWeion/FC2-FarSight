@@ -713,8 +713,9 @@ namespace {
         DrawLetters(device, letters, std::clamp(0.09f / unit, 0.03f, 0.2f), 0.0f);
     }
 
-    // A line in the middle, its top in the HUD's units: the scope module's below the game's own hint.
-    constexpr float kBelowHint = 132.0f;
+    // A line in the middle, its top in the HUD's units: the scope module's below the game's own hint, and the name of the pair
+    // the game's hand is over below that hand.
+    constexpr float kBelowHint = 132.0f, kBelowHand = 592.0f;
     void DrawPrompt(IDirect3DDevice9* device, const D3DSURFACE_DESC& desc, const char* text, float top) {
         constexpr float kScale = 0.62f, kTall = 32.0f;
         const float unit = static_cast<float>(desc.Height) / 720.0f;
@@ -794,7 +795,8 @@ namespace {
     }
 
     void DrawOver(IDirect3DDevice9* device, IDirect3DSurface9* frame, const Shown& shown) {
-        if (!shown.worn && g_picker <= 0.0f && shown.prompt == nullptr) {
+        const Device aimed = shown.look.aimed;
+        if (!shown.worn && g_picker <= 0.0f && shown.prompt == nullptr && aimed == kNone) {
             return;
         }
         Apart(device, frame, [&](const D3DSURFACE_DESC& desc) {
@@ -810,6 +812,9 @@ namespace {
             }
             if (shown.prompt != nullptr) {
                 DrawPrompt(device, desc, shown.prompt, kBelowHint);
+            }
+            if (aimed != kNone) {
+                DrawPrompt(device, desc, SpecOf(aimed).label, kBelowHand);
             }
         });
     }

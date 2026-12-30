@@ -65,6 +65,20 @@ namespace {
     FCSE::Relocation<void(__fastcall*)(void*)> g_destroyProxy{FCSE::Uplay(0x0029B7F0)};
     FCSE::Relocation<void(__cdecl*)(const void*)> g_free{FCSE::Uplay(0x00228AD0)};
 
+    void LetGo(void* proxy) {
+        if (proxy != nullptr && --Field<int32_t>(proxy, kReferences) == 0) {
+            g_destroyProxy(proxy);
+            g_free(proxy);
+        }
+    }
+
+    // CPawnInteractionMonitor: its class's hierarchy, which holds its id, and in it the entity the player could use now,
+    // which the HUD draws its icon for. That is an id of 64 bits, turned into a counted proxy here.
+    FCSE::Relocation<const uint8_t*(__cdecl*)()> g_monitorClass{FCSE::Uplay(0x00040D90)};
+    FCSE::Relocation<void**(__fastcall*)(const void*, void*, void**)> g_proxyOf{FCSE::Uplay(0x0009D3C0)};
+    constexpr ptrdiff_t kMonitorId = 0x10;
+    constexpr ptrdiff_t kTarget = 0x18;
+
     // CEntitySystem::SpawnEntityFromArchetype and CMissionComponent::DefaultLayer, as the game's Lua uses them.
     using SpawnFn = void(__fastcall*)(void*, void*, void**, const EngineString*, const uint32_t*);
     FCSE::Relocation<SpawnFn> g_spawn{FCSE::Uplay(0x004EAA80)};
@@ -175,10 +189,7 @@ namespace {
         } else {
             FCSE::Logf("gear: %s is not in the game's files, so nothing was dropped. Is the mod's layer installed?", name);
         }
-        if (proxy != nullptr && --Field<int32_t>(proxy, kReferences) == 0) {
-            g_destroyProxy(proxy);
-            g_free(proxy);
-        }
+        LetGo(proxy);
         return entity != nullptr;
     }
 
@@ -300,6 +311,21 @@ bool Drop(Device device) {
     void* player = PlayerNow();
     return player != nullptr && device != kNone &&
            Settle(player, [&](Ledger& ledger, Game& game) { return ledger.Drop(device, game); });
+}
+
+Device Aimed() {
+    void* player = g_canDrop && g_monitorClass && g_proxyOf ? PlayerNow() : nullptr;
+    const uint8_t* monitor = player != nullptr ? Component(player, Field<uint32_t>(g_monitorClass(), kMonitorId)) : nullptr;
+    if (monitor == nullptr) {
+        return kNone;
+    }
+    void* proxy = nullptr;
+    g_proxyOf(monitor + kTarget, nullptr, &proxy);
+    void* entity = EntityOf(proxy);
+    int32_t device = -1;
+    const bool ours = entity != nullptr && Data().GetInt(entity, kDeviceKey, &device) && device >= 0 && device < static_cast<int32_t>(kDevices);
+    LetGo(proxy);
+    return ours ? static_cast<Device>(device) : kNone;
 }
 
 void SetUnlockAll(bool on) { g_all = on; }
