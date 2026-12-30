@@ -31,6 +31,8 @@ public:
     static void SetVisible(uint8_t* entity, bool visible);
     // Drawn when and as its parent is: hidden with it, and close to the eye in the same viewports.
     static void DrawAs(uint8_t* parent, uint8_t* entity);
+    // The engine's, as it tells a graphic component what the world's floats leave out of its place.
+    void Settle(const uint8_t* graphic);
 
 private:
     uint8_t* Keep(const uint8_t* parent, const char* archetype);
@@ -45,6 +47,10 @@ private:
     bool m_warned = false;
     bool m_set = false; // whether it has been given m_matrix
     float m_matrix[16] = {};
+    // Its graphic component and its parent's, on whose root it is, and what its own place leaves out.
+    uint8_t* m_graphic = nullptr;
+    const uint8_t* m_parentGraphic = nullptr;
+    float m_rest[3] = {};
 };
 
 }

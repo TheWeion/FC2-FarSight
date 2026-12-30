@@ -233,9 +233,9 @@ namespace {
     struct Thing {
         alignas(16) uint8_t entity[0x100] = {};
         uint8_t proxy[0x10] = {};
-        uint8_t binding[0x40] = {};
+        alignas(16) uint8_t binding[0xE0] = {};
         uint8_t* children[4] = {};
-        alignas(4) uint8_t graphic[0x140] = {};
+        alignas(4) uint8_t graphic[0x1C0] = {};
         uint8_t component[0x100] = {}; // a CWeapon or a CPickupWeapon
         uint8_t* item[2] = {};
         std::map<std::string, float> values;
@@ -244,6 +244,7 @@ namespace {
             Field<int32_t>(proxy, 8) = 1;
             Field<void*>(entity, 0x78) = binding;
             Field<void*>(binding, 0x2C) = children;
+            Field<void*>(binding, 8) = proxy;
             Field<void*>(component, 8) = proxy;
             Field<uint32_t>(entity, 0x70) = 0x100;
         }
@@ -398,11 +399,18 @@ namespace {
     void __fastcall FakeDestroy(uint8_t*) { assert(false); }
     void __cdecl FakeFree(void*) { assert(false); }
     uint8_t* g_bones[1];
-    uint32_t g_bone[0x28] = {0xB0B0};
+    alignas(16) uint32_t g_bone[0x28] = {0xB0B0};
     alignas(4) uint8_t g_skeleton[0x40];
     uint8_t* __fastcall FakeSkeleton(uint8_t*) { return g_skeleton; }
     void __fastcall FakeSetNear(uint8_t* graphic, void*, uint32_t mask, uint32_t on) { Field<uint32_t>(graphic, 0x12C) = on ? mask : 0; }
     void* g_graphicTable[0xA0 / 4];
+    // The engine's own, which gives an entity its place and then what hangs from it theirs, by its real arithmetic.
+    void __fastcall FakePlace(uint8_t* entity, void*, const float* matrix, void*) {
+        std::memcpy(entity + 0x30, matrix, 64);
+        using PlaceAllFn = void(__fastcall*)(uint8_t* binding, void*, uint32_t all);
+        reinterpret_cast<PlaceAllFn>(g_base + 0x553500)(Of(entity).binding, nullptr, 1);
+    }
+    void __fastcall FakeSetRest(uint8_t* graphic, void*, const float* rest) { std::memcpy(graphic + 0x1B0, rest, 12); }
     std::vector<uint8_t*> g_noted;
     void __fastcall FakeBuildFrom(void*, void*, uint8_t* proxy, int, const void*, uint32_t) {
         Thing& thing = Of(Field<void*>(proxy, 0xC));
@@ -507,7 +515,7 @@ int main(int argc, char** argv) {
 
     // Each function called or hooked starts where a function does: after padding, a return or a tail jump.
     for (const uint32_t rva : {0x831870, 0x4DD4F0, 0x4E2CC0, 0x40A80, 0x127DA0, 0x99E90, 0x12DB20, 0x4EAA80, 0x4EA390,
-                               0x580A60, 0x51A440, 0x4E11B0, 0x4E01D0, 0x4DF440, 0x4DDB20, 0x29B7F0, 0x228AD0, 0x598C30}) {
+                               0x580A60, 0x51A440, 0x4E11B0, 0x4E01D0, 0x4DF440, 0x4DDB20, 0x29B7F0, 0x228AD0, 0x598C30, 0x519110, 0x552BB0, 0x553500}) {
         const uint8_t before = g_base[rva - 1];
         assert(before == 0xCC || before == 0xC3 || before == 0xE0);
     }
@@ -520,7 +528,8 @@ int main(int argc, char** argv) {
         }
         return false;
     };
-    assert(returns(0x4EAA80, 0xC) && returns(0x51A440, 8) && returns(0x4EA390, 8) && returns(0x4E01D0, 8));
+    assert(returns(0x4EAA80, 0xC) && returns(0x51A440, 8) && returns(0x4EA390, 8) && returns(0x4E01D0, 8) && returns(0x519110, 4) &&
+           returns(0x552BB0, 4));
 
     const uintptr_t present = FindPattern(
         "?? ?? ?? ?? ?? ?? 53 55 56 8B F1 8B 46 78 8B 48 14 8B 41 1C 8B 10 57 50 8B 42 08 FF D0", nullptr);
@@ -529,6 +538,7 @@ int main(int argc, char** argv) {
                    {reinterpret_cast<uintptr_t>(g_base + 0x99E90), reinterpret_cast<void*>(&FakePick)},
                    {reinterpret_cast<uintptr_t>(g_base + 0x12DB20), reinterpret_cast<void*>(&FakeDrop)},
                    {reinterpret_cast<uintptr_t>(g_base + 0x598C30), reinterpret_cast<void*>(&FakeBuildFrom)},
+                   {reinterpret_cast<uintptr_t>(g_base + 0x519110), reinterpret_cast<void*>(&FakeSetRest)},
                    {reinterpret_cast<uintptr_t>(&DrawEntry), reinterpret_cast<void*>(&FakeDraw)}};
     Fake(0x831870, &FakeTerminal);
     Fake(0x4DD4F0, &FakeWait);
@@ -544,6 +554,7 @@ int main(int argc, char** argv) {
     Fake(0x4E01D0, &FakeUnbind);
     Fake(0x4DF440, &FakeSetMatrix);
     Fake(0x4DDB20, &FakeSetVisible);
+    Fake(0x4DF850, &FakePlace);
     Fake(0x29B7F0, &FakeDestroy);
     Fake(0x228AD0, &FakeFree);
     const HMODULE user = GetModuleHandleA("user32.dll");
@@ -757,6 +768,44 @@ int main(int argc, char** argv) {
     Scope::SetWears(true);
     Scope::Tick();
     assert(Shown(rail) == 3 && rail);
+    // Walked along far from the world's origin it stays where it is on the gun, as both are drawn. Without what the plugin adds the
+    // floats of the world shake it.
+    {
+        Field<uint32_t>(g_base, 0xFDF194) = 1;
+        Field<uint32_t>(g_base, 0xFDF1AC) = FCSE::Crc32("CGraphicComponent");
+        const float still[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+        std::memcpy(reinterpret_cast<uint8_t*>(g_bone) + 0x50, still, 64);
+        for (Thing* thing : {&g_player, &g_rifle, &g_model}) {
+            std::memcpy(thing->binding + 0x80, still, 64);
+            Field<void*>(thing->binding, 0xC0) = g_skeleton;
+        }
+        g_player.children[0] = g_rifle.proxy;
+        g_player.Count() = 1;
+        Field<uint8_t>(g_player.binding, 0xC5) = 1;
+        const float on[3] = {0.0044f, 0.1599f, 0.1796f};
+        std::memcpy(g_model.binding + 0xB0, on, 12);
+        double most = 0, without = 0;
+        for (int step = 0; step < 400; step++) {
+            const float turn = 0.01f * static_cast<float>(step);
+            const float held[16] = {std::cos(turn), std::sin(turn), 0, 0, -std::sin(turn), std::cos(turn), 0, 0, 0, 0, 1, 0, 0.21f, 0.34f, 1.52f, 1};
+            std::memcpy(g_rifle.binding + 0x80, held, 64);
+            alignas(16) float body[16];
+            std::memcpy(body, still, 64);
+            body[12] = 4321.37f + 0.0137f * static_cast<float>(step);
+            body[13] = 3105.2f;
+            body[14] = 29.3f;
+            FakePlace(g_player.entity, nullptr, body, nullptr);
+            for (int k = 0; k < 3; k++) {
+                const auto place = [k](Thing& thing) { return static_cast<double>(Field<float>(thing.entity, 0x60 + 4 * k)); };
+                const auto rest = [k](Thing& thing) { return static_cast<double>(Field<float>(thing.graphic, 0x1B0 + 4 * k)); };
+                const double off = place(g_model) - place(g_rifle) - rest(g_rifle) - (held[k] * on[0] + held[4 + k] * on[1] + held[8 + k] * on[2]);
+                most = (std::max)(most, std::fabs(off + rest(g_model)));
+                without = (std::max)(without, std::fabs(off));
+            }
+        }
+        std::printf("  on the gun, far out: off by %.4f mm at most, and by %.4f mm without what is added\n", 1000 * most, 1000 * without);
+        assert(without > 0.0002 && most < 0.00002);
+    }
     // Weapon Customization sets the gun up again: put right.
     g_shown[1] = true;
     Scope::Tick();

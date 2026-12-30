@@ -73,6 +73,16 @@ namespace {
     constexpr ptrdiff_t kBones = 0x20;
     constexpr ptrdiff_t kBoneCount = 0x2C;
 
+    // A place in the world is a float, half a millimetre coarse far from the origin. What its rounding leaves out the engine gives, for
+    // drawing, to what hangs from a binding that asks for it, as the player's own body does and the gun in his hands does not: so what is
+    // on the gun would shake against it. Asking for it, and a graphic component being given it.
+    using AskRestFn = void(__fastcall*)(uint8_t* binding, void* unused, uint32_t on);
+    using SetRestFn = void(__fastcall*)(uint8_t* graphic, void* unused, const float* rest);
+    FCSE::Relocation<AskRestFn> g_askRest{FCSE::Uplay(0x00552BB0)};
+    FCSE::Relocation<SetRestFn> g_setRest{FCSE::Uplay(0x00519110)};
+    SetRestFn g_originalSetRest = nullptr;
+    constexpr ptrdiff_t kRest = 0x1B0;
+
     // SBindingHierarchyEntry::BuildFrom: notes, for a save or another world, an entity and what is bound to it.
     using BuildFromFn = void(__fastcall*)(void* entry, void* unused, uint8_t* proxy, int mode, const void* layer,
                                           uint32_t changed);
@@ -130,6 +140,13 @@ namespace {
         }
         g_originalBuildFrom(entry, unused, proxy, mode, layer, changed);
     }
+
+    void __fastcall SetRestDetour(uint8_t* graphic, void* unused, const float* rest) {
+        g_originalSetRest(graphic, unused, rest);
+        for (Attachment* one : All()) {
+            one->Settle(graphic);
+        }
+    }
 }
 
 namespace NightVision {
@@ -141,6 +158,10 @@ bool Attachment::Install() {
                               Hook(g_buildFrom, &BuildFromDetour, &g_originalBuildFrom);
     if (!ready) {
         FCSE::Logf("attachment: entities cannot be made or kept out of saves, so nothing is seen on the gun or the head");
+    }
+    static const bool steady = ready && g_askRest && Hook(g_setRest, &SetRestDetour, &g_originalSetRest);
+    if (ready && !steady) {
+        FCSE::Logf("attachment: what the world's places are rounded by is not to be had, so what is on the gun shakes a little");
     }
     g_ready = ready;
     return ready;
@@ -164,6 +185,21 @@ void Attachment::Forget() {
     m_parent = nullptr;
     m_archetype = nullptr;
     m_set = false;
+    m_graphic = nullptr;
+    m_parentGraphic = nullptr;
+}
+
+// The engine has it off its parent's rounded place, and tells either of the two first.
+void Attachment::Settle(const uint8_t* graphic) {
+    if (m_graphic == nullptr || (graphic != m_graphic && graphic != m_parentGraphic) || Entity() == nullptr) {
+        return;
+    }
+    const float* parents = &Field<const float>(m_parentGraphic, kRest);
+    if (graphic == m_graphic) {
+        std::copy_n(&Field<const float>(m_graphic, kRest), 3, m_rest);
+    }
+    const float whole[3] = {m_rest[0] + parents[0], m_rest[1] + parents[1], m_rest[2] + parents[2]};
+    g_originalSetRest(m_graphic, nullptr, whole);
 }
 
 void Attachment::TakeOff() {
@@ -253,7 +289,8 @@ uint8_t* Attachment::Show(uint8_t* parent, const char* archetype, uint32_t bone,
     }
     const bool bound = (Field<uint32_t>(entity, kFlags) & kBound) != 0;
     if (!bound) {
-        if (bone == kRoot && !RootOf(parent, bone)) {
+        const bool onRoot = bone == kRoot;
+        if (onRoot && !RootOf(parent, bone)) {
             return nullptr;
         }
         g_wait(parent);
@@ -261,6 +298,12 @@ uint8_t* Attachment::Show(uint8_t* parent, const char* archetype, uint32_t bone,
         g_bind(parent, nullptr, m_proxy, &bone, 0, 0);
         g_wait(entity);
         m_set = false;
+        if (onRoot && g_originalSetRest != nullptr) {
+            m_graphic = GraphicOf(entity);
+            m_parentGraphic = GraphicOf(parent);
+            std::fill_n(m_rest, 3, 0.0f);
+            g_askRest(Field<uint8_t*>(parent, kBinding), nullptr, 1);
+        }
     }
     SetMatrix(entity, matrix);
     return entity;

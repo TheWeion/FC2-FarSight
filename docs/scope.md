@@ -104,6 +104,11 @@ world's entity library and bound to the gun's root bone while the gun is in hand
 of Weapon Customization's is touched. It is hidden and drawn close to the eye when the gun is, and left out of the
 hierarchy a save or a change of world notes, so that no save holds one.
 
+The engine places what is drawn in single precision, which far from the world's middle is good to a quarter of a millimetre. For the first
+person's own body it hands each part what its place leaves out (`0x00552BB0` asks for it, `0x00519110` takes it, kept at the graphic's
+`+0x1B0`), but not to what hangs from the gun. `src/attachment.cpp` asks for the gun's and hands the sum on; without it a sight shook by up
+to 0.28 mm, some two pixels.
+
 It sits at the front of the scope, on the ocular's axis. How far ahead that is goes by the ocular's radius, measured on
 Weapon Customization's models: 92.5 mm for the AR-16's scope on all four guns, 267.4 mm for the M1903's, 327.2 mm for
 the Dragunov's. The two models need their origin in the middle of the end that meets the scope, not on the ground.
