@@ -877,7 +877,7 @@ namespace {
 
     // The module's picture in the scope's lens and nowhere else.
     void DrawLens(IDirect3DDevice9* device, IDirect3DSurface9* frame, const D3DSURFACE_DESC& desc,
-                  const Screen::Lens& lens, Palette palette, float seconds) {
+                  const Screen::Lens& lens, const Look& look, float seconds) {
         const bool thermal = lens.module == Module::Thermal;
         const Spec& spec = SpecOf(thermal ? Device::ThermalHigh : Device::Gen3);
         const float height = static_cast<float>(desc.Height);
@@ -886,7 +886,12 @@ namespace {
         const float radius = lens.radius / height;
         g_eye->carried.lens += seconds;
         g_eye->carried.glow = Smooth(g_eye->carried.lens / 0.2f);
-        Describe(desc, spec, thermal ? Mode::Thermal : Mode::NightVision, palette, radius, x, y, g_eye->carried.glow, 1.0f, seconds);
+        Describe(desc, spec, thermal ? Mode::Thermal : Mode::NightVision, look.sightPalette, radius, x, y, g_eye->carried.glow, 1.0f, seconds);
+        if (!thermal) {
+            // Its knob: the screen is driven as hard as it says, its noise with it.
+            constexpr float kGains[SightControls::kGains] = {0.4f, 1.0f, 2.0f};
+            g_constants.power[0] *= kGains[look.sightGain];
+        }
         g_constants.centre = {x, y, 0.0f, radius};
         g_constants.eye = {1.0f, 0.015f, 1.0f, 0.0f};
         g_constants.slow = g_constants.work = {};
@@ -1071,8 +1076,8 @@ namespace {
         if (Through()) {
             g_eye = &g_module;
             Apart(device, frame, [&](const D3DSURFACE_DESC& desc) {
-                // Through goggles it is white hot, and their own palette goes over it.
-                DrawLens(device, frame, desc, g_lens, shown.worn ? Palette::WhiteHot : shown.look.palette, shown.seconds);
+                // Goggles show it as any display, in their own colours.
+                DrawLens(device, frame, desc, g_lens, shown.look, shown.seconds);
             });
             g_eye = &g_goggles;
         }
@@ -1091,7 +1096,7 @@ namespace {
             Apart(device, frame, [&](const D3DSURFACE_DESC& desc) {
                 // Goggles that are down show it in their own picture, or they would take it for a light.
                 const bool through = shown.worn && shown.look.lowered >= 1.0f;
-                RenderSight(device, frame, desc, through ? Palette::WhiteHot : shown.look.palette, shown.seconds);
+                RenderSight(device, frame, desc, shown.look.sightPalette, shown.seconds);
                 g_eye = &g_goggles;
                 if (g_window != nullptr && !through) {
                     device->SetRenderTarget(0, frame);

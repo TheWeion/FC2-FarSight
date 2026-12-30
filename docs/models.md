@@ -49,7 +49,7 @@ Each device has two more models beside its own, with the same materials and maps
 `<name>_optic.xbg`, the housing with its arm. Their axes are the ones above about the place of the skeleton's bone `Head`. Three
 levels of detail, about 8,000 triangles in all for the two. The X200xp, the Renegade-320 and the AN/PSQ-20 have `<name>_switch.xbg` too,
 the button or knob that changes the picture (`SWITCH` in `art/kit.py`), and `<name>_mount.xbg`, the piece of housing about it, cut out by
-`MOUNTS`, for the wearer's own view. `src/worn.cpp` puts them on; `src/worn_data.h`, which `art/worn.py`
+`MOUNTS`, for the wearer's own view. The modules and the thermal sights have a `<name>_switch.xbg` as well, cut out of their own model. `src/worn.cpp` puts them on; `src/worn_data.h`, which `art/worn.py`
 writes, holds the bone's axes, each optic's hinge and left side, and how far each playable character's brow is from the models'.
 
 `art/worn.py` makes them of the same pieces as the models lying down: the straps are drawn taut round the heads of the nine

@@ -39,6 +39,62 @@ namespace {
     }
 }
 
+void Turning::Ask(int to) {
+    pressing = true;
+    again = false;
+    next = to;
+    stay = kStay;
+}
+
+bool Turning::Work(float moved, int holding) {
+    way = press <= 0.0f ? next : way;
+    if (press < 0.5f && (next != way || (again && holding != way))) {
+        // Let go of, or the other key pressed, before this one changed anything: back out.
+        press = std::max(press - moved / kPress, 0.0f);
+        pressing = press > 0.0f || next != way;
+        return false;
+    }
+    const bool half = press >= 0.5f;
+    press += moved / kPress;
+    const bool changed = !half && press >= 0.5f;
+    if (press >= 1.0f) {
+        press = 0.0f;
+        pressed += way;
+        again = next == way && holding != 0;
+        pressing = again || next != way;
+        next = again ? holding : next;
+    }
+    return changed;
+}
+
+bool SightControls::Tick(float seconds, const Keys& keys) {
+    const auto can = [&](int to) { return keys.sight != Module::NightVision || (gain + to >= 0 && gain + to < kGains); };
+    if (keys.sight == Module::None) {
+        pressing = again = false;
+        press = stay = 0.0f;
+    } else if (keys.sightMode != 0 && (can(keys.sightMode) || press > 0.0f)) {
+        Ask(keys.sightMode);
+    }
+    stay = std::max(stay - seconds, 0.0f);
+    const float moved = seconds * keys.pace;
+    waited = Wanted() && reach <= 0.0f && keys.busy ? waited + moved : 0.0f;
+    if (!Wanted() || reach > 0.0f || !keys.busy || waited > Controls::kMostWait) {
+        reach = std::clamp(reach + (Wanted() ? moved : -moved) / kReach, 0.0f, 1.0f);
+    }
+    if (reach < 1.0f || !pressing) {
+        return false;
+    }
+    const bool changed = Work(moved, keys.sightHolding);
+    if (changed && keys.sight == Module::NightVision) {
+        gain = std::clamp(gain + way, 0, kGains - 1);
+    } else if (changed) {
+        palette = palette == Palette::WhiteHot ? Palette::BlackHot : Palette::WhiteHot;
+    }
+    // A tube's knob has a stop at either end.
+    pressing = pressing && (press > 0.0f || can(next));
+    return changed;
+}
+
 void Controls::Wear(Device device, float from) {
     wearing = device;
     stow = from;
@@ -125,14 +181,10 @@ Controls::Event Controls::Tick(float seconds, const Keys& keys, uint32_t carried
         pressing = press > 0.0f;
         stay = 0.0f;
     } else if (keys.palette != 0 && !picking && lowered >= 1.0f && (SpecOf(wearing).modes & Has(Mode::Thermal)) != 0) {
-        // Never more than the one: presses kept for later would go on once the key is let go of. But the other key is heeded.
-        pressing = true;
-        again = false;
-        next = keys.palette;
-        stay = kStay;
+        Ask(keys.palette);
     }
     stay = std::max(stay - seconds, 0.0f);
-    const bool there = pressing || stay > 0.0f;
+    const bool there = Wanted();
     const bool wanted = moving || there || seated < 1.0f;
     const auto bagged = [](Device device) { return 1.0f + kRummage / HandlingOf(device).stow; };
     if (reach <= 0.0f) {
@@ -151,24 +203,10 @@ Controls::Event Controls::Tick(float seconds, const Keys& keys, uint32_t carried
     if (reach >= 1.0f && wanted) {
         across = std::clamp(across + (there ? moved : -moved) / kAcross, 0.0f, 1.0f);
     }
-    way = press <= 0.0f ? next : way;
-    if (reach >= 1.0f && pressing && across >= 1.0f && press < 0.5f && (next != way || (again && keys.holding != way))) {
-        // Let go of, or the other key pressed, before this one changed anything: back out.
-        press = std::max(press - moved / kPress, 0.0f);
-        pressing = press > 0.0f || next != way;
-    } else if (reach >= 1.0f && pressing && across >= 1.0f) {
-        const bool half = press >= 0.5f;
-        press += moved / kPress;
-        if (!half && press >= 0.5f) {
+    if (reach >= 1.0f && pressing && across >= 1.0f) {
+        if (Work(moved, keys.holding)) {
             StepPicture(SpecOf(wearing), way, mode, palette);
             event = Event::Palette;
-        }
-        if (press >= 1.0f) {
-            press = 0.0f;
-            pressed += way;
-            again = next == way && keys.holding != 0;
-            pressing = again || next != way;
-            next = again ? keys.holding : next;
         }
     } else if (reach >= 1.0f && across <= 0.0f && wanted) {
         const Handling& on = HandlingOf(wearing);
@@ -205,11 +243,6 @@ Controls::Event Controls::Tick(float seconds, const Keys& keys, uint32_t carried
                 }
             }
         }
-    }
-    // With no goggles before the eyes the key is the gun's own, which has white hot and black hot.
-    if (keys.palette != 0 && !picking && lowered <= 0.0f && keys.sight) {
-        palette = palette == Palette::WhiteHot ? Palette::BlackHot : Palette::WhiteHot;
-        event = Event::Palette;
     }
     return event;
 }

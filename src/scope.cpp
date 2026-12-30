@@ -85,6 +85,7 @@ namespace {
     bool g_keyWas = true;
     std::atomic<const char*> g_prompt{nullptr};
     std::atomic<bool> g_wears{true};
+    Scope::Mount g_mount;
     // The gun whose holographic sight has been put away for a thermal one.
     uint8_t* g_replaced = nullptr;
 
@@ -209,15 +210,18 @@ namespace {
     }
 
     void TakeOff() {
+        g_mount = {};
         Scope::SetFitted(Module::None);
         Scope::ShowModel(nullptr, Module::None, {});
+        Scope::ShowSwitch(nullptr, Module::None, {}, {});
     }
 
     void Show(uint8_t* gun, Module module, const Ocular& ocular) {
         // Clear of the front of the scope, on its axis.
         const float length = Scope::Length(ocular.radius);
+        g_mount = {length > 0.0f ? module : Module::None, gun, {ocular.x, ocular.y + length, ocular.z}};
         Scope::SetFitted(module);
-        Scope::ShowModel(gun, length > 0.0f ? module : Module::None, {ocular.x, ocular.y + length, ocular.z});
+        Scope::ShowModel(gun, g_mount.module, g_mount.at);
     }
 
     std::vector<uint8_t*> Weapons() {
@@ -289,6 +293,7 @@ namespace {
         if ((!on && gun != g_replaced) || !Replace(gun, on, at) || !on) {
             TakeOff();
         } else {
+            g_mount = {sight, gun, {at[0], at[1], at[2]}};
             Scope::SetFitted(sight);
             if (uint8_t* model = Scope::ShowModel(gun, sight, at)) {
                 Dress(model, weapon, gun);
@@ -348,9 +353,14 @@ void NightVision::Scope::Unload() {
     g_open = false;
     g_prompt = nullptr;
     g_replaced = nullptr;
+    g_mount = {};
     SetFitted(Module::None);
     ForgetModel();
 }
+
+const NightVision::Scope::Mount& NightVision::Scope::OnGun() { return g_mount; }
+
+void NightVision::Scope::ShowControl(const Turning& worked) { ShowSwitch(g_mount.gun, g_mount.module, g_mount.at, worked.Seen()); }
 
 NightVision::Screen::Lens NightVision::Scope::Lens() { return LastLens(); }
 

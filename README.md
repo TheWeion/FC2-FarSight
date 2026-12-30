@@ -18,7 +18,7 @@ The better ones go on sale later in the story. Where the figures come from is in
 
 - **Night vision** (`screen.cpp`) is a tube, not a tint: it gathers light over time, blooms round lamps, drowns in noise when it is dark, and is seen through that model's eyepieces. Daylight washes it out, the older the tube the more.
 - **Thermal** (`heat.cpp`) draws the game's people, animals, engines, barrels and fires again by how warm they are, behind whatever hides them. The dead cool, and so do engines and barrels. A smoking engine glows and its smoke shows warm, as does that of fires and explosions, but dust does not; falling water is as cool as the river. Rain, fog and cloud, Sky Overhaul's too, cost it contrast and reach. See [docs/heat.md](docs/heat.md).
-- **The hands**: the left one reaches up, swings them down, each pair in its own way, and presses the button or turns the knob that changes the picture, while the right one lowers the gun, or holds on to the map, the notebook or a wheel (`arm.cpp`). Changing to another pair puts the first in a bag at the hip and takes the next one out of it. Nothing else can be done with the hands meanwhile. The button and the knob move with them. From outside, as with Third Person, the goggles are seen on the head (`worn.cpp`), and the hand goes to them there. See [docs/worn.md](docs/worn.md).
+- **The hands**: the left one reaches up, swings them down, each pair in its own way, and presses the button or turns the knob that changes the picture, while the right one lowers the gun, or holds on to the map, the notebook or a wheel (`arm.cpp`). Changing to another pair puts the first in a bag at the hip and takes the next one out of it. Nothing else can be done with the hands meanwhile. The button and the knob move with them, on the goggles and on what is on the gun. From outside, as with Third Person, the goggles are seen on the head (`worn.cpp`), and the hand goes to them there. See [docs/worn.md](docs/worn.md).
 - **Soldiers notice** night vision by its type (`detect.cpp`), with or without Combat Overhaul. Thermals give off nothing. See [docs/detection.md](docs/detection.md).
 - **Scope modules** (`scope.cpp`), night vision for 30 diamonds and thermal for 55, need Aiming Overhaul and Weapon Customization. Hold reload for the selector and press 4. Their picture is seen through goggles too. See [docs/scope.md](docs/scope.md).
 - **Thermal sights** take the place of Weapon Customization's holographic ones: the AN/PAS-23 for 50 diamonds on NATO guns, the Katran-2 for 30 on Warsaw Pact ones. Press 4 there too. They scratch, dent and rust as the gun wears down, and their glass scratches and cracks. A red dot gives off no heat, so thermal goggles do not show it.
@@ -33,12 +33,14 @@ The better ones go on sale later in the story. Where the figures come from is in
 |---|---|
 | N | flips the goggles down or up |
 | N, held | chooses between those carried with the mouse wheel, which does nothing else meanwhile; Backspace drops the one chosen |
-| ] | next mode, and on through them while held: white hot, black hot, red hot, ironbow; on the AN/PSQ-20 night vision and both at once too. With no goggles down, white hot or black hot on the gun's thermal module or sight |
+| ] | next mode, and on through them while held: white hot, black hot, red hot, ironbow; on the AN/PSQ-20 night vision and both at once too |
 | [ | the previous mode, the same way |
+| . | next mode of the module or sight on the gun, goggles or none: a thermal one white hot or black hot, the night vision module's tube low, normal or high |
+| , | the previous one, the same way |
 
 They count while playing, not in the pause menu, the main menu, a message or the shop's computer.
 
-Under `[Night Vision]` in `bin\fcse.ini` and on FCSE's Mod Configuration Menu: the four keys, `Enemies notice night vision`, `Sound effects`, `Thermal sights wear with the gun`, and `Debug: unlock everything`, which lends every goggle and module without touching the save.
+Under `[Night Vision]` in `bin\fcse.ini` and on FCSE's Mod Configuration Menu: the six keys, `Enemies notice night vision`, `Sound effects`, `Thermal sights wear with the gun`, and `Debug: unlock everything`, which lends every goggle and module without touching the save.
 
 ## Installing
 

@@ -103,6 +103,7 @@ int main() { CheckShaders(); }
 #include <atomic>
 #include <cmath>
 #include <functional>
+#include <numeric>
 #include <string>
 #include <thread>
 #include <tuple>
@@ -732,6 +733,40 @@ int main(int argc, char** argv) {
                     assert(std::abs(static_cast<int>(round >> shift & 0xFF) - static_cast<int>(still >> shift & 0xFF)) < 40);
                 }
             }
+            // What is on the gun has its own setting under any goggles: black hot is the other way round, and a tube turned up is brighter.
+            const auto inLens = [&](Screen::Look look) {
+                Run(to + "own" + size + ".png", scene, 1.5f, look);
+                std::vector<double> greens;
+                for (int i = 0; i < 400; i++) {
+                    const float x = static_cast<float>(i % 20) / 19.0f - 0.5f, y = static_cast<float>(i / 20) / 19.0f - 0.5f;
+                    greens.push_back(PixelAt(static_cast<UINT>(g_lens.x + x * g_lens.radius), static_cast<UINT>(g_lens.y + y * g_lens.radius)) >> 8 & 0xFF);
+                }
+                return greens;
+            };
+            const auto mean = [](const std::vector<double>& all) { return std::accumulate(all.begin(), all.end(), 0.0) / static_cast<double>(all.size()); };
+            for (const Device device : {kNone, Device::Gen3, Device::ThermalHigh, Device::Fusion}) {
+                Screen::Look look = device == kNone ? Screen::Look{} : wear(device);
+                g_lens = {Module::Thermal, 0.5f * static_cast<float>(width), 0.5f * static_cast<float>(height), 0.175f * static_cast<float>(height)};
+                const std::vector<double> white = inLens(look);
+                look.sightPalette = Palette::BlackHot;
+                const std::vector<double> black = inLens(look);
+                double with = 0, ofWhite = 0, ofBlack = 0;
+                for (size_t i = 0; i < white.size(); i++) {
+                    const double a = white[i] - mean(white), b = black[i] - mean(black);
+                    with += a * b, ofWhite += a * a, ofBlack += b * b;
+                }
+                g_lens.module = Module::NightVision;
+                double lit[SightControls::kGains];
+                for (int gain = 0; gain < SightControls::kGains; gain++) {
+                    look.sightGain = gain;
+                    lit[gain] = mean(inLens(look));
+                }
+                std::printf("  its own setting, %s: black hot goes with white hot by %.2f; turned up %.0f, %.0f, %.0f\n",
+                            device == kNone ? "bare" : SpecOf(device).id, with / std::sqrt(ofWhite * ofBlack), lit[0], lit[1], lit[2]);
+                assert(with / std::sqrt(ofWhite * ofBlack) < -0.5);
+                assert(lit[1] > lit[0] * 1.15 && lit[2] > lit[1] * 1.1);
+            }
+            g_lens = {};
             // A sight's black lines are white in thermal, with dark beside them, on whatever is behind and through whatever is worn.
             assert(SUCCEEDED(g_device->CreateTexture(1024, 1024, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &g_reticle, nullptr)));
             D3DLOCKED_RECT rows = {};
@@ -811,7 +846,7 @@ int main(int argc, char** argv) {
                          {"nato-thermalhigh", Module::NatoSight, Device::ThermalHigh, Mode::Thermal, Palette::Ironbow, 1.0f},
                          {"nato-fusion", Module::NatoSight, Device::Fusion, Mode::Fusion, Palette::WhiteHot, 1.0f}};
             for (const auto& [name, sight, device, mode, palette, slant] : onGun) {
-                const Screen::Look look = device == kNone ? Screen::Look{.palette = palette} : wear(device, mode, palette);
+                const Screen::Look look = device == kNone ? Screen::Look{.sightPalette = palette} : wear(device, mode, palette);
                 Run(to + "sight-none" + size + ".png", scene, 1.5f, look);
                 const float beside[2] = {mid[0], mid[1] - 0.75f * tall};
                 const uint32_t plain = PixelAt(static_cast<UINT>(beside[0]), static_cast<UINT>(beside[1]));

@@ -80,6 +80,15 @@ constexpr Control ControlOf(Device device) {
                                            : Control{true, {0.072f, 0.078f, 0.006f}, {1, 0, 0}, {0.080f, 0.105f, -0.004f}, {0, 0, -1.0f}};
 }
 
+// The same of what is on a gun, from its model's own middle: the gain knob on the left of the night vision module, and a key on top of
+// the others.
+constexpr Control ControlOf(Module module) {
+    return module == Module::NightVision ? Control{true, {-0.048f, 0.038f, -0.020f}, {-1, 0, 0}, {}, {0, -0.137f, 3.139f}}
+           : module == Module::Thermal   ? Control{false, {-0.013f, 0.032f, 0.0384f}, {0, 0, 1}, {}, {0.5f, 0, 0}}
+           : module == Module::NatoSight ? Control{false, {0, -0.041f, 0.0223f}, {0, 0, 1}, {}, {}}
+                                         : Control{false, {0, -0.0404f, 0.0232f}, {0, 0, 1}, {}, {}};
+}
+
 inline constexpr const char* kModuleIds[] = {"", "nvg scope module", "thermal scope module", "nato thermal sight", "soviet thermal sight"};
 
 // The thermal sights, the first from Module::NatoSight on.
@@ -90,7 +99,7 @@ struct SightSpec {
     float noise;          // 0 to 1
     uint32_t body, glass; // how many triangles its model has of each, by which its draw is known
 };
-inline constexpr SightSpec kSights[] = {{"4  Sight: AN/PAS-23 thermal", 240, 30, 0.25f, 4179, 116}, {"4  Sight: Katran-2 thermal", 120, 25, 0.4f, 5209, 96}};
+inline constexpr SightSpec kSights[] = {{"4  Sight: AN/PAS-23 thermal", 240, 30, 0.25f, 4029, 116}, {"4  Sight: Katran-2 thermal", 120, 25, 0.4f, 5083, 96}};
 constexpr bool IsSight(Module module) { return module >= Module::NatoSight; }
 constexpr const SightSpec& SightOf(Module module) { return kSights[static_cast<size_t>(module) - static_cast<size_t>(Module::NatoSight)]; }
 

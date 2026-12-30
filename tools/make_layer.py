@@ -32,7 +32,7 @@ SCOPE_MODULES = [("module_nv", 30, 1), ("module_thermal", 55, 2)]
 # And the thermal sights after them, with the holographic one of Weapon Customization's that each takes the place of.
 SIGHTS = [("sight_nato", 50, 2, "nato holo sight"), ("sight_soviet", 30, 1, "soviet holo sight")]
 # Free ids in both worlds' libraries: one a device, then one a module, then two a device worn, then the armoury's crate,
-# one a device in it, one a sight, and the switches. A save keeps the ids of what was dropped, so a new one goes last.
+# one a device in it, one a sight, the switches, and one a module and sight for what moves on it. A save keeps the ids of what was dropped, so a new one goes last.
 FIRST_ENTITY_ID = 81420
 GUN_LIGHTS = "00000501"
 # The parts src/worn.cpp makes on the player's head.
@@ -329,6 +329,7 @@ def parted(text, model):
 
 
 def archetypes(game):
+    on_the_gun = [(model, name) for rows, names in ((SCOPE_MODULES, ON_THE_GUN), (SIGHTS, SIGHTS_ON_THE_GUN)) for (model, *_), name in zip(rows, names, strict=True)]
     for world in ("world1", "world2"):
         def library(name):
             path = game.files("worlds/worlds", world + r"\generated\%s.fcb" % name)[0]
@@ -336,7 +337,7 @@ def archetypes(game):
             return path.with_suffix(".xml").read_text(encoding="utf-8")
 
         text = library("entitylibrary")
-        for entity_id in range(FIRST_ENTITY_ID, CRATE_ID + 1 + len(DEVICES) + len(SIGHTS) + len(SWITCHES)):
+        for entity_id in range(FIRST_ENTITY_ID, CRATE_ID + 1 + len(DEVICES) + len(SIGHTS) + len(SWITCHES) + len(on_the_gun)):
             assert '"disEntityId" type="Int64">%d<' % entity_id not in text
 
         def retail(name, text=text):
@@ -362,6 +363,10 @@ def archetypes(game):
             for index, (model, part) in enumerate(pieces):
                 name = "Worn_%s_%s" % (model, part)
                 write(GOGGLES / folder / "NightVision" / (name + ".xml"), held(plain, game, first + index, name, model, "_" + part))
+        # Their own button or knob, which moves.
+        for index, (model, name) in enumerate(on_the_gun):
+            write(MODULES / folder / "NightVision" / (name + "_switch.xml"),
+                  held(plain, game, first_sight + len(SIGHTS) + len(SWITCHES) + index, name + "_switch", model, "_switch"))
 
 
 def picture(name):

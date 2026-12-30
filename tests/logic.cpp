@@ -24,6 +24,53 @@ static Event Run(Controls& c, uint32_t carried, float seconds, Keys keys = {}) {
     return last;
 }
 
+// What is on the gun has keys of its own, and the hand goes to it and back. How many times it changed.
+static int Work(SightControls& c, float seconds, Keys keys, bool held = false) {
+    int changes = 0;
+    for (float t = 0; t < seconds; t += 0.01f) {
+        const SightControls last = c;
+        changes += c.Tick(0.01f, keys);
+        assert(std::fabs(c.reach - last.reach) < 0.03f && (c.reach >= 1.0f || c.press == last.press || keys.sight == Module::None));
+        keys.sightMode = 0;
+        keys.sightHolding = held ? keys.sightHolding : 0;
+    }
+    return changes;
+}
+static void CheckSight() {
+    for (const Module module : {Module::Thermal, Module::NatoSight, Module::SovietSight}) {
+        // White hot and black hot, round either way. The hand is off the gun as long as that takes.
+        SightControls c;
+        assert(Work(c, 0.3f, {.sight = module, .sightMode = 1, .sightHolding = 1}) == 0 && c.reach > 0.7f && c.palette == Palette::WhiteHot);
+        assert(Work(c, 2.0f, {.sight = module}) == 1 && c.palette == Palette::BlackHot && c.reach == 0.0f && c.pressed == 1);
+        assert(Work(c, 2.0f, {.sight = module, .sightMode = -1}) == 1 && c.palette == Palette::WhiteHot && c.reach == 0.0f && c.pressed == 0);
+        // Held down it goes on; let go of it stops, and nothing is left over.
+        assert(Work(c, 2.0f, {.sight = module, .sightMode = 1, .sightHolding = 1}, true) >= 4);
+        assert(Work(c, 2.0f, {.sight = module}) <= 1 && c.reach == 0.0f && !c.Wanted());
+    }
+    // A tube's gain has an end either way, at which a key does nothing and one held stops.
+    SightControls tube;
+    const Keys more{.sight = Module::NightVision, .sightMode = 1, .sightHolding = 1}, less{.sight = Module::NightVision, .sightMode = -1, .sightHolding = -1};
+    assert(tube.gain == 1 && Work(tube, 3.0f, more, true) == 1 && tube.gain == 2 && tube.reach == 0.0f);
+    assert(Work(tube, 1.0f, more) == 0 && tube.reach == 0.0f);
+    assert(Work(tube, 4.0f, less, true) == 2 && tube.gain == 0 && tube.reach == 0.0f && tube.palette == Palette::WhiteHot);
+    assert(Work(tube, 1.0f, less) == 0 && Work(tube, 2.0f, more) == 1 && tube.gain == 1);
+    // Turned one way and thought better of before it clicked: back where it was, though that way there is no more.
+    Work(tube, 2.0f, more);
+    assert(Work(tube, 0.5f, less) == 0 && tube.press > 0.0f && tube.press < 0.5f);
+    assert(Work(tube, 2.0f, more) == 0 && tube.gain == 2 && tube.reach == 0.0f);
+    // Not while the hands are at something else, nor for ever; and with nothing on the gun, or the gun put away, not at all.
+    SightControls busy;
+    assert(Work(busy, 3.0f, {.sight = Module::Thermal, .sightMode = 1, .busy = true}) == 0 && busy.reach == 0.0f && busy.waited > 2.0f);
+    assert(Work(busy, 2.0f, {.sight = Module::Thermal}) == 1);
+    SightControls none;
+    assert(Work(none, 2.0f, {.sightMode = 1, .sightHolding = 1}) == 0 && none.reach == 0.0f && !none.Wanted());
+    Work(none, 0.5f, more);
+    assert(none.press > 0.0f && Work(none, 1.0f, {}) == 0 && none.reach == 0.0f && none.gain == 1 && !none.Wanted());
+    // In slowed time it takes as much longer.
+    SightControls slow;
+    assert(Work(slow, 1.5f, {.sight = Module::Thermal, .sightMode = 1, .pace = 0.25f}) == 0 && slow.reach > 0.9f);
+}
+
 // Every pair's own seconds, and nothing that jumps, whatever is pressed on the way.
 static void CheckHandling() {
     for (size_t i = 0; i < kDevices; i++) {
@@ -86,6 +133,7 @@ static void CheckHandling() {
 }
 
 int main() {
+    CheckSight();
     CheckHandling();
     // Clear air by day and by night, and rain as it was before there was any other weather.
     const auto near = [](float a, float b) { return std::fabs(a - b) < 0.002f; };
@@ -283,11 +331,9 @@ int main() {
     assert(f.wearing == kNone);
     Run(f, fusion, 4.0f);
     assert(f.wearing == Device::Fusion && f.lowered == 1.0f && f.reach == 0.0f);
-    // With none on, the key is a thermal sight's, if there is one.
+    // With none on the goggles' keys do nothing.
     Controls bare;
-    assert(Run(bare, 0, 0.01f, {.palette = 1}) == Event::None);
-    assert(Run(bare, 0, 0.01f, {.palette = 1, .sight = true}) == Event::Palette && bare.palette == Palette::BlackHot);
-    assert(Run(bare, 0, 0.01f, {.palette = -1, .sight = true}) == Event::Palette && bare.palette == Palette::WhiteHot);
+    assert(Run(bare, 0, 1.0f, {.palette = 1}) == Event::None && bare.reach == 0.0f);
     const Keys palette{.palette = 1};
     assert(f.mode == Mode::NightVision);
     Run(f, fusion, 1.5f, palette);

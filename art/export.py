@@ -17,7 +17,7 @@ from mathutils import Matrix
 
 import bake
 import devices
-from kit import RAIL
+from kit import RAIL, SWITCH
 
 ROOT = "graphics\\objects\\nightvision"
 # How far each level is drawn to, in metres, and its share of the triangles, of at most FULL at the nearest.
@@ -85,25 +85,24 @@ def bounds(points):
     return [float(v) for v in middle] + [radius], [float(v) for v in low] + [float(v) for v in high]
 
 
-def pick(obj, rail):
-    """Its rail alone, or all but that."""
+def pick(obj, wanted):
+    """Of its faces those of the parts wanted."""
     copy = obj.copy()
     copy.data = obj.data.copy()
     bpy.context.scene.collection.objects.link(copy)
     mesh = bmesh.new()
     mesh.from_mesh(copy.data)
     part = mesh.faces.layers.int["part"]
-    bmesh.ops.delete(mesh, geom=[f for f in mesh.faces if (f[part] == RAIL) != rail], context="FACES")
+    bmesh.ops.delete(mesh, geom=[f for f in mesh.faces if not wanted(f[part])], context="FACES")
     mesh.to_mesh(copy.data)
     mesh.free()
     return copy
 
 
-def document(obj, name, path, most=FULL):
+def document(obj, name, path, most=FULL, states=1):
     """Of what wears a part for each state, all alike but for their material, and so its rail, which not every gun shows."""
-    states = bake.states(name)
     railed = any(v.value == RAIL for v in obj.data.attributes["part"].data) if "part" in obj.data.attributes else False
-    pieces = [("BODY", pick(obj, False)), ("RAIL", pick(obj, True))] if railed else [("BODY", obj)]
+    pieces = [("BODY", pick(obj, lambda part: part != RAIL)), ("RAIL", pick(obj, lambda part: part == RAIL))] if railed else [("BODY", obj)]
     parts, triangles, everything = [], [], []
     # A band has no glass.
     kinds = sorted({p.material_index for p in obj.data.polygons})
@@ -184,7 +183,7 @@ def write(work, name, stem, shape, most=FULL, maps=True):
     """One model of a device's folder, and with `maps` the materials and textures they all share."""
     folder = f"{ROOT}\\{name}"
     path = f"{folder}\\{stem}.xbg".replace("\\", "/")
-    mesh, triangles = document(shape, name, path, most)
+    mesh, triangles = document(shape, name, path, most, bake.states(name) if stem == name else 1)
     files, entries = {}, []
 
     def add(game, file, kind, data, **more):
@@ -220,7 +219,8 @@ def main(work, names):
     for name in names:
         bpy.ops.wm.open_mainfile(filepath=f"{work}/{name}.blend")
         obj = bpy.data.objects[name]
-        shapes = {name: obj}
+        # What is on a gun has its button or knob apart, as that moves; a pair of goggles has it apart only where it is worn.
+        shapes = {name: pick(obj, lambda part: part != SWITCH), name + "_switch": pick(obj, lambda part: part == SWITCH)} if name.startswith(("module", "sight")) else {name: obj}
         if name in MODULES:
             # The same, set down on the ground, for lying in the world.
             low = min(v.co.z for v in obj.data.vertices)

@@ -68,11 +68,12 @@ inline void Carried(const float (&eyes)[16], const ArmPose::Manner& how, float s
     SetRow(at, 3, bag.turn(Row(at, 3) - Row(eyes, 3)) + Row(eyes, 3) + bag.shift);
 }
 
-// Where a pair's button or knob is on its housing once `turns` presses are done and another has got so far.
-inline void Pressed(const Control& control, int turns, float press, float (&out)[16]) {
+// Where a pair's button or knob is on its housing once `turns` presses are done and another has got so far. Its place is counted from
+// `middle` in its model.
+inline void Pressed(const Control& control, int turns, float press, float (&out)[16], const float (&middle)[3] = kEyes) {
     using namespace ArmPose;
     const Vec way = {control.out[0], control.out[1], control.out[2]};
-    const Vec at = {control.at[0] + kEyes[0], control.at[1] + kEyes[1], control.at[2] + kEyes[2]};
+    const Vec at = {control.at[0] + middle[0], control.at[1] + middle[1], control.at[2] + middle[2]};
     const Turn turn = control.knob ? About(way, kDetent * (static_cast<float>(turns % 10) + Smooth(press / kTurned))) : Turn{};
     const float in = control.knob ? 0.0f : 0.002f * std::sin(3.1415927f * press);
     const Vec rows[] = {turn.x, turn.y, turn.z, at - turn(at) - way * in};

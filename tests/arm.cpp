@@ -1,5 +1,5 @@
 // The arm that reaches for the goggles: tests/run.sh. With a skeleton's file it poses that one instead, for a picture:
-// arm <in> <out> <own|worn> <gun|paper|wheel> <device> <reach> <lowered> <across> <press> [shift ahead, up,
+// arm <in> <out> <own|worn|sight> <gun|paper|wheel|sight> <device, or module, which is on the bone Gun> <reach> <lowered> <across> <press> [shift ahead, up,
 // latched, seated, stow], the file a count, then
 // each bone's name's length, name, parent and matrix.
 #include "arm_pose.h"
@@ -52,11 +52,14 @@ namespace {
         assert(arms[0].Whole() && arms[1].Whole());
         const auto parent = [&](int i) { return parents[i]; };
         const auto number = [&](int i) { return i < argc ? std::strtof(argv[i], nullptr) : 0.0f; };
-        const auto device = static_cast<NightVision::Device>(std::atoi(argv[5]));
-        const NightVision::Control control = NightVision::ControlOf(device);
-        const bool own = argv[3][0] == 'o';
+        const bool sight = argv[3][0] == 's', own = argv[3][0] == 'o' || sight;
+        const auto device = sight ? NightVision::Device::Gen1 : static_cast<NightVision::Device>(std::atoi(argv[5]));
+        NightVision::Control control = sight ? NightVision::ControlOf(static_cast<NightVision::Module>(std::atoi(argv[5]))) : NightVision::ControlOf(device);
+        if (sight) {
+            std::copy_n(control.at, 3, control.own);
+        }
         const float (&at)[3] = own ? control.own : control.at;
-        Motion motion = {argv[4][0] == 'g' ? Held::Gun : argv[4][0] == 'p' ? Held::Paper : Held::Wheel, number(6), number(7),
+        Motion motion = {argv[4][0] == 'g' ? Held::Gun : argv[4][0] == 'p' ? Held::Paper : argv[4][0] == 's' ? Held::Sight : Held::Wheel, number(6), number(7),
                          control.knob, {at[0], at[1], at[2]}, number(8), number(9)};
         if (own) {
             motion.turned = {control.turned[0], control.turned[1], control.turned[2]};
@@ -65,7 +68,7 @@ namespace {
         motion.latched = number(12);
         motion.seated = number(13);
         motion.stow = number(14);
-        Bone camera = bones[find("Camera")];
+        Bone camera = bones[find(sight ? "Gun" : "Camera")];
         if (own && motion.stow > 0.0f) {
             motion.housing = NightVision::Worn::InHand(motion.housing, device, motion.stow);
         }
@@ -78,7 +81,7 @@ namespace {
         }
         Reach(arms, Limbs(arms[0], count, parent), Limbs(arms[1], count, parent), camera.m, motion, [&](int i) { return bones[i].m; });
         // And after the bones the pair itself, straps and housing, where he sees it in his hand or others on him.
-        const NightVision::Worn::Hinge& hinge = NightVision::Worn::kHinges[std::atoi(argv[5])];
+        const NightVision::Worn::Hinge& hinge = NightVision::Worn::kHinges[static_cast<size_t>(device)];
         const float shift[3] = {0, number(10), number(11)};
         float eyes[16], band[16], optic[16];
         if (own) {

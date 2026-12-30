@@ -26,20 +26,24 @@ namespace {
     using Event = Controls::Event;
 
     const char* const kKeyNames[] = {"N", "]", "[", "Backspace", "Delete", "B", "J", "K", "O", "P", "U", "Y", "Z",
-                                     "'", "\\", "Mouse 4", "Mouse 5", "Middle mouse", "Left Alt", "Caps Lock"};
+                                     "'", "\\", ".", ",", "Mouse 4", "Mouse 5", "Middle mouse", "Left Alt", "Caps Lock"};
     constexpr int kKeys[] = {'N', VK_OEM_6, VK_OEM_4, VK_BACK, VK_DELETE, 'B', 'J', 'K', 'O', 'P', 'U', 'Y', 'Z',
-                             VK_OEM_7, VK_OEM_5, VK_XBUTTON1, VK_XBUTTON2, VK_MBUTTON, VK_LMENU, VK_CAPITAL};
+                             VK_OEM_7, VK_OEM_5, VK_OEM_PERIOD, VK_OEM_COMMA, VK_XBUTTON1, VK_XBUTTON2, VK_MBUTTON, VK_LMENU, VK_CAPITAL};
     static_assert(std::size(kKeyNames) == std::size(kKeys));
-    enum : uint32_t { kGoggleKey = 0, kNextKey = 1, kPreviousKey = 2, kDropKey = 3 };
+    enum : uint32_t { kGoggleKey = 0, kNextKey = 1, kPreviousKey = 2, kDropKey = 3, kSightNextKey = 15, kSightPreviousKey = 16 };
+    static_assert(kKeys[kSightNextKey] == VK_OEM_PERIOD && kKeys[kSightPreviousKey] == VK_OEM_COMMA);
 
     // Places in the lists above.
     uint32_t g_goggleKey = kGoggleKey;
     uint32_t g_nextKey = kNextKey;
     uint32_t g_previousKey = kPreviousKey;
     uint32_t g_dropKey = kDropKey;
+    uint32_t g_sightNextKey = kSightNextKey;
+    uint32_t g_sightPreviousKey = kSightPreviousKey;
     bool g_detection = true;
 
     Controls g_controls;
+    SightControls g_sight;
     Device g_powered = kNone;
     float g_seconds = 0.0f;
     float g_on = 0.0f;
@@ -96,9 +100,11 @@ namespace {
         Gear::Tick();
         const uint32_t carried = Gear::Carried();
         Keys keys = Input::Read(g_controls.picking, Arm::Reaching());
-        keys.busy = Arm::Busy() || Scope::Selecting();
+        // One hand for both: each waits for the other.
+        const bool busy = Arm::Busy() || Scope::Selecting(), atGoggles = g_controls.reach > 0.0f;
+        keys.busy = busy || g_sight.reach > 0.0f;
         keys.pace = Pace::Now();
-        keys.sight = Scope::ThermalOnGun();
+        keys.sight = Arm::HasGun() ? Scope::OnGun().module : Module::None;
         if (keys.pace > 0.0f) {
             Sound::SetPace(keys.pace);
         }
@@ -106,16 +112,21 @@ namespace {
         if (event != Event::Drop || Gear::Drop(g_controls.pick)) {
             PlayEvent(event);
         }
-        if (g_controls.waited > 0.0f && Scope::Selecting()) {
+        keys.busy = busy || atGoggles || g_controls.reach > 0.0f;
+        if (g_sight.Tick(seconds, keys)) {
+            Sound::Play(Sound::Cue::Click, ControlOf(keys.sight).knob ? Device::Fusion : Device::ThermalHigh);
+        }
+        if ((g_controls.waited > 0.0f || g_sight.waited > 0.0f) && Scope::Selecting()) {
             Input::CloseSelector();
         }
         const bool on = g_controls.wearing != kNone && g_controls.lowered >= Screen::kSwitch;
         SetPower(on ? g_controls.wearing : kNone);
         TickShutter(seconds);
-        Arm::Update(g_controls);
+        Scope::Tick();
+        Scope::ShowControl(g_sight);
+        Arm::Update(g_controls, g_sight, Scope::OnGun());
         Worn::Update(g_controls);
         Crate::Update(Player::Entity(), Gear::Waiting());
-        Scope::Tick();
         const Screen::Lens lens = Scope::Lens();
         // A purely thermal picture has its night vision tube, lamp and all, switched off.
         const bool tube = on && g_controls.mode != Mode::Thermal;
@@ -124,7 +135,7 @@ namespace {
         const bool soon = g_controls.wearing != kNone && (g_controls.reach > 0.0f || g_controls.lowered > 0.0f);
         Heat::Want((soon && g_controls.mode != Mode::NightVision) || (Scope::ThermalOnGun() && (lens.radius > 0.0f || Scope::ThermalSight())));
         Screen::Set({g_controls.wearing, g_controls.lowered, g_controls.mode, g_controls.palette, g_controls.picking,
-                     g_controls.pick, carried, g_seconds, kKeyNames[g_dropKey], g_on, Gear::Aimed(), Worn::Working()});
+                     g_controls.pick, carried, g_seconds, kKeyNames[g_dropKey], g_on, Gear::Aimed(), Worn::Working(), g_sight.palette, g_sight.gain});
     }
 
     void __fastcall UpdateDetour(void* game, void* unused) {
@@ -139,6 +150,7 @@ namespace {
 
     void __fastcall UnloadWorldDetour(void* game, void* unused) {
         g_controls = {};
+        g_sight = {};
         g_powered = kNone;
         g_on = 0.0f;
         g_shutter = false;
@@ -156,7 +168,7 @@ namespace {
 
     void OnKey(const FCSE_SettingValue* value, void* key) {
         *static_cast<uint32_t*>(key) = value->asChoice;
-        Input::SetKeys(kKeys[g_goggleKey], kKeys[g_nextKey], kKeys[g_previousKey], kKeys[g_dropKey]);
+        Input::SetKeys(kKeys[g_goggleKey], kKeys[g_nextKey], kKeys[g_previousKey], kKeys[g_dropKey], kKeys[g_sightNextKey], kKeys[g_sightPreviousKey]);
     }
     void OnDetection(const FCSE_SettingValue* value, void*) { g_detection = value->asCheckbox; }
     void OnSound(const FCSE_SettingValue* value, void*) { Sound::SetOn(value->asCheckbox); }
@@ -196,6 +208,8 @@ extern "C" __declspec(dllexport) bool FCSE_Load(const FCSE_PluginAPI* api) {
         {"Goggles key (hold to choose)", FCSE_CHOICE(kGoggleKey), &OnKey, &g_goggleKey, kKeyNames, kCount, 0, 0, nullptr, 0, 0},
         {"Next mode key", FCSE_CHOICE(kNextKey), &OnKey, &g_nextKey, kKeyNames, kCount, 0, 0, nullptr, 0, 0},
         {"Previous mode key", FCSE_CHOICE(kPreviousKey), &OnKey, &g_previousKey, kKeyNames, kCount, 0, 0, nullptr, 0, 0},
+        {"Next sight mode key", FCSE_CHOICE(kSightNextKey), &OnKey, &g_sightNextKey, kKeyNames, kCount, 0, 0, nullptr, 0, 0},
+        {"Previous sight mode key", FCSE_CHOICE(kSightPreviousKey), &OnKey, &g_sightPreviousKey, kKeyNames, kCount, 0, 0, nullptr, 0, 0},
         {"Drop key (while choosing)", FCSE_CHOICE(kDropKey), &OnKey, &g_dropKey, kKeyNames, kCount, 0, 0, nullptr, 0, 0},
         {"Enemies notice night vision", FCSE_CHECKBOX(true), &OnDetection, nullptr, nullptr, 0, 0, 0, nullptr, 0, 0},
         {"Sound effects", FCSE_CHECKBOX(true), &OnSound, nullptr, nullptr, 0, 0, 0, nullptr, 0, 0},

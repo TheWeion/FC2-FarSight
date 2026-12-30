@@ -107,7 +107,7 @@ namespace {
             return pressed;
         }
     };
-    Key g_goggles{'N'}, g_next{VK_OEM_6}, g_previous{VK_OEM_4}, g_drop{VK_BACK};
+    Key g_goggles{'N'}, g_next{VK_OEM_6}, g_previous{VK_OEM_4}, g_drop{VK_BACK}, g_sightNext{VK_OEM_PERIOD}, g_sightPrevious{VK_OEM_COMMA};
 
     bool Playing() {
         const uint32_t now = Player::Entity() != nullptr ? Player::KeysNow() : 0;
@@ -131,11 +131,13 @@ bool NightVision::Input::Install() {
     return true;
 }
 
-void NightVision::Input::SetKeys(int goggles, int next, int previous, int drop) {
+void NightVision::Input::SetKeys(int goggles, int next, int previous, int drop, int sightNext, int sightPrevious) {
     g_goggles.code = goggles;
     g_next.code = next;
     g_previous.code = previous;
     g_drop.code = drop;
+    g_sightNext.code = sightNext;
+    g_sightPrevious.code = sightPrevious;
 }
 
 void NightVision::Input::CloseSelector() { g_closing = true; }
@@ -149,6 +151,7 @@ NightVision::Keys NightVision::Input::Read(bool picking, bool reaching) {
     keys.playing = Playing();
     // Looked at all the same, so that one pressed at a menu does not count as pressed when that closes.
     const bool next = g_next.Pressed(front), previous = g_previous.Pressed(front), drop = g_drop.Pressed(front);
+    const bool sightNext = g_sightNext.Pressed(front), sightPrevious = g_sightPrevious.Pressed(front);
     g_holding = g_goggles.down && keys.playing;
     g_reaching = reaching;
     if (!g_holding) {
@@ -160,6 +163,8 @@ NightVision::Keys NightVision::Input::Read(bool picking, bool reaching) {
     keys.goggles = g_goggles.down;
     keys.palette = next ? 1 : previous ? -1 : 0;
     keys.holding = g_next.down ? 1 : g_previous.down ? -1 : 0;
+    keys.sightMode = sightNext ? 1 : sightPrevious ? -1 : 0;
+    keys.sightHolding = g_sightNext.down ? 1 : g_sightPrevious.down ? -1 : 0;
     keys.drop = drop;
     // The mode keys move the picker too, for hands that have no wheel.
     const int steps = g_steps;

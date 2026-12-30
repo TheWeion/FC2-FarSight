@@ -21,7 +21,7 @@ for name; do
   mkdir -p "$art/blend"
   cp "$work/$name.blend" "$art/blend/"
   blend export.py "$work" "$name"
-  for stem in "$name" "${name}_ground"; do
+  for stem in "$name" "${name}_ground" "${name}_switch"; do
     [ -f "$work/$stem.fc2model" ] || continue
     $JACKALL fc2model extract "$work/$stem.fc2model" -o "$root/layer" --all > /dev/null
     # Read back from the layer alone, for check.py to compare.

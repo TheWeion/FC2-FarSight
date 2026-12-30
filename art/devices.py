@@ -564,7 +564,10 @@ def module_nv(k):
     k.lathe([(115, 36.6), (124, 36.6), (125.4, 35.2), (125.4, 33), (117, 31)], "anodised", place(), 36)
     k.lens(30.9, 117.2, GREEN, place(), bulge=0.1, count=32)
     k.lathe([(116, 12), (123.4, 12), (124.4, 11), (124.4, 4), (123.4, 3)], "anodised", place(), 24)
+    # The gain, which src/devices.h has the place of, as of the other three's keys.
+    k.part = SWITCH
     knob(k, (-30.6, 38, -20), (-1, 0, 0), 11, 12, 10)
+    k.part = OPTIC
     battery(k, (28, 62, -20), (1, 0, 0), 12, 8, "polymer")
     k.cable([(47, 62, -31), (52, 54, -38), (44, 44, -38), (32, 42, -32)], 1.2)
     rail(k, (0, 66, 43), 40, None, 4)
@@ -592,8 +595,10 @@ def module_thermal(k):
     # Keypad on the rear deck, battery at the side.
     k.slab(oval(44, 22, 4, 28), 0, 2.2, "rubber", place((0, 32, 33.6), (0, 0, 1)), 0.8)
     for x in (-13, 0, 13):
+        k.part = SWITCH if x == -13 else OPTIC
         k.lathe([(0, 4.2), (2, 4.2), (2.8, 3.4)], "rubber", place((x, 32, 35.6), (0, 0, 1)), 14)
         k.box((3.4, 0.6, 0.5), (x, 32, 38.4), "paint_white", 0, 1)
+    k.part = OPTIC
     battery(k, (46, 26, -10), (0, 1, 0), 12.5, 50, "polymer")
     k.box((12, 56, 15), (37, 54, -10), "polymer", 2)
     knob(k, (-37, 32, -4), (-1, 0, 0), 9.5, 11, 10)
@@ -669,9 +674,11 @@ def sight_nato(k):
     k.lens(14.4, 4.6, GERMANIUM, bulge=0.12, count=32)
     # The keys on its back: the round one for the menu, the two arrows before it.
     k.slab(oval(24, 40, 4, 32), 0, 1.6, "rubber", place((0, -32, 18.9), (0, 0, 1)), 0.6)
+    k.part = SWITCH
     k.lathe([(1, 8.4), (2.6, 8.4), (3.4, 7.4)], "rubber", place((0, -41, 18.9), (0, 0, 1)), 24)
     for x, z in ((0, 2.6), (-2.6, -1.8), (2.6, -1.8)):
         k.box((1.5, 0.5, 1.5), (x, -41 + z, 22.4), "paint_white", 0, 1)
+    k.part = OPTIC
     for x in (-1, 1):
         k.slab(oval(9.4, 13, 5, 20), 1, 3, "rubber", place((x * 5.6, -22, 18.9), (0, 0, 1)), 0.7)
         k.box((4.6, 1.3, 0.5), (x * 5.6, -22, 22), "paint_white", 0, 1)
@@ -708,8 +715,13 @@ def sight_soviet(k):
         k.sweep([(x, y, z) for x, z in ring], [(-2.1, -1.2), (2.1, -1.2), (1.7, 0.7), (0.8, 1.2), (-0.8, 1.2), (-1.7, 0.7)], "rubber", ups)
     k.slab(oval(17, 35, 5, 28), 0, 1.6, "rubber", place((0, -30, 18.6), (0, 0, 1)), 0.7)
     for i in range(3):
-        for j in range(6):
+        for j in range(2, 6):
             k.lathe([(1.2, 1.1), (2.2, 0.8)], "rubber", place((-5 + 5 * i, -43 + 5.2 * j, 18.6), (0, 0, 1)), 7)
+    # Its key behind them.
+    k.part = SWITCH
+    k.lathe([(1, 5.6), (3.8, 5.6), (4.6, 4.6)], "rubber", place((0, -40.4, 18.6), (0, 0, 1)), 20)
+    k.box((1.2, 5.2, 0.5), (0, -40.4, 23.3), "paint_white", 0, 1)
+    k.part = OPTIC
     # The lens deep in a petalled bumper.
     k.lathe([(-7, 17.4), (-3, 17.4)], "olive", count=40)
     k.lathe([(-4, 17), (-2.4, 19.4), (7.6, 19.4), (10, 17.4), (10, 14.4), (7, 13), (0, 12.6)], "rubber", ribs=10, depth=2.6)

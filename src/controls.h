@@ -1,4 +1,5 @@
-// The keys, with no engine in it: a tap flips, a hold opens the picker, two others work the mode's button or knob either way.
+// The keys, with no engine in it: a tap flips, a hold opens the picker, two others work the mode's button or knob either way, and two
+// more that of the module or sight on the gun.
 // Tested by tests/logic.cpp.
 #pragma once
 
@@ -12,21 +13,48 @@ struct Keys {
     int holding = 0;      // which of them is held down now
     bool drop = false;    // went down this frame
     int step = 0;         // the wheel: -1, 0, 1
-    bool sight = false;   // a thermal module or sight is on the gun
+    Module sight = Module::None; // what is on the gun in his hands
+    int sightMode = 0;    // of its own two keys which went down this frame, as `palette`
+    int sightHolding = 0; // and which is held down
     bool busy = false;    // the hands are at something the goggles wait for, or are being called off it
     bool playing = true;  // no menu, message or computer has the keys
     float pace = 1.0f;    // how fast the player's own time runs, which the hand and the goggles move by
 };
 
-struct Controls {
+// A button pressed or a knob turned with the hand at it, and again while its key is held.
+struct Turning {
+    static constexpr float kPress = 0.36f;    // seconds to press or turn it once
+    static constexpr float kStay = 0.5f;      // seconds from a key going down in which the hand waits there for the next one
+
+    bool pressing = false;   // it is to be pressed or turned
+    bool again = false;      // not by a press of the key, but because that is still held
+    float press = 0.0f;      // how far it has got
+    int way = 1;             // to which picture: -1 the previous, 1 the next
+    int next = 1;            // and that of the one after it, by the key pressed last
+    float stay = 0.0f;       // what is left of those seconds
+    int pressed = 0;         // how many there have been, those back taken off, for where the knob has got to
+
+    // Never more than the one: presses kept for later would go on once the key is let go of. But the other key is heeded.
+    void Ask(int to);
+    // `moved` seconds of it, with `holding` which key is still down. True as the picture changes, to the one that `way` says.
+    bool Work(float moved, int holding);
+    bool Wanted() const { return pressing || stay > 0.0f; }
+
+    // It, and the hand at it, seen turning: one back is one forward played backwards.
+    struct Shown {
+        int turns;
+        float press;
+    };
+    Shown Seen() const { return way < 0 && press > 0.0f ? Shown{pressed - 1, 1.0f - press} : Shown{pressed, press}; }
+};
+
+struct Controls : Turning {
     static constexpr float kHold = 0.35f;     // seconds that make a press a hold
     static constexpr float kReach = 0.50f;    // seconds for the hand to get to them, and back; what else they take is each pair's own, in handling.h
     static constexpr float kRummage = 0.25f;  // seconds in the bag, in which the next pair's models load too
     static constexpr float kSettled = 3.0f;   // seconds into a loaded game before what he has is no longer on his head already
     static constexpr float kMostWait = 10.0f; // seconds it lets the hands finish what they are at
     static constexpr float kAcross = 0.22f;   // seconds between the housing and the mode's button or knob
-    static constexpr float kPress = 0.36f;    // seconds to press or turn it once
-    static constexpr float kStay = 0.5f;      // seconds from a key going down in which the hand waits there for the next one
 
     Device chosen = kNone;   // what the goggle key flips
     Device wearing = kNone;  // on the head, up or down
@@ -43,13 +71,6 @@ struct Controls {
     Mode mode = Mode::NightVision;
     Palette palette = Palette::WhiteHot;
     float going = -1.0f;     // where the last swing went, below 0 before the hand has made one
-    bool pressing = false;   // the mode's button is to be pressed, or its knob turned
-    bool again = false;      // not by a press of the key, but because that is still held
-    float press = 0.0f;      // how far it has got
-    int way = 1;             // to which picture: -1 the previous, 1 the next
-    int next = 1;            // and that of the one after it, by the key pressed last
-    float stay = 0.0f;       // what is left of those seconds
-    int pressed = 0;         // how many there have been, those back taken off, for where the knob has got to
     float across = 0.0f;     // 0 the hand is for the housing, 1 for the mode's button or knob
     float held = 0.0f;
     bool was = false;
@@ -58,15 +79,22 @@ struct Controls {
     // One frame. Drop is only asked for, with `pick`: Gear does it, and `carried` tells the next frame.
     Event Tick(float seconds, const Keys& keys, uint32_t carried);
 
-    // The knob, and the hand at it, seen turning: one back is one forward played backwards.
-    struct Shown {
-        int turns;
-        float press;
-    };
-    Shown Seen() const { return way < 0 && press > 0.0f ? Shown{pressed - 1, 1.0f - press} : Shown{pressed, press}; }
-
 private:
     void Wear(Device device, float from);
+};
+
+// The module or thermal sight on the gun, whose own button or knob the hand goes to off the gun. A thermal one has white hot and black
+// hot, a tube how far it is turned up.
+struct SightControls : Turning {
+    static constexpr float kReach = 0.4f; // seconds for the hand to get there, and back
+    static constexpr int kGains = 3;
+
+    float reach = 0.0f, waited = 0.0f; // as Controls has them
+    Palette palette = Palette::WhiteHot;
+    int gain = 1; // 0 low, 1 as the tube comes, 2 high
+
+    // One frame. True as the picture changes.
+    bool Tick(float seconds, const Keys& keys);
 };
 
 }

@@ -25,11 +25,28 @@ Changing to irons, or losing the module, hides it; the value stays and shows aga
 ## With goggles on
 
 The module's picture is seen through the goggles, as it would be: green through night vision, and through a thermal pair's display in its
-own palette. A real thermal pair would see only the warmth of the scope's glass; here it shows what the module does, as it would be
+own palette. White hot or black hot there is the module's own, whatever the goggles are at. A real thermal pair would see only the warmth of the scope's glass; here it shows what the module does, as it would be
 no use otherwise. Night vision does not gain the lens up again, nor turn itself down for it.
 
 A thermal pair shows the lens and its reticle on the same display as the rest: as coarse, as noisy and as many times a second
 (`thermal_glass_ps.hlsl`, then `thermal_screen_ps.hlsl`). Drawn sharp on top of that, the sight looked as if it lay over the goggles.
+
+## Its own modes
+
+`.` and `,` change what is on the gun, with goggles on or none (`SightControls` in `src/controls.h`):
+
+- **thermal**, module and sights: white hot and black hot, by a rubber key on top. The AN/PAS-23 has
+  [no other palettes](https://www.thefirearmblog.com/blog/2021/07/02/insight-mtm/), nor has the clip-on
+  [SU-232/PAS](https://readymaderesources.com/product/cnvd-t-su-232-pas-clip-on-night-vision-device-thermal-weapon-sight/). Nothing found
+  says what the [Katran-2](https://binomik.ru/index.php?product=3376) has: that it is the same is a guess. Their 2x digital zoom is left out.
+- **night vision**: how far the tube is turned up, low, normal or high, by the knob on its left, as on the
+  [AN/PVS-22](https://www.knightarmco.com/wp-content/uploads/2018/04/AN-PVS-22-A1-4-12-18.pdf). It has a stop at either end.
+
+The left hand goes there off the gun (0.4 s), works it as it does the goggles' (0.36 s) and goes back, by the same rules (see
+[worn.md](worn.md)), but the right one keeps the gun where it is and the sights stay up, so that the change is seen. The way is worked out
+in the gun's own axes, from the bone it hangs from, `R Hand` or, down the sights, `Camera`, and its own first bone, so it is the same in both
+views. The place is `ControlOf` in `src/devices.h`; the key or knob is a model of its own there (`_switch`), as the goggles' is. The modes are
+not saved.
 
 ## The lens
 

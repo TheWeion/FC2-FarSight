@@ -1,5 +1,5 @@
 // The left hand reaching up to the goggles, swinging them down and working their button or knob, while the right one lowers what
-// it holds, with no engine in it: bones as the game has just posed them are turned so that each wrist gets where it should.
+// it holds, or reaching for the button or knob of what is on the gun, with no engine in it: bones as the game has just posed them are turned so that each wrist gets where it should.
 // Tested by tests/arm.cpp.
 //
 // Body's axes throughout: x right, y ahead, z up, metres. A bone is a 4x4 as the engine keeps it: three axis rows,
@@ -282,8 +282,10 @@ inline void Along(const float* thing, const float* was, const float* now, float*
     Times(in, now, out);
 }
 
-// What the right hand holds meanwhile. At a wheel or a mounted gun it stays where it is.
-enum class Held : uint8_t { Gun, Paper, Wheel };
+// What the right hand holds meanwhile. At a wheel or a mounted gun it stays where it is, as it does with a gun whose sight the other
+// one works.
+enum class Held : uint8_t { Gun, Paper, Wheel, Sight };
+constexpr bool Stays(Held held) { return held >= Held::Wheel; }
 
 // The housing as the hand has it, from between the eyes: what it turns about, its left side once it is down, and how far up it is
 // stowed, in radians. By itself as the wearer sees it, where Goggles draws one that is much the same for all.
@@ -339,7 +341,7 @@ inline Carry Lower(const float* camera, Held held, float reach, float lowered) {
     constexpr float kPi = 3.1415927f;
     // Down before the other hand is far, back up as it returns; and a nod as the goggles swing over.
     const float down = Smooth(reach / 0.75f) + 0.06f * std::sin(2.0f * kPi * std::clamp(lowered, 0.0f, 1.0f)) * Smooth(reach);
-    if (held == Held::Wheel) {
+    if (Stays(held)) {
         return {};
     }
     if (held == Held::Gun) {
@@ -405,9 +407,9 @@ inline Goal ToGoggles(const float* camera, const Motion& motion, Vec wrist, Vec 
     fingersTo = all(fingersTo);
     palmTo = all(palmTo);
     // First clear of what the right hand holds, down from under a gun or out past a page's edge, then up from the outside.
-    const Vec off = wrist + (motion.held == Held::Gun     ? view(-0.12f, 0.0f, -0.20f)
-                             : motion.held == Held::Paper ? view(-0.24f, -0.02f, -0.03f)
-                                                          : view(-0.05f, -0.10f, 0.05f));
+    const Vec off = wrist + (motion.held == Held::Paper   ? view(-0.24f, -0.02f, -0.03f)
+                             : motion.held == Held::Wheel ? view(-0.05f, -0.10f, 0.05f)
+                                                          : view(-0.12f, 0.0f, -0.20f));
     const Vec under = grip + view(-0.13f, 0.08f, -0.17f) * (1.0f - Smooth(motion.stow));
     const float left = 1.0f - way;
     Goal goal;
@@ -432,7 +434,7 @@ void Reach(const Arm (&arms)[2], std::span<const Limb> left, std::span<const Lim
     const Vec at = from + carry.shift + carry.turn(wrist - from);
     const float* hand = bone(arms[0].hand);
     const Goal goal = ToGoggles(camera, motion, at, Row(hand, 0), Row(hand, 1), carry.turn);
-    if (motion.held != Held::Wheel) {
+    if (!Stays(motion.held)) {
         Bend(arms[1], right, {from + carry.shift, carry.turn, {}, 0.0f}, bone);
     }
     Bend(arms[0], left, goal, bone);

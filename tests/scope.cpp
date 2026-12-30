@@ -753,6 +753,8 @@ int main(int argc, char** argv) {
     assert(SightOf() == 1 && std::strstr(Scope::Prompt(), "PAS-23") != nullptr && Scope::ThermalSight());
     assert(g_spawned == "NightVision.ThermalSightNato" && g_rifle.Count() == 1 && Near(g_matrix[13] * 100, 15.99f) && Near(g_matrix[14] * 100, 17.96f));
     assert(g_shown[0] && !g_shown[1]);
+    const Scope::Mount& mount = Scope::OnGun();
+    assert(mount.module == Module::NatoSight && mount.gun == g_rifle.entity && std::equal(mount.at, mount.at + 3, g_matrix + 12));
     // It looks as its gun does, and brings a rail to one without.
     bool rail = false;
     assert(Shown(rail) == 0 && !rail);
@@ -869,7 +871,34 @@ int main(int argc, char** argv) {
     Scope::Tick();
     Scope::Unload();
     assert(Scope::FrameLens().module == Module::None && Scope::Prompt() == nullptr);
+    assert(Scope::OnGun().gun == nullptr);
     std::puts("scope drop: ok");
+
+    // Its button or knob, a model of its own that both worlds know, in its place on the same root and moved as it is worked.
+    g_rifle.Count() = 0;
+    for (const auto& [module, name] : {std::pair{NightVision::Module::NightVision, "ScopeModuleNV_switch"}, {Module::Thermal, "ScopeModuleThermal_switch"},
+                                       {Module::NatoSight, "ThermalSightNato_switch"}, {Module::SovietSight, "ThermalSightSoviet_switch"}}) {
+        for (const std::string world : {"world1", "world2"}) {
+            std::ifstream library("layer-modules/mods/worlds/" + world + "/generated/entitylibrary.fcb/NightVision/" + name + ".xml");
+            const std::string entry((std::istreambuf_iterator<char>(library)), {});
+            const size_t to = entry.find("_switch.xbg"), from = entry.rfind("graphics\\objects\\nightvision\\", to);
+            assert(from != std::string::npos && to != std::string::npos);
+            std::string path = "layer/mods/" + entry.substr(from, to - from) + "_switch.xbg";
+            std::replace(path.begin(), path.end(), '\\', '/');
+            assert(std::ifstream(path).good());
+        }
+        const float at[3] = {0.01f, 0.2f, 0.1f};
+        const Control control = ControlOf(module);
+        Scope::ShowSwitch(g_rifle.entity, module, at, {});
+        assert(g_spawned == std::string("NightVision.") + name && g_rifle.Count() == 1);
+        assert(Near(g_matrix[0] * 100, 100) && Near(g_matrix[12] * 1000, 10) && Near(g_matrix[13] * 1000, 200) && Near(g_matrix[14] * 1000, 100));
+        Scope::ShowSwitch(g_rifle.entity, module, at, {0, 0.5f});
+        // A key goes straight in, by 2 mm; a knob turns where it is.
+        assert(control.knob ? g_matrix[5] < 0.95f && Near(g_matrix[0] * 100, 100) : Near(g_matrix[14] * 1000, 98) && Near(g_matrix[5] * 100, 100));
+        Scope::ShowSwitch(nullptr, Module::None, {}, {});
+        assert(g_rifle.Count() == 0);
+    }
+    std::puts("its button or knob: ok");
 
     // Set down in the world, as the armoury's crate is: bound to nothing, moved only when it is to be, taken away by its id.
     static Attachment crate;

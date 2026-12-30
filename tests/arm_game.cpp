@@ -173,6 +173,29 @@ int main() {
     PoseDetour(g_fakeSkeleton);
     assert(std::fabs(own.m[14] - At(kLeftHand).m[14] - 0.1f) < 0.02f);
     g_seen = false;
+    // To what is on the gun: the wrist to where a finger is on its key, wherever the gun is by its own root and its bone, and the right hand not at all.
+    const ArmPose::Motion toGoggles = g_motion;
+    g_motion.held = ArmPose::Held::Sight;
+    g_motion.across = 1.0f;
+    g_motion.control = {0, 0.1f, 0.05f};
+    g_gunRoot = {{0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 0.05f, 0.02f, 0, 1}};
+    Matrix onHand, onCamera;
+    for (Matrix* at : {&onHand, &onCamera}) {
+        g_gun = at == &onHand ? kRightHand : 1;
+        PoseDetour(g_fakeSkeleton);
+        *at = At(kLeftHand);
+        assert(At(kRightHand) == Animated(kRightHand) && !(At(kLeftHand) == Animated(kLeftHand)));
+        float key[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.092f, 0.111f, -0.054f, 1}, root[16], place[16];
+        ArmPose::Times(key, g_gunRoot.m, root);
+        ArmPose::Times(root, Animated(g_gun).m, place);
+        assert(Apart(at->m, place) < 1e-3f);
+    }
+    assert(Apart(onHand.m, onCamera.m) > 0.2f);
+    g_gun = kCount; // no bone of his
+    PoseDetour(g_fakeSkeleton);
+    assert(At(kLeftHand) == Animated(kLeftHand));
+    g_gun = -1;
+    g_motion = toGoggles;
     // The hand let go of, the arm is the game's again.
     g_motion.reach = 0.0f;
     PoseDetour(g_fakeSkeleton);

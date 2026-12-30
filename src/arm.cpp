@@ -121,6 +121,9 @@ namespace {
 
     bool g_installed = false;
     bool g_placed = false; // whether paper can change hands
+    // While the hand is for what is on the gun: the bone it hangs from, his hand's or down the sights the camera's, and its own root.
+    int g_gun = -1;
+    Matrix g_gunRoot;
     // Whether this reach shows: settled as it starts.
     bool g_shown = false;
     const uint8_t* g_pawn = nullptr; // whose gun is down meanwhile, only ever compared
@@ -191,7 +194,7 @@ namespace {
     }
 
     void TurnArms(const uint8_t* skeleton) {
-        if (g_motion.reach <= 0.0f || !Know(skeleton)) {
+        if (g_motion.reach <= 0.0f || !Know(skeleton) || g_gun >= g_count) {
             return;
         }
         for (int i = 0; i < g_count; i++) {
@@ -202,7 +205,10 @@ namespace {
         }
         const Matrix left = Posed(g_arms[0].hand), right = Posed(g_arms[1].hand);
         Matrix view = View();
-        if (g_seen && g_head >= 0) {
+        if (g_gun >= 0) {
+            // The button or knob is told in the gun's axes, and all that the hand does there with it.
+            ArmPose::Times(g_gunRoot.m, Posed(g_gun).m, view.m);
+        } else if (g_seen && g_head >= 0) {
             ArmPose::Times(g_eyes, Posed(g_head).m, view.m);
         }
         ArmPose::Reach(g_arms, g_limbs[0], g_limbs[1], view.m, g_motion, [](int i) { return Posed(i).m; });
@@ -312,26 +318,33 @@ bool NightVision::Arm::Install() {
     return true;
 }
 
-void NightVision::Arm::Update(const Controls& controls) {
+void NightVision::Arm::Update(const Controls& controls, const SightControls& sight, const Scope::Mount& mount) {
     if (!g_installed) {
         return;
     }
     uint8_t* pawn = PawnNow();
     uint8_t* graphic = pawn != nullptr ? Field<uint8_t*>(Player::Data(pawn), Player::kGraphic) : nullptr;
-    if (pawn != nullptr && (controls.waited > 0.0f || controls.reach > 0.0f)) {
+    if (pawn != nullptr && (controls.waited > 0.0f || controls.reach > 0.0f || sight.waited > 0.0f || sight.reach > 0.0f)) {
         EndInspection(pawn);
     }
-    if (controls.reach <= 0.0f) {
+    const uint8_t* binding = mount.gun != nullptr ? Field<const uint8_t*>(mount.gun, kEntityBinding) : nullptr;
+    const uint8_t* gun = binding != nullptr ? Field<const uint8_t*>(binding, kParentSkeleton) : nullptr;
+    const uint8_t* root = gun != nullptr && Field<int32_t>(gun, kBoneCount) > 0 ? Field<const uint8_t*>(gun, kBones) : nullptr;
+    const int bone = root != nullptr ? Field<int32_t>(binding, kChildBone) : -1;
+    const bool atGun = controls.reach <= 0.0f && sight.reach > 0.0f;
+    const float reach = atGun ? sight.reach : controls.reach;
+    if (reach <= 0.0f) {
         g_shown = false;
     } else if (g_motion.reach <= 0.0f && !g_shown) {
         const std::optional<ArmPose::Held> held = pawn != nullptr ? Holds(pawn) : std::nullopt;
-        g_shown = held.has_value();
+        g_shown = held.has_value() && (!atGun || (held == ArmPose::Held::Gun && bone >= 0));
         const std::lock_guard lock(g_mutex);
         g_motion.held = held.value_or(ArmPose::Held::Gun);
     }
-    const float shown = g_shown && graphic != nullptr ? controls.reach : 0.0f;
+    const float shown = g_shown && graphic != nullptr ? reach : 0.0f;
     g_pawn = shown > 0.0f ? pawn : nullptr;
-    if (g_pawn != nullptr) {
+    // Down the sights he sees the picture change, and the gun stays where it is.
+    if (g_pawn != nullptr && !atGun) {
         Field<uint8_t>(Player::Data(pawn), kDesiredFlags) &= static_cast<uint8_t>(~kIronSights);
     }
     if (shown <= 0.0f && g_motion.reach <= 0.0f) {
@@ -359,6 +372,22 @@ void NightVision::Arm::Update(const Controls& controls) {
         g_skeleton = skeleton;
     }
     g_viewAge++;
+    if (atGun && bone >= 0) {
+        const Control on = ControlOf(mount.module);
+        g_gun = bone;
+        g_gunRoot = Field<Matrix>(BoneAt(root, 0), kBonePosed);
+        g_motion = {ArmPose::Held::Sight, shown, 0.0f, on.knob, {on.at[0] + mount.at[0], on.at[1] + mount.at[1], on.at[2] + mount.at[2]}, 1.0f,
+                    sight.Seen().press, {on.turned[0], on.turned[1], on.turned[2]}};
+        return;
+    }
+    if (atGun || (shown <= 0.0f && g_gun >= 0)) {
+        // Back from there, though the gun may be gone meanwhile.
+        g_motion.reach = shown;
+        g_motion.press = 0.0f;
+        g_gun = shown > 0.0f ? g_gun : -1;
+        return;
+    }
+    g_gun = -1;
     g_seen = seen;
     std::copy_n(eyes, 16, g_eyes);
     g_motion = {g_motion.held, shown, controls.lowered, control.knob, {at[0], at[1], at[2]}, controls.across, controls.Seen().press, turned, housing,
@@ -370,6 +399,7 @@ void NightVision::Arm::Unload() {
     Forget();
     g_skeleton = nullptr;
     g_motion = {};
+    g_gun = -1;
     g_shown = false;
     g_pawn = nullptr;
 }
@@ -384,6 +414,11 @@ bool NightVision::Arm::Busy() {
     }
     uint8_t* driver = Field<SkeletonFn*>(pawn, 0)[kDriverSlot](pawn);
     return driver != nullptr && std::any_of(std::begin(kBusy), std::end(kBusy), [&](const uint32_t& group) { return g_belongs(driver, nullptr, &group); });
+}
+
+bool NightVision::Arm::HasGun() {
+    uint8_t* pawn = PawnNow();
+    return !g_installed || (pawn != nullptr && Holds(pawn) == ArmPose::Held::Gun);
 }
 
 bool NightVision::Arm::Reaching() { return g_pawn != nullptr; }

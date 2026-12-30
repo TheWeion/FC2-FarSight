@@ -29,7 +29,8 @@ models them. The picture changes half way through. Held, it goes on; let go of, 
 made while the hand is busy are not kept for later, but for one of the other key: that stops a change just begun, or takes it back once it
 is made. The hand waits there for 0.5 s from the last press (`kStay`), so pressing again and again does not send it back and forth, and
 after a single press it goes at once. The button goes in 2 mm under the finger, and the knob goes round by one of its ten grips with the
-hand and stays there. Back is the same turn backwards (`Controls::Seen`).
+hand and stays there. Back is the same turn backwards (`Turning::Seen`). What is on the gun is worked in the same way by `.` and `,`: see
+[scope.md](scope.md).
 
 `src/arm.cpp` hooks the two functions that pose a skeleton, `0x003322C0` and the job `0x0064EC50`. Once the player's is posed, both
 arms are turned (`src/arm_pose.h`), and before it is posed again each bone that still is as it was left gets its own pose back, so
@@ -87,6 +88,7 @@ player's model. Another body gets none, and `fcse.log` says so.
 
 ## Not known without the game
 
+- Whether the hand meets a sight's key as well down the sights: it was drawn at the hip, and with the gun held up before the eye.
 - Whether the hands' way suits every weapon's pose: it was drawn with an AK-47, the notebook, the map, a jeep's wheel, a
   mounted gun, a passenger's seat and an airboat; as others see it, on Warren Clyde standing with an AK-47, at ease and ready.
 - Whether any state the hands wait for lasts longer than it should.
