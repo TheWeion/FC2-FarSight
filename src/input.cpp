@@ -3,31 +3,39 @@
 #include "engine.h"
 #include "pace.h"
 #include "player.h"
+#include "scope.h"
 
 #include <windows.h>
 
 #include <algorithm>
 #include <atomic>
 #include <iterator>
+#include <utility>
 
 namespace {
     using namespace NightVision;
 
-    // The listener of the game's named input signals, past the bytes other plugins' hooks overwrite; the hook goes
-    // on its second instruction, where every mod that listens has it and the signal is still at [esp+4].
+    // The listener of the game's named input signals. Hooked where it begins, as Inventory Overhaul's notebook has it, and after
+    // that one, so that a turn of the wheel is taken before it turns a page.
     // Contains code from Far Cry 2 Modding by Bálint Juhász - https://github.com/jbebe/farcry-sdk
-    FCSE::Relocation<void*> g_dispatch{FCSE::Pattern(
+    using DispatchFn = bool(__fastcall*)(void* listener, void* unused, uint32_t* signal, void* context);
+    FCSE::Relocation<DispatchFn> g_dispatch{FCSE::Pattern(
         "?? ?? ?? ?? ?? ?? ?? ?? ?? ?? 53 55 56 57 8B F9 75 ?? 83 C8 01 A3 ?? ?? ?? ?? C7 05 ?? ?? ?? "
         "?? ?? ?? ?? ?? A8 02 75 ?? 83 C8 02 A3 ?? ?? ?? ?? C7 05 ?? ?? ?? ?? 78 D9 03 A7")};
-    constexpr ptrdiff_t kSecondInstruction = 5;
+    DispatchFn g_originalDispatch = nullptr;
+    // In a signal: how far a wheel turned, and whether it did this frame.
+    constexpr ptrdiff_t kTurned = 0x04, kFired = 0x10;
 
     constexpr uint32_t kNext = FCSE::Crc32("select_next_weapon");
     constexpr uint32_t kPrevious = FCSE::Crc32("select_previous_weapon");
     constexpr uint32_t kNumbers[] = {FCSE::Crc32("select_hand_to_hand_weapon"), FCSE::Crc32("select_secondary_weapon"),
                                      FCSE::Crc32("select_primary_weapon"), FCSE::Crc32("select_special_weapon")};
+    // All that the wheel is bound to, by the game and by the mods: weapons, the notebook, a free camera, a conversation.
+    constexpr uint32_t kWheels[] = {FCSE::Crc32("cycleweapon"), FCSE::Crc32("notebook_wheel"), FCSE::Crc32("camera_acceleration"),
+                                    FCSE::Crc32("ds_wheel")};
     // What takes a hand, or a run. Letting go of a trigger, the sights or a sprint is not among them, so that nothing sticks.
     constexpr uint32_t kHanded[] = {
-        kNext, kPrevious, kNumbers[0], kNumbers[1], kNumbers[2], kNumbers[3], FCSE::Crc32("cycleweapon"),
+        kNext, kPrevious, kNumbers[0], kNumbers[1], kNumbers[2], kNumbers[3], kWheels[0], kWheels[1],
         FCSE::Crc32("startshooting"), FCSE::Crc32("startironsight"), FCSE::Crc32("reload"), FCSE::Crc32("change_ammo"),
         FCSE::Crc32("throw_grenade"), FCSE::Crc32("select_next_throw_gadget"), FCSE::Crc32("switch_ied_mode"), FCSE::Crc32("tryuseied"),
         FCSE::Crc32("plant_weapon"), FCSE::Crc32("unplant_weapon"), FCSE::Crc32("heal"), FCSE::Crc32("use"), FCSE::Crc32("usegadget"),
@@ -35,8 +43,10 @@ namespace {
         FCSE::Crc32("toggleicons"), FCSE::Crc32("sprint"), FCSE::Crc32("lock_sprint"), FCSE::Crc32("toggle_watch"),
         FCSE::Crc32("exitvehicle"), FCSE::Crc32("change_seat"), FCSE::Crc32("leave_mounted_weapon"),
         // Inventory Overhaul's
-        FCSE::Crc32("toggle_notebook"), FCSE::Crc32("notebook_wheel"), FCSE::Crc32("notebook_use"), FCSE::Crc32("notebook_drop"),
-        FCSE::Crc32("drop_item")};
+        FCSE::Crc32("toggle_notebook"), FCSE::Crc32("notebook_use"), FCSE::Crc32("notebook_drop"),
+        FCSE::Crc32("drop_item"),
+        // and what mods that have a key for looking a gun over call it
+        FCSE::Crc32("cyclebreaker")};
     // The maps of the keys (inputactionmapsingle.xml) in which the player has his hands to himself, or will in a moment. A
     // pause, a message and the shop's computer each lay another over them, as do a scripted scene and a ladder.
     constexpr uint32_t kPlay[] = {
@@ -47,31 +57,43 @@ namespace {
     // No listener knows it.
     constexpr uint32_t kTaken = FCSE::Crc32("night_vision_taken");
 
-    std::atomic<bool> g_picking{false};
+    std::atomic<bool> g_holding{false};
     std::atomic<bool> g_reaching{false};
+    std::atomic<bool> g_closing{false};
     std::atomic<int> g_steps{0};
 
-    void OnSignal(FCSE_MidHookContext* ctx) {
-        auto* signal = *reinterpret_cast<uint32_t* const*>(ctx->esp + 4);
-        if (signal == nullptr) {
-            return;
+    template <size_t Count>
+    bool IsOneOf(const uint32_t (&names)[Count], uint32_t name) { return std::find(std::begin(names), std::end(names), name) != std::end(names); }
+
+    // Whether a signal goes no further.
+    bool Takes(const uint32_t* signal) {
+        if (!g_holding) {
+            return g_reaching && IsOneOf(kHanded, *signal);
         }
-        if (!g_picking) {
-            if (g_reaching && std::find(std::begin(kHanded), std::end(kHanded), *signal) != std::end(kHanded)) {
-                *signal = kTaken;
-            }
-            return;
+        if (IsOneOf(kWheels, *signal)) {
+            // It comes every frame, turned or not. Down the list as it is turned toward him.
+            const float turned = Field<uint32_t>(signal, kFired) > 0 ? Field<float>(signal, kTurned) : 0.0f;
+            g_steps += turned > 0.0f ? -1 : turned < 0.0f ? 1 : 0;
+            return true;
         }
         if (*signal == kNext || *signal == kPrevious) {
             g_steps += *signal == kNext ? 1 : -1;
+            return true;
+        }
+        return IsOneOf(kNumbers, *signal);
+    }
+
+    bool __fastcall DispatchDetour(void* listener, void* unused, uint32_t* signal, void* context) {
+        if (signal != nullptr && g_closing.exchange(false) && Scope::Selecting()) {
+            // Weapon Customization's selector closes for a change of weapon, and lets it go no further.
+            const uint32_t was = std::exchange(*signal, kNext);
+            g_originalDispatch(listener, unused, signal, context);
+            *signal = was;
+        }
+        if (signal != nullptr && Takes(signal)) {
             *signal = kTaken;
-            return;
         }
-        for (const uint32_t number : kNumbers) {
-            if (*signal == number) {
-                *signal = kTaken;
-            }
-        }
+        return g_originalDispatch(listener, unused, signal, context);
     }
 
     struct Key {
@@ -102,8 +124,7 @@ namespace {
 }
 
 bool NightVision::Input::Install() {
-    const uintptr_t entry = g_dispatch.address();
-    if (entry == 0 || !FCSE::ApiPointer()->MidHook(reinterpret_cast<void*>(entry + kSecondInstruction), &OnSignal)) {
+    if (!Hook(g_dispatch, &DispatchDetour, &g_originalDispatch)) {
         FCSE::Logf("input: the game's signals cannot be hooked, so the wheel does not move the picker");
         return false;
     }
@@ -116,6 +137,8 @@ void NightVision::Input::SetKeys(int goggles, int palette, int drop) {
     g_drop.code = drop;
 }
 
+void NightVision::Input::CloseSelector() { g_closing = true; }
+
 NightVision::Keys NightVision::Input::Read(bool picking, bool reaching) {
     DWORD process = 0;
     GetWindowThreadProcessId(GetForegroundWindow(), &process);
@@ -125,9 +148,11 @@ NightVision::Keys NightVision::Input::Read(bool picking, bool reaching) {
     keys.playing = Playing();
     // Looked at all the same, so that one pressed at a menu does not count as pressed when that closes.
     const bool palette = g_palette.Pressed(front), drop = g_drop.Pressed(front);
-    const int steps = g_steps.exchange(0);
-    g_picking = picking && keys.playing;
+    g_holding = g_goggles.down && keys.playing;
     g_reaching = reaching;
+    if (!g_holding) {
+        g_steps = 0;
+    }
     if (!keys.playing) {
         return keys;
     }
@@ -135,6 +160,8 @@ NightVision::Keys NightVision::Input::Read(bool picking, bool reaching) {
     keys.palette = palette;
     keys.drop = drop;
     // The palette key moves the picker too, for hands that have no wheel.
+    const int steps = g_steps;
     keys.step = steps != 0 ? (steps > 0 ? 1 : -1) : (picking && keys.palette ? 1 : 0);
+    g_steps -= steps != 0 ? keys.step : 0;
     return keys;
 }

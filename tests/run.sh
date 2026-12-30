@@ -59,6 +59,7 @@ start detect-game host detect tests/detect.cpp\ src/detect.cpp "" overhaul
 start scope-game host scope "tests/scope.cpp src/scope.cpp src/scope_frame.cpp src/scope_model.cpp src/attachment.cpp" ""
 start gear-game host gear "tests/gear.cpp src/gear.cpp" ""
 start arm-game host arm tests/arm_game.cpp ""
+start input-game host input tests/input.cpp ""
 start worn-game host worn tests/worn.cpp ""
 start crate-game host crate tests/crate.cpp ""
 start pace-game host pace tests/pace.cpp ""

@@ -121,6 +121,11 @@ int main() {
     assert(c.Tick(0.01f, {}, two) == Event::Choose && c.chosen == Device::Gen1);
     Run(c, two, 2.5f);
     assert(c.wearing == Device::Gen1 && c.lowered == 1.0f && c.mode == Mode::NightVision);
+    // The wheel turned with the key just down opens it too, one on already, and what is then let go of is no tap.
+    Controls quick = c;
+    quick.Tick(0.01f, hold, two);
+    assert(quick.Tick(0.01f, {.goggles = true, .step = -1}, two) == Event::Open && quick.picking && quick.pick == Device::ThermalHigh);
+    assert(quick.Tick(0.01f, {}, two) == Event::Choose && quick.chosen == Device::ThermalHigh && quick.down);
     // Generation 1 has no thermal picture to step to.
     assert(Run(c, two, 1.0f, {.palette = true}) == Event::None && c.reach == 0.0f);
 

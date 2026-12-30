@@ -60,9 +60,10 @@ Controls::Event Controls::Tick(float seconds, const Keys& keys, uint32_t carried
     }
 
     held = keys.goggles ? held + seconds : held;
-    if (keys.goggles && !picking && was && held >= kHold && carried != 0) {
+    if (keys.goggles && !picking && was && (held >= kHold || keys.step != 0) && carried != 0) {
+        // A turn of the wheel is no tap: it opens at once, one on.
         picking = true;
-        pick = chosen;
+        pick = keys.step != 0 ? Next(carried, chosen, keys.step) : chosen;
         event = Event::Open;
     } else if (picking && keys.goggles) {
         if (!Carries(carried, pick)) {
