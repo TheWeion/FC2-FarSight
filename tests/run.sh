@@ -51,9 +51,8 @@ i686-w64-mingw32-windres -I src src/sound_data.rc build-tests/sound_data.o
 mkdir -p build-tests/pictures
 i686-w64-mingw32-g++ -std=c++20 -O2 -Wall -Wextra -mstackrealign -static -Isrc -Iexternal/fcse \
   tests/screen.cpp src/screen.cpp -o build-tests/screen.exe -ld3d9
-start screen-1920 wine build-tests/screen.exe build-tests/pictures 1920
-for part in 1 2 3; do
-  start screen-3840-$part wine build-tests/screen.exe build-tests/pictures 3840:$part
+for part in 1920:1 1920:2 1920:3 1920:4 3840:1 3840:2 3840:3 3840:4; do
+  start "screen-${part%:*}-${part#*:}" wine build-tests/screen.exe build-tests/pictures $part
 done
 start detect-game host detect tests/detect.cpp\ src/detect.cpp "" overhaul
 start scope-game host scope "tests/scope.cpp src/scope.cpp src/scope_frame.cpp src/scope_model.cpp src/attachment.cpp" ""

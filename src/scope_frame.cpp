@@ -29,6 +29,7 @@ namespace {
     bool g_drawTried = false;
 
     std::atomic<Module> g_fitted{Module::None};
+    std::atomic<int> g_worn{0};
     // The render thread's.
     Scope::Circle g_drawn;
     IDirect3DSurface9* g_marks = nullptr; // where a reticle goes instead, held by who asked
@@ -144,7 +145,7 @@ bool NightVision::Scope::CatchReticle(IDirect3DSurface9* into) {
 }
 
 const NightVision::Scope::Window* NightVision::Scope::SightDrawn(const float (&view)[4][4], const float (&model)[3][4], float width, float height) {
-    g_windowSeen = PlaceScreen(view, model, width, height, g_window.corners);
+    g_windowSeen = PlaceScreen(view, model, width, height, g_window);
     if (!g_dotKnown) {
         // Not raised, when shots go to the middle of the picture.
         g_window.aim[0] = 0.5f * width;
@@ -155,10 +156,13 @@ const NightVision::Scope::Window* NightVision::Scope::SightDrawn(const float (&v
 
 const NightVision::Scope::Window* NightVision::Scope::FrameWindow(Module& sight) {
     sight = g_fitted;
+    g_window.worn = g_worn;
     return g_windowSeen && IsSight(sight) ? &g_window : nullptr;
 }
 
 void NightVision::Scope::SetFitted(Module module) { g_fitted = module; }
+
+void NightVision::Scope::SetWorn(int worn) { g_worn = worn; }
 
 NightVision::Module NightVision::Scope::FittedNow() { return g_fitted; }
 

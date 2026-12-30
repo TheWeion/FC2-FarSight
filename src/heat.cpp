@@ -874,10 +874,10 @@ namespace {
         device->SetScissorRect(&scissor);
     }
 
-    // The thermal sight on the gun looks past its own housing, where the gun's depth would keep the world from being drawn. So before
-    // the first of the world's draws against that depth it is cleared there: the gun's colour comes later and needs none of it.
+    // The thermal sight on the gun looks past its own housing and the gun's irons, where the gun's depth would keep the world from being
+    // drawn. So before the first of the world's draws against that depth it is cleared, all of it, as a kick moves the gun from one
+    // frame to the next: the gun's colour comes later and needs none of it.
     const IDirect3DSurface9* g_behind = nullptr;
-    D3DRECT g_looks = {};
 
     void SightLaid(const Draw& draw) {
         float view[4][4], model[3][4];
@@ -888,11 +888,7 @@ namespace {
             model[k][3] = model[k][3] - registers[4 * kCamera + k] - registers[4 * kCameraFraction + k] + (&Field<float>(g_transform, kFraction))[k];
         }
         const float width = static_cast<float>(draw.viewport.Width), height = static_cast<float>(draw.viewport.Height);
-        if (const Scope::Window* window = Scope::SightDrawn(view, model, width, height)) {
-            // Half as much again: the gun has moved on a little by the time the picture is taken.
-            const float half = 0.75f * window->Size();
-            const auto at = [half](float middle, float side, float most) { return static_cast<LONG>(std::clamp(middle + side * half, 0.0f, most)); };
-            g_looks = {at(window->aim[0], -1, width), at(window->aim[1], -1, height), at(window->aim[0], 1, width), at(window->aim[1], 1, height)};
+        if (Scope::SightDrawn(view, model, width, height) != nullptr) {
             g_behind = draw.depth;
             static bool said = false;
             Once(said, "heat: the thermal sight on the gun is drawn, so its screen has its place");
@@ -902,7 +898,7 @@ namespace {
     void ClearBehind(IDirect3DDevice9* device) {
         D3DVIEWPORT9 viewport;
         if (g_behind != nullptr && SUCCEEDED(device->GetViewport(&viewport)) && viewport.MaxZ >= kSqueezed && WorldDepth(device) == g_behind) {
-            device->Clear(1, &g_looks, D3DCLEAR_ZBUFFER, 0, 1.0f, 0);
+            device->Clear(0, nullptr, D3DCLEAR_ZBUFFER, 0, 1.0f, 0);
             g_behind = nullptr;
         }
     }
@@ -1750,6 +1746,8 @@ IDirect3DTexture9* NightVision::Heat::Texture(IDirect3DDevice9* device, const Sc
 }
 
 IDirect3DTexture9* NightVision::Heat::WithoutGun() { return g_main.depth != nullptr && g_wanted ? g_main.heat : nullptr; }
+
+IDirect3DTexture9* NightVision::Heat::Near() { return g_main.depth != nullptr && g_wanted && g_held ? static_cast<IDirect3DTexture9*>(g_near) : nullptr; }
 
 void NightVision::Heat::Ripple(IDirect3DDevice9* device, const void* vertices, unsigned triangles, unsigned stride) {
     Ref<IDirect3DSurface9> depth, scene;

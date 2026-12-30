@@ -109,7 +109,7 @@ namespace {
         const float view[4][4] = {{1, 0, 0, 0}, {0, 0, 2, 0}, {0, 1, 0, 0}, {0, 1, 0, 0}};
         float model[3][4] = {{1, 0, 0, 0}, {0, 1, 0, 0.5f + Scope::kSightNearer}, {0, 0, 1, 0.1f}};
         Scope::Window window;
-        assert(Scope::PlaceScreen(view, model, 2000, 1000, window.corners));
+        assert(Scope::PlaceScreen(view, model, 2000, 1000, window));
         const float half = 1000 * Scope::kSightRadius / 0.5f;
         for (int i = 0; i < 4; i++) {
             assert(Near(window.corners[i][0], 1000 + (i == 1 || i == 2 ? half : -half)) && Near(window.corners[i][1], 300 + (i > 1 ? half : -half)));
@@ -118,11 +118,11 @@ namespace {
         // Aslant it is as large, from its front or behind the eye it is not seen.
         std::swap(model[0][0], model[1][0]);
         model[0][0] = 0.6f, model[0][1] = 0.8f, model[1][0] = -0.8f, model[1][1] = 0.6f;
-        assert(Scope::PlaceScreen(view, model, 2000, 1000, window.corners) && std::fabs(window.Size() / (2 * half) - 1) < 0.15f);
+        assert(Scope::PlaceScreen(view, model, 2000, 1000, window) && std::fabs(window.Size() / (2 * half) - 1) < 0.15f);
         model[0][0] = -1, model[0][1] = 0, model[1][0] = 0, model[1][1] = -1;
-        assert(!Scope::PlaceScreen(view, model, 2000, 1000, window.corners));
+        assert(!Scope::PlaceScreen(view, model, 2000, 1000, window));
         model[0][0] = 1, model[1][1] = 1, model[1][3] = 0;
-        assert(!Scope::PlaceScreen(view, model, 2000, 1000, window.corners));
+        assert(!Scope::PlaceScreen(view, model, 2000, 1000, window));
         // A sight's draw is known by its triangles: all of its nearest level's corners are counted in the file.
         for (const auto& [sight, name] : {std::pair{NatoSight, "sight_nato"}, std::pair{SovietSight, "sight_soviet"}}) {
             std::ifstream file(std::string("layer/mods/graphics/objects/nightvision/") + name + "/" + name + ".xbg", std::ios::binary);

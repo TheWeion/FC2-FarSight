@@ -80,6 +80,8 @@ inline constexpr float kSightNearer = 0.074f, kSightRadius = 0.0185f;
 struct Window {
     float corners[4][2] = {};
     float aim[2] = {};
+    float depth[4] = {}; // each corner's, at the depth's full reach, a little nearer than its glass: a hand before it is nearer still
+    int worn = 0;        // WearOf its gun
     // How large it is: seen aslant only one of the two shrinks.
     float Size() const {
         const auto side = [&](int a, int b) { return std::hypot(corners[a][0] - corners[b][0], corners[a][1] - corners[b][1]); };
@@ -89,20 +91,24 @@ struct Window {
 
 // Where the sight's model puts it: `model` takes the model's places to ones from the camera, and `view` those to the picture, both by
 // rows. False behind the camera, and from its front.
-inline bool PlaceScreen(const float (&view)[4][4], const float (&model)[3][4], float width, float height, float (&corners)[4][2]) {
+inline bool PlaceScreen(const float (&view)[4][4], const float (&model)[3][4], float width, float height, Window& window) {
+    constexpr float kClear = 0.004f;
     constexpr float kSides[4][2] = {{-1, 1}, {1, 1}, {1, -1}, {-1, -1}};
     const auto times = [](const float (&row)[4], const float (&at)[3]) { return row[0] * at[0] + row[1] * at[1] + row[2] * at[2] + row[3]; };
     for (int i = 0; i < 4; i++) {
         const float at[3] = {kSides[i][0] * kSightRadius, -kSightNearer, kSides[i][1] * kSightRadius};
+        const float before[3] = {at[0], at[1] - kClear, at[2]};
         const float from[3] = {times(model[0], at), times(model[1], at), times(model[2], at)};
-        const float ahead = times(view[3], from);
-        if (!(ahead > 0.01f)) {
+        const float nearer[3] = {times(model[0], before), times(model[1], before), times(model[2], before)};
+        const float ahead = times(view[3], from), closer = times(view[3], nearer);
+        if (!(ahead > 0.01f) || !(closer > 0.01f)) {
             return false;
         }
-        corners[i][0] = (0.5f + 0.5f * times(view[0], from) / ahead) * width;
-        corners[i][1] = (0.5f - 0.5f * times(view[1], from) / ahead) * height;
+        window.corners[i][0] = (0.5f + 0.5f * times(view[0], from) / ahead) * width;
+        window.corners[i][1] = (0.5f - 0.5f * times(view[1], from) / ahead) * height;
+        window.depth[i] = times(view[2], nearer) / closer;
     }
-    const auto& at = corners;
+    const auto& at = window.corners;
     return (at[1][0] - at[0][0]) * (at[3][1] - at[0][1]) - (at[1][1] - at[0][1]) * (at[3][0] - at[0][0]) > 100.0f;
 }
 

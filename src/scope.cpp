@@ -185,6 +185,7 @@ namespace {
         const uint8_t* state = Field<const uint8_t*>(weapon, kWeaponState);
         const float most = state != nullptr ? Field<float>(state, kMostReliability) : 0.0f;
         const int wear = g_wears && g_reliability && most > 0.0f ? Scope::WearOf(g_reliability(weapon, nullptr) / most) : 0;
+        Scope::SetWorn(wear);
         const uint32_t length = Field<uint32_t>(gun, kNameLength);
         const bool rail = length < 16 || !Scope::HasRail({Field<const char*>(gun, kNameText), length});
         for (int i = 0; i < static_cast<int>(std::size(Scope::kBodyParts)); i++) {

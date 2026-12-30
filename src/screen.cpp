@@ -15,6 +15,7 @@
 #include "shaders/picker_plate_ps.h"
 #include "shaders/picker_ps.h"
 #include "shaders/reticle_ps.h"
+#include "shaders/sight_lens_ps.h"
 #include "shaders/sight_ps.h"
 #include "shaders/thermal_core_ps.h"
 #include "shaders/thermal_fusion_ps.h"
@@ -94,10 +95,11 @@ namespace {
 
     // The render thread's, made on first use and let go as the device resets.
     IDirect3DStateBlock9* g_state = nullptr;
-    enum Shader { kLight, kBlur, kMeter, kHalo, kTube, kEyepiece, kCore, kThermal, kFusion, kPlate, kPicker, kReticle, kSight, kGlass, kShaders };
+    enum Shader { kLight, kBlur, kMeter, kHalo, kTube, kEyepiece, kCore, kThermal, kFusion, kPlate, kPicker, kReticle, kSight, kSightLens, kGlass, kShaders };
     IDirect3DPixelShader9* g_shaders[kShaders] = {};
     IDirect3DTexture9* g_noise = nullptr;
     IDirect3DTexture9* g_pattern = nullptr;
+    IDirect3DTexture9* g_wear = nullptr;
     IDirect3DTexture9* g_atlas = nullptr;
     IDirect3DSurface9* g_read = nullptr;
     struct Target {
@@ -171,6 +173,7 @@ namespace {
         }
         Release(g_noise);
         Release(g_pattern);
+        Release(g_wear);
         Release(g_atlas);
         Release(g_read);
         for (Target* target : {&g_scene, &g_light, &g_blurs[0], &g_blurs[1], &g_halo, &g_marks}) {
@@ -258,6 +261,68 @@ namespace {
         });
     }
 
+    // What becomes of a thermal sight's eyepiece: in red hairlines from being wiped, and dust; in green gouges; in blue the
+    // cracks round one blow.
+    HRESULT MakeWear(IDirect3DDevice9* device) {
+        constexpr int kSize = 256; // no finer than it is seen, or its lines would break up
+        std::minstd_rand random(1974);
+        std::uniform_real_distribution<float> any(0.0f, 1.0f);
+        std::array<std::vector<float>, 3> marks;
+        marks.fill(std::vector<float>(kSize * kSize));
+        // All in the texture's own size; a line that begins where it ends is a speck.
+        const auto line = [&](int which, float x, float y, float toX, float toY, float wide, float grade) {
+            const float alongX = toX - x, alongY = toY - y, length = (std::max)(alongX * alongX + alongY * alongY, 1e-9f), soft = 1.0f / kSize;
+            const auto from = [&](float a, float b) { return std::clamp(static_cast<int>(((std::min)(a, b) - wide - soft) * kSize), 0, kSize); };
+            const auto to = [&](float a, float b) { return std::clamp(static_cast<int>(((std::max)(a, b) + wide + soft) * kSize) + 1, 0, kSize); };
+            for (int py = from(y, toY); py < to(y, toY); py++) {
+                for (int px = from(x, toX); px < to(x, toX); px++) {
+                    const float dx = (static_cast<float>(px) + 0.5f) / kSize - x, dy = (static_cast<float>(py) + 0.5f) / kSize - y;
+                    const float at = std::clamp((dx * alongX + dy * alongY) / length, 0.0f, 1.0f);
+                    const float cover = std::clamp((wide - std::hypot(dx - at * alongX, dy - at * alongY)) / soft + 0.5f, 0.0f, 1.0f);
+                    float& mark = marks[static_cast<size_t>(which)][static_cast<size_t>(py * kSize + px)];
+                    mark = (std::max)(mark, grade * cover);
+                }
+            }
+        };
+        // Goes on from a place in short steps, bending a little at each, and gives where it ended.
+        const auto wander = [&](int which, float x, float y, float turn, float length, float bend, float wide, float grade, float ends) {
+            constexpr int kSteps = 9;
+            for (int i = 0; i < kSteps; i++) {
+                const float part = static_cast<float>(i) / kSteps, toX = x + std::cos(turn) * length / kSteps, toY = y + std::sin(turn) * length / kSteps;
+                line(which, x, y, toX, toY, wide * std::lerp(1.0f, ends, part), grade * (0.7f + 0.3f * any(random)));
+                x = toX, y = toY;
+                turn += bend * (2.0f * any(random) - 1.0f);
+            }
+            return std::array{x, y};
+        };
+        for (int i = 0; i < 34; i++) {
+            const float turn = (i % 4 == 0 ? 6.28f * any(random) : 0.5f + 0.7f * any(random));
+            wander(0, any(random), any(random), turn, 0.06f + 0.34f * any(random), 0.05f, 0.0021f, 0.35f + 0.65f * any(random), 0.6f);
+        }
+        for (int i = 0; i < 70; i++) {
+            const float x = any(random), y = any(random);
+            line(0, x, y, x, y, 0.0015f + 0.003f * any(random), 0.4f + 0.5f * any(random));
+        }
+        for (int i = 0; i < 9; i++) {
+            wander(1, 0.1f + 0.8f * any(random), 0.1f + 0.8f * any(random), 0.2f + 1.3f * any(random), 0.12f + 0.3f * any(random), 0.12f, 0.0045f, 1.0f, 0.4f);
+        }
+        constexpr float kBlow[2] = {0.70f, 0.30f};
+        for (int i = 0; i < 8; i++) {
+            const float turn = 0.785f * static_cast<float>(i) + 0.5f * any(random);
+            const auto [x, y] = wander(2, kBlow[0], kBlow[1], turn, 0.12f + 0.12f * any(random), 0.05f, 0.0024f, 1.0f, 0.8f);
+            wander(2, x, y, turn + 0.25f, 0.55f * any(random), 0.06f, 0.0019f, 0.9f, 0.5f);
+            wander(2, x, y, turn - 0.5f - 0.3f * any(random), 0.05f + 0.25f * any(random), 0.06f, 0.0016f, 0.8f, 0.4f);
+            // From one to the next, round the blow.
+            const float out = i % 2 != 0 ? 0.045f : 0.085f, next = turn + 0.7f;
+            line(2, kBlow[0] + out * std::cos(turn), kBlow[1] + out * std::sin(turn), kBlow[0] + out * std::cos(next), kBlow[1] + out * std::sin(next), 0.0016f, 0.8f);
+        }
+        line(2, kBlow[0], kBlow[1], kBlow[0], kBlow[1], 0.007f, 0.9f);
+        return MakeTexture(device, kSize, kSize, &g_wear, [&](UINT x, UINT y) {
+            const auto mark = [&](size_t which) { return static_cast<int>(255.0f * marks[which][y * kSize + x]); };
+            return D3DCOLOR_XRGB(mark(0), mark(1), mark(2));
+        });
+    }
+
     HRESULT MakeAtlas(IDirect3DDevice9* device) {
         constexpr UINT kAcross = kAtlasWidth / kIconWidth;
         constexpr UINT kRows = (kIcons + kAcross - 1) / kAcross;
@@ -288,7 +353,7 @@ namespace {
                                                      kLightHaloPsShader,     kNvgTubePsShader,      kLightEyepiecePsShader,
                                                      kThermalCorePsShader,   kThermalScreenPsShader, kThermalFusionPsShader,
                                                      kPickerPlatePsShader,   kPickerPsShader,       kReticlePsShader,
-                                                     kSightPsShader,         kThermalGlassPsShader};
+                                                     kSightPsShader,         kSightLensPsShader,     kThermalGlassPsShader};
         HRESULT made = device->CreateStateBlock(D3DSBT_ALL, &g_state);
         int shader = 0;
         for (; shader < kShaders && SUCCEEDED(made); shader++) {
@@ -298,7 +363,7 @@ namespace {
         if (SUCCEEDED(made)) {
             made = MakeTexture(device, 256, 256, &g_noise, [&](UINT, UINT) { return static_cast<uint32_t>(random() ^ random() << 13); });
         }
-        if (SUCCEEDED(made) && SUCCEEDED(made = MakePattern(device)) && SUCCEEDED(made = MakeAtlas(device))) {
+        if (SUCCEEDED(made) && SUCCEEDED(made = MakePattern(device)) && SUCCEEDED(made = MakeWear(device)) && SUCCEEDED(made = MakeAtlas(device))) {
             made = device->CreateOffscreenPlainSurface(1, 1, D3DFMT_A16B16G16R16F, D3DPOOL_SYSTEMMEM, &g_read, nullptr);
         }
         if (FAILED(made)) {
@@ -398,7 +463,8 @@ namespace {
             const float angle = 2.0f * std::numbers::pi_v<float> * static_cast<float>(i) / kSides, out = i == 0 ? 0.0f : 0.5f;
             const float u = 0.5f + out * std::cos(angle), v = 0.5f + out * std::sin(angle);
             const auto place = [&](int k) { return std::lerp(std::lerp(at[0][k], at[1][k], u), std::lerp(at[3][k], at[2][k], u), v) - 0.5f; };
-            const float from[] = {place(0), place(1), 0.0f, 1.0f, u, v};
+            const auto& z = g_window->depth;
+            const float from[] = {place(0), place(1), std::lerp(std::lerp(z[0], z[1], u), std::lerp(z[3], z[2], u), v), 1.0f, u, v};
             std::copy_n(from, 6, fan[i]);
         }
         device->SetPixelShader(g_shaders[shader]);
@@ -502,18 +568,25 @@ namespace {
         return copied;
     }
 
-    // The thermal sight's core looks where the gun points, over as much of the view as its screen covers: it does not magnify.
-    void RenderSight(IDirect3DDevice9* device, IDirect3DSurface9* frame, const D3DSURFACE_DESC& desc, float seconds) {
+    // The thermal sight's own little screen, in its eyepiece's widths, as sight_lens_ps.hlsl has it too: 4 to 3, its corners cut by the round.
+    constexpr float kShownTall = 0.8f, kShownWide = kShownTall * 4.0f / 3.0f;
+
+    // What its core has, and that on this screen. It looks where the gun points, over as much of the view as the screen covers: it does not
+    // magnify. The picture goes in red, its marks' light in green and what they cover in blue.
+    void RenderSight(IDirect3DDevice9* device, IDirect3DSurface9* frame, const D3DSURFACE_DESC& desc, Palette palette, float seconds) {
         const SightSpec& sight = SightOf(g_onGun);
         Spec spec = SpecOf(Device::ThermalHigh);
-        spec.thermalWidth = spec.thermalHeight = sight.lines;
+        spec.thermalWidth = sight.lines * 4.0f / 3.0f;
+        spec.thermalHeight = sight.lines;
         spec.thermalRate = sight.rate;
         spec.thermalNoise = sight.noise;
         g_eye = &g_sight;
         IDirect3DTexture9* heat = Heat::WithoutGun();
-        const bool made = Ensure(device, g_sight.core, static_cast<UINT>(sight.lines), static_cast<UINT>(sight.lines), D3DFMT_A16B16G16R16F) &&
+        const Target &screen = g_sight.pictures[0], &around = g_sight.glass;
+        const bool made = Ensure(device, g_sight.core, static_cast<UINT>(spec.thermalWidth), static_cast<UINT>(spec.thermalHeight), D3DFMT_A16B16G16R16F) &&
                           Ensure(device, g_sight.heatMeters[0], 1, 1, D3DFMT_A16B16G16R16F) &&
                           Ensure(device, g_sight.heatMeters[1], 1, 1, D3DFMT_A16B16G16R16F) &&
+                          Ensure(device, g_sight.pictures[0], 640, 480, D3DFMT_A8R8G8B8) && Ensure(device, g_sight.glass, 32, 16, D3DFMT_A8R8G8B8) &&
                           (heat != nullptr || (Ensure(device, g_scene, desc.Width, desc.Height, desc.Format) && CopyFrame(device, frame)));
         if (!made) {
             g_window = nullptr;
@@ -524,44 +597,82 @@ namespace {
         std::uniform_real_distribution<float> any(0.0f, 1.0f);
         g_constants.random = {any(random), any(random), any(random), any(random)};
         const float width = static_cast<float>(desc.Width), height = static_cast<float>(desc.Height), tall = g_window->Size();
-        g_constants.area = {(g_window->aim[0] - 0.5f * tall) / width, (g_window->aim[1] - 0.5f * tall) / height, tall / width, tall / height};
+        g_constants.area = {(g_window->aim[0] - 0.5f * kShownWide * tall) / width, (g_window->aim[1] - 0.5f * kShownTall * tall) / height,
+                            kShownWide * tall / width, kShownTall * tall / height};
         g_sight.carried.lens += seconds;
         RenderCore(device, spec, 10.0f + g_sight.carried.lens, seconds, heat);
         g_sight.carried.fresh = false;
+
+        g_constants.power = {1.0f};
+        g_constants.phosphor = {1.0f, 1.0f, 1.0f};
+        g_constants.core = {spec.thermalWidth, spec.thermalHeight};
+        // The real ones have no colours.
+        g_constants.palette = {palette == Palette::BlackHot ? 0.0f : 1.0f, palette == Palette::BlackHot ? 1.0f : 0.0f};
+        g_constants.area = {0, 0, 1, 1};
+        g_constants.stage = {1.0f, 1.0f, 0.0f}; // no scope's glass in it
+        device->SetRenderState(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_RED);
+        Render(device, screen, kThermal, {g_sight.core.texture, g_sight.heatMeters[g_sight.carried.heatMeter].texture});
+        g_constants.stage = {g_onGun == Module::SovietSight ? 1.0f : 0.0f, 1.0f / (kShownTall * tall)};
+        device->SetRenderState(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE);
+        Render(device, screen, kSight, {});
+        device->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
+
+        // The light round the shooter, for the glass.
+        IDirect3DSurface9* small = nullptr;
+        if (SUCCEEDED(around.texture->GetSurfaceLevel(0, &small))) {
+            if (FAILED(device->StretchRect(frame, nullptr, small, nullptr, D3DTEXF_LINEAR))) {
+                device->ColorFill(small, nullptr, 0);
+            }
+            Release(small);
+        }
     }
 
-    // That on its screen, over what is drawn into, `white` what white is seen as. Leaves the constants as they were.
-    void DrawSight(IDirect3DDevice9* device, Palette palette, const Float4& white) {
+    // Its eyepiece, over what is drawn into, which has the frame's size: behind what of the first person is nearer, as a hand in a reload.
+    // `white` is what white is seen as, and `light` how much what falls on the glass counts. Leaves the constants as they were.
+    void DrawSight(IDirect3DDevice9* device, const D3DSURFACE_DESC& desc, const Float4& white, float light) {
         const Constants before = g_constants;
-        const SightSpec& sight = SightOf(g_onGun);
         const auto& at = g_window->corners;
         const float tall = g_window->Size();
         // An eyepiece shows nothing from far to its side.
         const float across = std::hypot(at[1][0] - at[0][0], at[1][1] - at[0][1]), down = std::hypot(at[3][0] - at[0][0], at[3][1] - at[0][1]);
         const float facing = (std::min)(across, down) / tall;
-        g_constants.power = {Smooth(g_sight.carried.lens / 0.2f) * Smooth((facing - 0.35f) / 0.3f)};
+        g_constants.power = {Smooth(g_sight.carried.lens / 0.2f) * Smooth((facing - 0.35f) / 0.3f), light};
         g_constants.phosphor = white;
-        g_constants.core = {sight.lines, sight.lines};
-        g_constants.palette = {};
-        g_constants.palette[static_cast<size_t>(palette) % g_constants.palette.size()] = 1.0f;
-        g_constants.area = {0, 0, 1, 1};
-        g_constants.stage = {1.0f, 1.0f, 0.0f}; // no scope's glass in it
+        // Its picture lies far off, where the gun points. All the way it would leave the glass whenever the gun is not raised.
+        constexpr float kFollows = 0.1f;
+        const float off[2] = {g_window->aim[0] - 0.25f * (at[0][0] + at[1][0] + at[2][0] + at[3][0]),
+                              g_window->aim[1] - 0.25f * (at[0][1] + at[1][1] + at[2][1] + at[3][1])};
+        const float right = ((at[1][0] - at[0][0]) * off[0] + (at[1][1] - at[0][1]) * off[1]) / (across * tall);
+        const float below = ((at[3][0] - at[0][0]) * off[0] + (at[3][1] - at[0][1]) * off[1]) / (down * tall);
+        const float follows = kFollows / (std::max)(std::hypot(right, below), 1.0f);
+        g_constants.stage = {follows * right, follows * below, static_cast<float>(g_window->worn), g_onGun == Module::SovietSight ? 1.0f : 0.0f};
+
+        IDirect3DSurface9* near_ = nullptr;
+        D3DSURFACE_DESC shape = {};
+        if (IDirect3DTexture9* depth = Heat::Near(); depth != nullptr && SUCCEEDED(depth->GetSurfaceLevel(0, &near_))) {
+            near_->GetDesc(&shape);
+        }
+        const bool behind = shape.Width == desc.Width && shape.Height == desc.Height && shape.MultiSampleType == desc.MultiSampleType &&
+                            SUCCEEDED(device->SetDepthStencilSurface(near_));
+        device->SetRenderState(D3DRS_ZENABLE, behind ? D3DZB_TRUE : D3DZB_FALSE);
+        device->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
         device->SetRenderState(D3DRS_COLORWRITEENABLE, 0x7);
         device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
-        Bind(device, {g_sight.core.texture, g_sight.heatMeters[g_sight.carried.heatMeter].texture, nullptr});
-        DrawWindow(device, kThermal);
-        g_constants.stage = {g_onGun == Module::SovietSight ? 1.0f : 0.0f, 1.0f / tall};
-        device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
-        DrawWindow(device, kSight);
-        device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+        Bind(device, {g_sight.pictures[0].texture, g_wear, g_sight.glass.texture});
+        DrawWindow(device, kSightLens);
         device->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
+        device->SetRenderState(D3DRS_ZENABLE, D3DZB_FALSE);
+        if (behind) {
+            device->SetDepthStencilSurface(nullptr);
+        }
+        Release(near_);
         g_constants = before;
     }
 
     // The picture a device shows, into the newest of g_eye->pictures, and the eyepiece over the frame. `to` is where on the
     // screen it is, in pixels; `blend` leaves what is round it.
     bool DrawPicture(IDirect3DDevice9* device, IDirect3DSurface9* frame, const D3DSURFACE_DESC& desc, const Spec& spec,
-                     Mode mode, Palette palette, float on, float seconds, const Float4& to, bool blend) {
+                     Mode mode, float on, float seconds, const Float4& to, bool blend) {
         const UINT quarterWidth = (desc.Width + 3) / 4, quarterHeight = (desc.Height + 3) / 4;
         const UINT smallWidth = (quarterWidth + 3) / 4, smallHeight = (quarterHeight + 3) / 4;
         const bool thermal = mode != Mode::NightVision && spec.thermalWidth > 0.0f;
@@ -580,6 +691,8 @@ namespace {
         const bool glass = g_eye == &g_goggles && mode == Mode::Thermal;
         made = made && (!glass || Ensure(device, g_eye->glass, static_cast<UINT>((std::max)(spec.thermalWidth, 320.0f)),
                                          static_cast<UINT>((std::max)(spec.thermalHeight, 240.0f)), D3DFMT_A8R8G8B8));
+        const bool sight = glass && g_window != nullptr;
+        made = made && (!sight || Ensure(device, g_marks, desc.Width, desc.Height, D3DFMT_A8R8G8B8));
         if (!made) {
             g_refused = true;
             FCSE::Logf("screen: the device refused a texture for the goggles, so they show nothing");
@@ -611,7 +724,17 @@ namespace {
         if (mode == Mode::Thermal) {
             const bool due = RenderCore(device, spec, on, seconds, Heat::Texture(device, g_lens));
             if (glass) {
-                g_constants.stage = {static_cast<float>(g_eye->glass.width), static_cast<float>(g_eye->glass.height), g_marked ? 1.0f : 0.0f};
+                // A real pair would see but a warm pane, as neither glass nor a screen's light is anything to it. Here it is seen, by the
+                // goggles' own pixels and in their colours.
+                if (IDirect3DSurface9* apart = nullptr; sight && due && SUCCEEDED(g_marks.texture->GetSurfaceLevel(0, &apart))) {
+                    device->SetTexture(1, nullptr);
+                    device->SetRenderTarget(0, apart);
+                    Release(apart);
+                    device->Clear(0, nullptr, D3DCLEAR_TARGET, 0, 1.0f, 0);
+                    DrawSight(device, desc, {0, 0, 0, 1}, 0.0f);
+                }
+                g_constants.stage = {static_cast<float>(g_eye->glass.width), static_cast<float>(g_eye->glass.height), g_marked || sight ? 1.0f : 0.0f,
+                                     sight ? 1.0f : 0.0f};
                 if (due) {
                     Render(device, g_eye->glass, kGlass, {g_scene.texture, g_marks.texture, g_noise});
                 }
@@ -642,15 +765,14 @@ namespace {
                 }
             }
         }
-        if (g_window != nullptr && g_eye == &g_goggles) {
-            // Seen by the tube its light is the phosphor's; a real thermal pair would see but a warm pane.
+        if (g_window != nullptr && g_eye == &g_goggles && !sight) {
+            // Seen by the tube its light is the phosphor's.
             const float* phosphor = spec.phosphor;
             IDirect3DSurface9* picture = nullptr;
             if (SUCCEEDED(g_eye->pictures[newest].texture->GetSurfaceLevel(0, &picture))) {
                 device->SetRenderTarget(0, picture);
                 Release(picture);
-                DrawSight(device, mode == Mode::Thermal ? palette : Palette::WhiteHot,
-                          mode == Mode::Thermal ? Float4{1, 1, 1} : Float4{std::sqrt(phosphor[0]), std::sqrt(phosphor[1]), std::sqrt(phosphor[2])});
+                DrawSight(device, desc, {std::sqrt(phosphor[0]), std::sqrt(phosphor[1]), std::sqrt(phosphor[2])}, 0.0f);
             }
         }
         g_eye->carried.picture = newest;
@@ -748,7 +870,7 @@ namespace {
             const float height = static_cast<float>(desc.Height);
             g_constants.lens = {(g_lens.x - 0.5f * static_cast<float>(desc.Width)) / height, g_lens.y / height - 0.5f, g_lens.radius / height};
         }
-        DrawPicture(device, frame, desc, spec, look.mode, look.palette, (std::max)(look.on, 0.001f), seconds,
+        DrawPicture(device, frame, desc, spec, look.mode, (std::max)(look.on, 0.001f), seconds,
                     {0, 0, static_cast<float>(desc.Width), static_cast<float>(desc.Height)}, false);
         Goggles::Draw(device, desc.Width, desc.Height, look.device, look.lowered, g_eye->carried.light);
     }
@@ -775,7 +897,7 @@ namespace {
                             2.68f * radius / g_constants.screen[0], 2.01f * radius};
         const float reach = lens.radius * 1.03f;
         // The shutter's schedule starts past its first two, as the module has been on all along.
-        DrawPicture(device, frame, desc, spec, thermal ? Mode::Thermal : Mode::NightVision, palette, 10.0f + g_eye->carried.lens, seconds,
+        DrawPicture(device, frame, desc, spec, thermal ? Mode::Thermal : Mode::NightVision, 10.0f + g_eye->carried.lens, seconds,
                     {lens.x - reach, lens.y - reach, lens.x + reach, lens.y + reach}, true);
     }
 
@@ -967,13 +1089,14 @@ namespace {
         }
         if (g_window != nullptr) {
             Apart(device, frame, [&](const D3DSURFACE_DESC& desc) {
-                RenderSight(device, frame, desc, shown.seconds);
-                g_eye = &g_goggles;
                 // Goggles that are down show it in their own picture, or they would take it for a light.
-                if (g_window != nullptr && !(shown.worn && shown.look.lowered >= 1.0f)) {
+                const bool through = shown.worn && shown.look.lowered >= 1.0f;
+                RenderSight(device, frame, desc, through ? Palette::WhiteHot : shown.look.palette, shown.seconds);
+                g_eye = &g_goggles;
+                if (g_window != nullptr && !through) {
                     device->SetRenderTarget(0, frame);
                     SetStates(device);
-                    DrawSight(device, shown.look.palette, {1, 1, 1});
+                    DrawSight(device, desc, {1, 1, 1}, 1.0f);
                 }
             });
         }

@@ -149,6 +149,8 @@ namespace {
     int g_engineDraws = 0;
     // The thermal sight on the gun, and the screen its model was found to have. It looks at the living man's face.
     Module g_sight = Module::None;
+    bool g_reloading = false; // whether a hand is before the right half of that screen
+    bool g_kicked = false; // whether the gun pointed elsewhere as its depth was laid
     Scope::Window g_window;
     // What Aiming Overhaul does to the gun as it is aimed: how far it is moved up, how much the world is magnified past it,
     // and whether a lens shows that world, when the gun's depth goes to a surface of its own and not to the scene's.
@@ -659,6 +661,9 @@ namespace {
                 if (g_sight != Module::None) {
                     // Its housing, all round where it looks.
                     Box(1 | Bit(15), SightPlace(), {-0.03f, -0.07f, -0.03f}, {0.03f, 0.01f, 0.03f}, {0.1f, 0.1f, 0.1f, 1}, g_flat, SightOf(g_sight).body);
+                    if (g_reloading) {
+                        Box(53 | kSkinning | Bit(15), SightPlace(), {0.0f, -0.1f, -0.03f}, {0.04f, -0.09f, 0.03f}, {0.4f, 0.25f, 0.2f, 1}, g_flat);
+                    }
                 }
                 if (g_lensUp) {
                     // Depth just behind the gun all round where the lens looks, which hides the magnified world there.
@@ -795,6 +800,52 @@ namespace {
         to->Release();
         from->Release();
         return picture;
+    }
+
+    // Whether the thermal sight's screen is seen so far from its middle to its side, drawn against the first person's depth as screen.cpp does.
+    bool ScreenSeen(float side) {
+        IDirect3DTexture9* const depth = Heat::Near();
+        assert(depth != nullptr);
+        IDirect3DSurface9 *target = nullptr, *had = nullptr, *deep = nullptr, *own = nullptr;
+        g_device->CreateRenderTarget(kWidth, kHeight, D3DFMT_A8R8G8B8, D3DMULTISAMPLE_NONE, 0, TRUE, &target, nullptr);
+        depth->GetSurfaceLevel(0, &own);
+        g_device->GetRenderTarget(0, &had);
+        g_device->GetDepthStencilSurface(&deep);
+        g_device->BeginScene();
+        g_device->SetTexture(1, nullptr);
+        g_device->SetDepthStencilSurface(nullptr);
+        g_device->SetRenderTarget(0, target);
+        g_device->SetDepthStencilSurface(own);
+        g_device->Clear(0, nullptr, D3DCLEAR_TARGET, 0, 1.0f, 0);
+        for (const auto& [state, value] : {std::pair{D3DRS_ZENABLE, 1ul}, std::pair{D3DRS_ZWRITEENABLE, 0ul}, std::pair{D3DRS_ZFUNC, 0ul + D3DCMP_LESSEQUAL},
+                                           std::pair{D3DRS_ALPHABLENDENABLE, 0ul}, std::pair{D3DRS_COLORWRITEENABLE, 0xFul}, std::pair{D3DRS_LIGHTING, 0ul},
+                                           std::pair{D3DRS_CULLMODE, 0ul + D3DCULL_NONE}}) {
+            g_device->SetRenderState(state, value);
+        }
+        g_device->SetVertexShader(nullptr);
+        g_device->SetPixelShader(g_flat);
+        const float white[4] = {1, 1, 1, 1};
+        g_device->SetPixelShaderConstantF(0, white, 1);
+        g_device->SetFVF(D3DFVF_XYZRHW);
+        const auto& at = g_window.corners;
+        const auto& z = g_window.depth;
+        const float quad[4][4] = {{at[0][0], at[0][1], z[0], 1}, {at[1][0], at[1][1], z[1], 1}, {at[3][0], at[3][1], z[3], 1}, {at[2][0], at[2][1], z[2], 1}};
+        g_device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(quad[0]));
+        g_device->EndScene();
+        g_device->SetDepthStencilSurface(nullptr);
+        g_device->SetRenderTarget(0, had);
+        g_device->SetDepthStencilSurface(deep);
+        D3DLOCKED_RECT locked = {};
+        assert(SUCCEEDED(target->LockRect(&locked, nullptr, D3DLOCK_READONLY)));
+        const auto x = static_cast<LONG>(0.5f * (at[0][0] + at[1][0]) + 0.5f * side * (at[1][0] - at[0][0])), y = static_cast<LONG>(0.5f * (at[0][1] + at[3][1]));
+        const bool seen = static_cast<const uint8_t*>(locked.pBits)[y * locked.Pitch + x * 4 + 2] > 128;
+        target->UnlockRect();
+        for (IDirect3DSurface9* one : {target, had, deep, own}) {
+            if (one != nullptr) {
+                one->Release();
+            }
+        }
+        return seen;
     }
 
     void Expect(const char* what, float seen, float least, float most) {
@@ -964,6 +1015,19 @@ namespace {
                     static_cast<double>(g_window.corners[0][1]), corner.x, corner.y);
         assert(std::fabs(g_window.corners[0][0] - static_cast<float>(corner.x)) < 1.5f && std::fabs(g_window.corners[0][1] - static_cast<float>(corner.y)) < 1.5f);
         assert(g_window.corners[2][0] > g_window.corners[0][0] && g_window.corners[2][1] > g_window.corners[0][1]);
+        // Kicked by a shot the gun pointed elsewhere a frame ago, and still nothing of it is in the sight's way.
+        g_kicked = true;
+        Frame(main, reflection, scope, late);
+        Expect("the face, after a kick", Read(nullptr, {}, false).At(Beside(g_alive, 0, 0, 1.6f)), 0.85f, 1.0f);
+        g_kicked = false;
+        // By the depth kept of the first person nothing is before its screen, its own housing neither; and then a hand is before half.
+        assert(ScreenSeen(-0.5f) && ScreenSeen(0.5f));
+        g_reloading = true;
+        Frame(main, reflection, scope, late);
+        Read(nullptr);
+        assert(ScreenSeen(-0.5f) && !ScreenSeen(0.5f));
+        g_reloading = false;
+        std::puts("  a hand before the sight's screen: ok");
         g_sight = Module::None;
 
         // Through a scope the world is magnified, the gun and what is round the lens are not, and the lens shows no gun.
@@ -1012,8 +1076,8 @@ namespace {
 
 Module Scope::FittedNow() { return g_sight; }
 const Scope::Window* Scope::SightDrawn(const float (&view)[4][4], const float (&model)[3][4], float width, float height) {
-    assert(Scope::PlaceScreen(view, model, width, height, g_window.corners));
-    const POINT face = Pixel(Beside(g_alive, 0, 0, 1.6f));
+    assert(Scope::PlaceScreen(view, model, width, height, g_window));
+    const POINT face = g_kicked ? POINT{40, 40} : Pixel(Beside(g_alive, 0, 0, 1.6f));
     g_window.aim[0] = static_cast<float>(face.x);
     g_window.aim[1] = static_cast<float>(face.y);
     return &g_window;

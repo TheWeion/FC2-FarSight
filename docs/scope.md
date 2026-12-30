@@ -89,13 +89,26 @@ the gun is drawn with the viewmodel's, and the dot is only drawn while aiming. T
 points; without one that is the middle of the view.
 
 On the screen is the heat of the world without the gun, as much of it as the screen covers, round that point: it does not magnify, and
-takes the red dot's place at short range. Through goggles that are down it is drawn into their picture, in the phosphor's green for a
-tube. It has no depth test, so a hand before it in a reload is behind its picture; seen from the side it fades. With the depth not to be
-read (see [heat.md](heat.md)) it guesses from the frame, where its own housing is in the way.
+takes the red dot's place at short range. With the depth not to be read (see [heat.md](heat.md)) it guesses from the frame, where its own
+housing is in the way.
+
+It is a little 4 to 3 display behind one strong lens: `sight_ps.hlsl` lays the reticle over the picture, and `sight_lens_ps.hlsl` is the
+eyepiece. The display is 0.8 of the eyepiece high, so the round cuts its corners and there is black over and under it. The lens draws out
+and colours its edge, one side goes dark when the eye is off the axis, and the light round the shooter lies faintly on the glass. The
+display follows where the gun points by no more than a tenth of the eyepiece, or it would leave the glass at the hip.
+
+The glass wears with the housing: hairlines first, then gouges, then cracks round one blow, a channel each in a texture made at the start
+(`MakeWear`). `Scope::SetWorn` hands the state on, 0 with the setting off.
+
+It is drawn against the depth kept of the first person (`Heat::Near`), 4 mm before its glass, so a hand or the magazine in a reload is
+before it. Without that depth it is over everything.
+
+Through goggles that are down it is drawn into their picture: in the phosphor's green for a tube, and by a thermal pair's own pixels, noise
+and colours. A real thermal pair would see but a warm pane there, as neither glass nor a display's light is anything to it.
 
 The game draws the gun's depth before the world's, so that the world is never shaded behind the gun: there is nothing there for the
-screen to show. Aiming Overhaul leaves the gun out of that pass for its scopes. For a thermal sight that depth is cleared again round the
-screen, before the world's first draw.
+screen to show. Aiming Overhaul leaves the gun out of that pass for its scopes. For a thermal sight all of that depth is cleared again
+before the world's first draw: cleared only round where the gun last pointed, a kick brought the front sight into the picture as a hole.
 
 ## The model
 

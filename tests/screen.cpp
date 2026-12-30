@@ -10,6 +10,7 @@
 #include "shaders/picker_plate_ps.h"
 #include "shaders/picker_ps.h"
 #include "shaders/reticle_ps.h"
+#include "shaders/sight_lens_ps.h"
 #include "shaders/sight_ps.h"
 #include "shaders/thermal_core_ps.h"
 #include "shaders/thermal_fusion_ps.h"
@@ -76,6 +77,7 @@ static void CheckShaders() {
     HoldToProfile("picker_plate", kPickerPlatePsShader);
     HoldToProfile("reticle", kReticlePsShader);
     HoldToProfile("sight", kSightPsShader);
+    HoldToProfile("sight_lens", kSightLensPsShader);
     HoldToProfile("thermal_core", kThermalCorePsShader);
     HoldToProfile("thermal_fusion", kThermalFusionPsShader);
     HoldToProfile("thermal_glass", kThermalGlassPsShader);
@@ -111,6 +113,8 @@ using namespace NightVision;
 
 namespace {
     IDirect3DDevice9* g_device = nullptr;
+    IDirect3DTexture9* g_near = nullptr;
+    std::vector<uint32_t> g_shot; // the last frame's pixels, once one is asked for
     IDirect3DTexture9* g_heat = nullptr;
     bool g_heatKnown = true;
     int g_passes = 0, g_resets = 0, g_goggles = 0;
@@ -419,6 +423,7 @@ namespace {
 
     // One frame as the engine ends it: the picture into the back buffer with no depth, then the plugin's hook.
     void Frame(IDirect3DTexture9* picture) {
+        g_shot.clear();
         const float width = static_cast<float>(g_present.BackBufferWidth), height = static_cast<float>(g_present.BackBufferHeight);
         g_device->BeginScene();
         g_device->SetPixelShader(nullptr);
@@ -448,19 +453,25 @@ namespace {
         g_device->SetViewport(&whole);
     }
 
+    // The last frame is fetched once, for as many of its pixels as are asked for.
     uint32_t PixelAt(UINT x, UINT y) {
-        IDirect3DSurface9 *back = nullptr, *read = nullptr;
-        g_device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back);
-        assert(SUCCEEDED(g_device->CreateOffscreenPlainSurface(g_present.BackBufferWidth, g_present.BackBufferHeight,
-                                                               g_present.BackBufferFormat, D3DPOOL_SYSTEMMEM, &read, nullptr)) &&
-               SUCCEEDED(g_device->GetRenderTargetData(back, read)));
-        D3DLOCKED_RECT rows = {};
-        read->LockRect(&rows, nullptr, D3DLOCK_READONLY);
-        const uint32_t pixel = reinterpret_cast<const uint32_t*>(static_cast<uint8_t*>(rows.pBits) + y * rows.Pitch)[x] & 0xFFFFFF;
-        read->UnlockRect();
-        Release(read);
-        Release(back);
-        return pixel;
+        if (g_shot.empty()) {
+            IDirect3DSurface9 *back = nullptr, *read = nullptr;
+            g_device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back);
+            assert(SUCCEEDED(g_device->CreateOffscreenPlainSurface(g_present.BackBufferWidth, g_present.BackBufferHeight,
+                                                                   g_present.BackBufferFormat, D3DPOOL_SYSTEMMEM, &read, nullptr)) &&
+                   SUCCEEDED(g_device->GetRenderTargetData(back, read)));
+            D3DLOCKED_RECT rows = {};
+            read->LockRect(&rows, nullptr, D3DLOCK_READONLY);
+            for (UINT row = 0; row < g_present.BackBufferHeight; row++) {
+                const auto* from = reinterpret_cast<const uint32_t*>(static_cast<uint8_t*>(rows.pBits) + row * rows.Pitch);
+                g_shot.insert(g_shot.end(), from, from + g_present.BackBufferWidth);
+            }
+            read->UnlockRect();
+            Release(read);
+            Release(back);
+        }
+        return g_shot[y * g_present.BackBufferWidth + x] & 0xFFFFFF;
     }
 
     void Save(const std::string& path) {
@@ -545,6 +556,7 @@ void Heat::PassEnded(IDirect3DDevice9* device) { g_passes += device == g_device;
 void Heat::Reset() { g_resets++; }
 IDirect3DTexture9* Heat::Texture(IDirect3DDevice9* device, const Screen::Lens&) { return device == g_device ? g_heat : nullptr; }
 IDirect3DTexture9* Heat::WithoutGun() { return g_heat; }
+IDirect3DTexture9* Heat::Near() { return g_near; }
 Screen::Lens Scope::FrameLens() { return g_lens; }
 const Scope::Window* Scope::FrameWindow(Module& sight) {
     sight = g_onGun;
@@ -568,7 +580,7 @@ int main(int argc, char** argv) {
     assert(argc >= 2);
     const std::string to = std::string(argv[1]) + "/";
     const unsigned only = argc == 3 ? static_cast<unsigned>(std::atoi(argv[2])) : 0;
-    // "3840:2" is the second of the three parts of that size, which run side by side; without it all of them.
+    // "3840:2" is the second of the four parts of that size, which run side by side; without it all of them.
     const char* const colon = argc == 3 ? std::strchr(argv[2], ':') : nullptr;
     const auto part = [&](int which) { return colon == nullptr || std::atoi(colon + 1) == which; };
     const int pictures = only != 0 ? 0 : argc - 2;
@@ -780,6 +792,8 @@ int main(int argc, char** argv) {
                 assert(dot > 170 && dot > beside + 60);
             }
             Release(g_reticle);
+        }
+        if (part(4)) {
             // A thermal sight has its picture on its own screen and nowhere else, bare and through whatever is worn.
             const float mid[2] = {0.5f * static_cast<float>(width), 0.5f * static_cast<float>(height)}, tall = 0.18f * static_cast<float>(height);
             const struct {
@@ -812,11 +826,13 @@ int main(int argc, char** argv) {
                 }
                 g_window.aim[0] = mid[0];
                 g_window.aim[1] = mid[1];
+                std::fill_n(g_window.depth, 4, 0.5f);
                 Run(to + "sight-" + name + size + ".png", scene, 1.5f, look);
-                // The middle of its reticle, and just outside it.
+                // The middle of its reticle, which stays a little towards where the gun points, and just outside it.
+                const float mark_ = away - 0.1f * away;
                 uint32_t mark = 0;
                 for (int i = 0; i < 81; i++) {
-                    mark = (std::max)(mark, PixelAt(static_cast<UINT>(mid[0] + away) + i % 9 - 4, static_cast<UINT>(mid[1] + away) + i / 9 - 4) >> 8 & 0xFF);
+                    mark = (std::max)(mark, PixelAt(static_cast<UINT>(mid[0] + mark_) + i % 9 - 4, static_cast<UINT>(mid[1] + mark_) + i / 9 - 4) >> 8 & 0xFF);
                 }
                 const uint32_t outside = PixelAt(static_cast<UINT>(beside[0]), static_cast<UINT>(beside[1]));
                 g_onGun = Module::None;
@@ -831,6 +847,78 @@ int main(int argc, char** argv) {
                     assert(std::abs(static_cast<int>(plain >> shift & 0xFF) - static_cast<int>(outside >> shift & 0xFF)) < 40);
                 }
             }
+            // The glass shows what has been done to its gun, each state more than the last.
+            const auto Aim = [&](Module sight, int worn) {
+                g_onGun = sight;
+                g_window.worn = worn;
+                for (int i = 0; i < 4; i++) {
+                    g_window.corners[i][0] = mid[0] + (i == 1 || i == 2 ? 0.5f : -0.5f) * tall;
+                    g_window.corners[i][1] = mid[1] + (i > 1 ? 0.5f : -0.5f) * tall;
+                }
+            };
+            const auto Whole = [&] {
+                std::vector<int> all;
+                for (float y = -0.35f; y < 0.35f; y += 0.01f) {
+                    for (float x = -0.3f; x < 0.3f; x += 0.01f) {
+                        all.push_back(static_cast<int>(PixelAt(static_cast<UINT>(mid[0] + x * tall), static_cast<UINT>(mid[1] + y * tall)) >> 8 & 0xFF));
+                    }
+                }
+                return all;
+            };
+            for (const auto& [sight, name] : {std::pair{Module::NatoSight, "nato"}, std::pair{Module::SovietSight, "soviet"}}) {
+                std::vector<int> clean;
+                int last = 0;
+                for (int worn = 0; worn < 4; worn++) {
+                    Aim(sight, worn);
+                    Run(to + "sight-" + name + "-worn" + std::to_string(worn) + size + ".png", scene, 1.5f, Screen::Look{});
+                    const std::vector<int> now = Whole();
+                    if (worn == 0) {
+                        clean = now;
+                        continue;
+                    }
+                    int changed = 0;
+                    for (size_t i = 0; i < now.size(); i++) {
+                        changed += std::abs(now[i] - clean[i]) > 24;
+                    }
+                    std::printf("  the %s sight's glass, worn %d: %d%% of it\n", name, worn, changed * 100 / static_cast<int>(now.size()));
+                    assert(changed > last && changed < static_cast<int>(now.size()) / 2);
+                    last = changed;
+                }
+            }
+            // And a hand before its right half hides that half, bare and through goggles.
+            IDirect3DSurface9 *deep = nullptr, *had = nullptr;
+            assert(SUCCEEDED(g_device->CreateTexture(width, height, 1, D3DUSAGE_DEPTHSTENCIL, static_cast<D3DFORMAT>(MAKEFOURCC('I', 'N', 'T', 'Z')), D3DPOOL_DEFAULT, &g_near, nullptr)));
+            g_near->GetSurfaceLevel(0, &deep);
+            g_device->GetDepthStencilSurface(&had);
+            g_device->SetDepthStencilSurface(deep);
+            const D3DRECT right = {static_cast<LONG>(width / 2), 0, static_cast<LONG>(width), static_cast<LONG>(height)};
+            g_device->Clear(0, nullptr, D3DCLEAR_ZBUFFER, 0, 1.0f, 0);
+            g_device->Clear(1, &right, D3DCLEAR_ZBUFFER, 0, 0.25f, 0);
+            g_device->SetDepthStencilSurface(had);
+            Release(had);
+            Release(deep);
+            for (const auto& [name, device, mode] : {std::tuple{"bare", kNone, Mode::NightVision}, std::tuple{"gen3", Device::Gen3, Mode::NightVision},
+                                                     std::tuple{"thermalhigh", Device::ThermalHigh, Mode::Thermal}}) {
+                const Screen::Look look = device == kNone ? Screen::Look{} : wear(device, mode);
+                g_onGun = Module::None;
+                Run(to + "sight-none" + size + ".png", scene, 1.5f, look);
+                const std::vector<int> without = Whole();
+                Aim(Module::NatoSight, 0);
+                Run(to + "sight-hand-" + name + size + ".png", scene, 1.5f, look);
+                const std::vector<int> now = Whole();
+                int changed[2] = {}, of[2] = {};
+                for (size_t i = 0; i < now.size(); i++) {
+                    const size_t across = i % (now.size() / 70);
+                    if (across < 27 || across > 33) {
+                        of[across > 30]++;
+                        changed[across > 30] += std::abs(now[i] - without[i]) > 12;
+                    }
+                }
+                std::printf("  a hand before the sight, %s: %d%% of the free half is the sight's, %d%% of the other\n", name, changed[0] * 100 / of[0], changed[1] * 100 / of[1]);
+                assert(changed[0] * 2 > of[0] && changed[1] * 5 < of[1]);
+            }
+            g_onGun = Module::None;
+            Release(g_near);
             // Bullet Time's gauge is over the goggles as it is without them, and its tint is not over them but in what they show.
             constexpr DWORD kPlain[] = {0xFFFF0200, 0x02000001, 0x800F0800, 0xA0E40000, 0x0000FFFF}; // mov oC0, c0
             assert(SUCCEEDED(g_device->CreatePixelShader(kPlain, &g_plain)));

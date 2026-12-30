@@ -11,6 +11,8 @@ bool InstallFrame();
 // The module on the gun in hand's scope, or the thermal sight on it. From the game thread.
 void SetFitted(Module module);
 Module FittedNow();
+// How worn that sight looks: WearOf, in src/scope_rules.h.
+void SetWorn(int worn);
 
 // The render thread's, as the picture is finished: the lens as this very frame drew it, with a module or without. Scope::Lens() is the
 // last finished frame's, for the game thread.

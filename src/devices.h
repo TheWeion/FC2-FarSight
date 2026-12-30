@@ -85,7 +85,7 @@ inline constexpr const char* kModuleIds[] = {"", "nvg scope module", "thermal sc
 // The thermal sights, the first from Module::NatoSight on.
 struct SightSpec {
     const char* prompt;
-    float lines;          // of the core, seen in a round eyepiece as tall
+    float lines;          // of the core, on a display 4 to 3
     float rate;           // frames a second
     float noise;          // 0 to 1
     uint32_t body, glass; // how many triangles its model has of each, by which its draw is known
