@@ -17,8 +17,8 @@ Only while a thermal picture is wanted:
    tested, never written. So whatever hides a man in the picture hides him here, at each sample.
 4. **Flames.** Additive particles come after the sky. Each is drawn a second time at once, red only, into the heat; at most 128
    in a frame, which an explosion near by would pass.
-   **Falling water** is a particle too, blended by its alpha. It is known by its texture, whose path is looked up among the resources in
-   memory. Drawn again it only takes from the heat's alpha, as much as it covers; at the pass's end the water's level is laid over by that.
+   **Falling water** and **smoke** are particles too, blended by their alpha. Drawn again they only take from the heat's alpha, as much as
+   they cover. At the pass's end, or when one follows the other, the water's level is laid over by that, or the smoke's added.
 5. **Put together.** `Heat::Texture()` lays the first person's arms and gun over the world's heat, and fits a scope's lens to it.
 
 | Kind | Known by | Level, night to day |
@@ -26,10 +26,11 @@ Only while a thermal picture is wanted:
 | Sky | nothing in the depth buffer | 0.02 to 0.07 (0.14 overcast or in rain) |
 | Ground, buildings, cold objects | anything else | 0.22 to 0.44, warmest at 14:30 |
 | Plants | `aaaleaf`, `mesh_bigleaf`, `mesh_grass`, `realtreetrunk` | 0.25 to 0.34 |
-| Water, falls, foam and wakes | `water`, `waterriver`; `particle` with one of six textures | 0.34 to 0.26 |
+| Water, falls, foam, wakes and spray | `water`, `waterriver`; `particle` with one of six textures, or of a fall's system | 0.34 to 0.26 |
+| Smoke of engines, fires, explosions and rockets | `particle` of one of 74 systems | up to 0.42 over what is behind it |
 | Bare skin, hides of animals | `mesh_skin`, eyes | 0.94 |
 | Clothing, hair, hats; chickens and birds | skinned `mesh_cloth`, `mesh_hair`, skinned `aaa` | 0.60 to 0.76 |
-| Engine, exhausts | the vehicle's surface near the `EngineSmoke` and `Exhaust` bones, once it runs, smokes or burns | up to 0.8 and 1 |
+| Engine, exhausts | the vehicle's surface near the `EngineSmoke` and `Exhaust` bones, once it runs, smokes or burns | from the ground's up to 0.8 and 1 of what is left to white |
 | Barrel | the gun's draws near its muzzle | up to 1 |
 | Fire, flashes, sparks | additive `particle` | their red light |
 
@@ -37,11 +38,17 @@ A little relief comes from the finished picture: a pixel brighter than those rou
 green channel holds how much warmer than the ground a thing is, without that relief, and the fused view's outline goes by it:
 a bright edge is not a warm one.
 
-Smoke and dust are left out on purpose: [thermal cameras see through smoke](https://en.wikipedia.org/wiki/Thermal_imaging_camera), whose
-grains are smaller than the waves they see by. What glows is what smokes: the game says which of an engine's smokes is on
-(`0x00105D60`, `+0x118`), and while one is, the engine is hot, running or not. Water does not let them through and shows its own warmth
-([FLIR](https://www.flir.com/discover/professional-tools/how-does-emissivity-affect-thermal-imaging/)), so a fall is as cool as the river. The spray at
-its foot has smoke's texture in the game and is not drawn.
+[Thermal cameras see through smoke](https://en.wikipedia.org/wiki/Thermal_imaging_camera), whose grains are smaller than the waves they see
+by, but smoke fresh from an engine or a fire is hot. So it is added to what is behind it and hides nothing: a man in it is still seen.
+How much it adds is our own guess. Dust is as warm as the ground it is of and left out, and so is the puff of the player's own gun. What
+smokes glows too: the game says which of an engine's smokes is on (`0x00105D60`, `+0x118`), and while one is, the engine is hot, running
+or not. Water does not let long waves through and shows its own warmth
+([FLIR](https://www.flir.com/discover/professional-tools/how-does-emissivity-affect-thermal-imaging/)), so a fall is as cool as the river.
+
+Smoke, dust and spray share their textures in the game, so smoke and spray go by the particle system they are of. A system's resource
+is looked up by its name (`0x00298DB0`); its parameters, at `+0x38`, list its emitters, each with a number. The engine keeps those by their
+numbers in a table (`0x00F974F8`, `+0x0C`), where each has a material for every pass (`0x016090EC` says which is on), and that material's
+parameters, at `+0x10`, are among those `SetParameters` gets for a draw of one of its particles.
 
 The engine's glow goes by how far each point of the car's surface is from the engine, so the bonnet and grille glow and what is behind or
 under them does not. The `EngineSmoke` bone sits where the bonnet meets the cabin, so the middle is taken 40 cm further out and 15 cm
@@ -122,7 +129,7 @@ the widest is used. All device state is put back.
 
 `tests/heat.cpp` loads the game's real `Dunia.dll`, checks that a pattern at each address used matches once and there, then feeds
 the module a frame in the engine's order through a real Direct3D 9 device, without and with 4x multisampling, and checks
-the heat at 27 places by day and 5 by night, then with the gun moved as Aiming Overhaul moves it, and through a scope's lens and past it. It compares the device's state before and after every call, and resets the
+the heat at 31 places by day and 5 by night, then with the gun moved as Aiming Overhaul moves it, and through a scope's lens and past it. It compares the device's state before and after every call, and resets the
 device to show that nothing is left over.
 
 ## What only the game can show
@@ -134,6 +141,7 @@ Each has a line in `bin\fcse.log`, written once:
 | `ready for a WxH picture, format F, multisampling M` | the sky's pass was found and the surfaces fit the scene |
 | `a frame of N skin, N clothing, ...; N know their place, N in first person, ...` | the permutations and transforms read right. No line with skin while a man is in sight refutes the first, `0 know their place` the second |
 | `the first falling water is drawn` | its textures are found in memory, and in a particle's draw |
+| `the first smoke is drawn` | a system's emitters are found by its name, and in a particle's draw |
 | `the first engine smokes, and is hot` | the smoke's switch is hooked |
 | `the first flame or flash is drawn` | fire is an additive particle, after the sky |
 | `the first death, of a soldier` / `an animal` | health is read right |

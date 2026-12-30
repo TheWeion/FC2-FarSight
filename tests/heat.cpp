@@ -209,9 +209,35 @@ namespace {
     // Two textures in memory, of a waterfall and of smoke, and the chain to the first from its path.
     IDirect3DTexture9 *g_fall, *g_smokeCloud;
     uint8_t g_resource[0x30], g_engineTexture[0x10], g_deviceTexture[0x20];
+    // An engine's smoke and a fall's spray, each system with two emitters of which the second draws, and from their numbers what they
+    // give a draw in the engine's second pass.
+    constexpr uint32_t kPass = 1;
+    struct System {
+        alignas(4) uint8_t resource[0x40], parameters[0x10], emitters[2 * 0x1C], emitter[8], materials[0x10], material[0x40];
+        uint32_t numbers[2];
+    };
+    System g_systems[2];
+    const uint8_t* g_table[8];
+    const uint8_t* const* g_tableHeld = g_table;
+    void PutSystem(System& system, uint32_t number) {
+        system.numbers[0] = 0; // of one no longer there
+        system.numbers[1] = number;
+        Field<void*>(system.resource, 0x38) = system.parameters;
+        Field<void*>(system.parameters, 0) = system.emitters;
+        Field<uint32_t>(system.parameters, 4) = 2;
+        Field<void*>(system.emitters, 0x08) = &system.numbers[0];
+        Field<void*>(system.emitters, 0x1C + 0x08) = &system.numbers[1];
+        g_table[number] = system.emitter;
+        Field<void*>(system.emitter, 0) = system.materials;
+        Field<void*>(system.materials, 4 + 4 * kPass) = system.material;
+    }
+    const uint8_t* g_emitting = nullptr; // whose particles are drawn
     uint8_t* __fastcall FakeLoaded(uint8_t* manager, void*, const uint32_t* path) {
         assert(manager == g_other);
-        return *path == FCSE::Crc32("graphics\\gfx\\waterfall\\gfx_waterfall_2_brown.xbt") ? g_resource : nullptr;
+        return *path == FCSE::Crc32("graphics\\gfx\\waterfall\\gfx_waterfall_2_brown.xbt") ? g_resource
+               : *path == FCSE::Crc32("vehicles.motors.wrangler_smoke")                        ? g_systems[0].resource
+               : *path == FCSE::Crc32("environment.waterfall_gen.waterfall_crash_mid")         ? g_systems[1].resource
+                                                                                                : nullptr;
     }
     int g_freed = 0;
     void __fastcall FakeUnlist(uint8_t*) {}
@@ -512,8 +538,8 @@ namespace {
         for (int i = 0; i < 3; i++) {
             Field<float>(g_provider, 0x28 + 20 * i) = 1.0f;
         }
-        const uint8_t* providers[] = {g_other, g_provider};
-        reinterpret_cast<ParametersFn>(g_detours.at(0x41B130))(g_other, nullptr, providers, 2);
+        const uint8_t* providers[] = {g_other, g_emitting != nullptr ? g_emitting + 0x10 : g_other, g_provider};
+        reinterpret_cast<ParametersFn>(g_detours.at(0x41B130))(g_other, nullptr, providers, 3);
         const Vec half = {(most.x - least.x) / 2, (most.y - least.y) / 2, (most.z - least.z) / 2};
         const Vec middle = {least.x + half.x, least.y + half.y, least.z + half.z};
         const float world[3][4] = {{half.x, 0, 0, place.x + middle.x}, {0, half.y, 0, place.y + middle.y}, {0, 0, half.z, place.z + middle.z}};
@@ -657,7 +683,7 @@ namespace {
             g_device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
             g_device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
             Box(83, FromEye(0, 0, 0), {-9.0f, 10.0f, -1.2f}, {-3.0f, 30.0f, -1.199f}, {0.1f, 0.2f, 0.3f, 0.6f}, g_flat);
-            // A waterfall as bright as day before the sky, and the hem of it over a man; and smoke, there and over his neighbour.
+            // A waterfall as bright as day before the sky, and the hem of it over a man; and dust, there and over his neighbour.
             g_device->SetTexture(3, g_fall);
             Box(57, FromEye(3.0f, 12.0f, 4.0f), {-0.5f, 0.0f, -0.6f}, {0.5f, 0.001f, 0.6f}, {0.9f, 0.9f, 0.9f, 0.9f}, g_flat);
             Box(57, FromEye(3.0f, 11.9f, 4.0f), {-0.5f, 0.0f, 0.0f}, {0.5f, 0.001f, 0.6f}, {0.9f, 0.9f, 0.9f, 0.9f}, g_flat);
@@ -665,6 +691,13 @@ namespace {
             g_device->SetTexture(3, g_smokeCloud);
             Box(57, FromEye(4.6f, 12.0f, 4.0f), {-0.5f, 0.0f, -0.6f}, {0.5f, 0.001f, 0.6f}, {0.9f, 0.9f, 0.9f, 0.9f}, g_flat);
             Box(57, Beside(g_alive, 0.0f, -1.0f, 1.0f), {-0.5f, 0.0f, 0.0f}, {0.5f, 0.001f, 0.8f}, {0.9f, 0.9f, 0.9f, 0.9f}, g_flat);
+            // Of the same texture an engine's smoke, before the sky and the ground, and then a fall's spray; and smoke again on both.
+            for (const auto& [system, x] : {std::pair{&g_systems[0], -3.2f}, {&g_systems[1], -4.4f}, {&g_systems[0], -4.7f}}) {
+                g_emitting = system->material;
+                Box(57, FromEye(x, 12.0f, 4.0f), {-0.5f, 0.0f, -0.6f}, {0.5f, 0.001f, 0.6f}, {0.1f, 0.1f, 0.1f, 0.5f}, g_flat);
+            }
+            Box(57, FromEye(2.6f, 5.0f, -1.3f), {-0.3f, 0.0f, -0.2f}, {0.3f, 0.001f, 0.2f}, {0.1f, 0.1f, 0.1f, 0.9f}, g_flat);
+            g_emitting = nullptr;
             g_device->SetTexture(3, nullptr);
             g_device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
             g_device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
@@ -794,7 +827,12 @@ namespace {
         Expect("behind half a fall", picture.At(Beside(g_wading, 0, 0, 1.1f)), 0.4f, 0.56f);
         Expect("a waterfall", picture.At(FromEye(3.0f, 12.0f, 3.7f)), 0.2f, 0.35f);
         Expect("where it is twice as thick", picture.At(FromEye(3.0f, 12.0f, 4.3f)), 0.24f, 0.35f);
-        Expect("smoke before the sky", picture.At(FromEye(4.6f, 12.0f, 4.0f)), 0.0f, 0.12f);
+        Expect("dust before the sky", picture.At(FromEye(4.6f, 12.0f, 4.0f)), 0.0f, 0.12f);
+        // Its boxes have two faces, each of which lets half through.
+        Expect("smoke before the sky", picture.At(FromEye(-3.2f, 12.0f, 4.0f)), 0.33f, 0.45f);
+        Expect("smoke before the ground", picture.At(FromEye(2.6f, 5.0f, -1.3f)), 0.75f, 0.95f);
+        Expect("a fall's spray", picture.At(FromEye(-4.05f, 12.0f, 4.0f)), 0.17f, 0.3f);
+        Expect("smoke before the spray", picture.At(FromEye(-4.55f, 12.0f, 4.0f)), 0.45f, 0.62f);
         Expect("below the water", picture.At(Beside(g_wading, 0, -0.15f, 0.1f)), 0.2f, 0.35f);
         Expect("water", picture.At(FromEye(-5.0f, 18.0f, -1.2f)), 0.2f, 0.35f);
         Expect("a leaf", picture.At(FromEye(kTuft.x - 0.8f + 1.6f / 12.0f * 5, kTuft.y, kTuft.z + 1.6f / 12.0f * 7)), 0.27f, 0.42f);
@@ -821,6 +859,7 @@ namespace {
         Expect("nor water", picture.Over(FromEye(-5.0f, 18.0f, -1.2f)), 0.0f, 0.0f);
         Expect("but clothing is", picture.Over(Beside(g_alive, 0, 0, 0.6f)), 0.25f, 0.5f);
         Expect("and the hand on the gun", picture.Over(FromEye(0.25f, 0.4f, -0.25f)), 0.4f, 0.7f);
+        Expect("smoke but a little", picture.Over(FromEye(2.6f, 5.0f, -1.3f)), 0.1f, 0.2f);
         Expect("the gun's receiver is not", picture.Over(Beside(g_gunThing, 0, 0.0f, 0.02f)), 0.0f, 0.1f);
 
         if (file != nullptr) {
@@ -984,6 +1023,10 @@ int main(int argc, char** argv) {
     *At<void**>(0x1609834) = g_manager;
     *At<uint32_t*>(0x16080B4) = kTransform;
     *At<void**>(0xFE4174) = g_weather;
+    PutSystem(g_systems[0], 3);
+    PutSystem(g_systems[1], 5);
+    *At<const void**>(0xF974F8 + 0x0C) = &g_tableHeld;
+    *At<uint32_t*>(0x16090EC) = kPass;
     Field<float>(g_weather, 0x260) = 13.0f * 3600.0f;
 
     g_alive.Put(FromEye(-0.6f, 6.0f, -1.6f));

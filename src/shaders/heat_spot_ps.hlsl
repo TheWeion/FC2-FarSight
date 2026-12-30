@@ -18,6 +18,8 @@ float4 main(float2 pixel : VPOS) : COLOR
     float3 off = here - from.xyz - along * at;
     off += inward.xyz * max(dot(off, inward.xyz), 0.0);
     off /= from.w;
+    // Of what there is between the ground's warmth and the hottest, so that it is seen under the noon sun too, and nothing where it ends.
     float heat = to.w * (1.0 - at * at) * exp(-dot(off, off));
-    return float4(heat, saturate(heat - inward.w), 0.0, 1.0);
+    float over = (1.0 - inward.w) * heat;
+    return float4(inward.w * saturate(4.0 * heat) + over, over, 0.0, 1.0);
 }
