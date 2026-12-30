@@ -48,13 +48,14 @@ namespace {
 
     // What wearing each pair is like beyond its Spec.
     struct Wear {
-        float past;  // light seen round the housing: none through a face mask, most beside a monocular
+        float past;  // light seen round the housing: none through a face mask, a trace elsewhere. Beside a monocular the other
+                     // eye sees all of the world, but on one screen that would make the housing next to nothing
         float reach; // how far the housing goes, in the picture's radii
         float warm;  // seconds until the tube is at its full voltage
         float fade;  // seconds its glow takes to die
     };
     constexpr std::array<Wear, kDevices> kWear = {{
-        {0.03f, 1.42f, 1.5f, 0.80f},
+        {0.0f, 1.42f, 1.5f, 0.80f},
         {0.0f, 1.50f, 0.6f, 0.18f},
         {0.12f, 1.30f, 0.25f, 0.05f},
         {0.20f, 1.16f, 0.2f, 0.04f},
@@ -70,7 +71,7 @@ namespace {
         Float4 centre;   // the housing's middle in heights from the screen's, half the tubes' spacing, radius
         Float4 tube;     // highest gain, scintillation, bloom, blemish
         Float4 optics;   // blur in heights, distortion, falloff to the edge, afterglow
-        Float4 power;    // brightness, blur while it focuses (thermal: 1 once there is a picture), magnification, grain
+        Float4 power;    // brightness, blur while it focuses, magnification, grain
         Float4 phosphor; // and the lowest gain
         Float4 random;
         Float4 eye;      // the tilt's squash, the rim's softness, light past the housing, 1 for a housing
@@ -510,6 +511,7 @@ namespace {
         device->SetRenderState(D3DRS_COLORWRITEENABLE, 0x7);
         device->SetRenderState(D3DRS_ALPHABLENDENABLE, blend);
         Bind(device, {g_scene.texture, g_eye->pictures[newest].texture, g_light.texture, g_pattern});
+        g_constants.stage = {mode == Mode::Thermal ? 1.0f : 0.0f};
         const float width = static_cast<float>(desc.Width), height = static_cast<float>(desc.Height);
         DrawQuad(device, kEyepiece, to, {to[0] / width, to[1] / height, to[2] / width, to[3] / height});
         return true;
@@ -580,7 +582,9 @@ namespace {
         // Down from the forehead on a hinge: it comes in from above, seen from below its edge.
         const float down = Smooth(look.lowered);
         g_constants.centre = {0.0f, -1.05f * (1.0f - down), spec.tubes == 2 ? 0.36f * radius : 0.0f, radius};
-        g_constants.eye = {1.0f - 0.55f * (1.0f - down), 0.018f + 0.025f * spec.blemish, std::lerp(1.0f, wear.past, down), 1.0f};
+        // It darkens evenly to the eye, which sees the square root.
+        const float past = std::lerp(1.0f, std::sqrt(wear.past), down);
+        g_constants.eye = {1.0f - 0.55f * (1.0f - down), 0.018f + 0.025f * spec.blemish, past * past, 1.0f};
         g_constants.box[2] = down;
         g_constants.box[3] = wear.reach;
         if (Through()) {

@@ -561,6 +561,19 @@ int main(int argc, char** argv) {
                 };
                 for (const auto& [part, seconds] : {std::pair{"-25", 0.25f}, std::pair{"-50", 0.5f}, std::pair{"-75", 0.75f}}) {
                     Run(name + part + size + ".png", scene, seconds * Controls::kFlip + 0.001f, wear(device), swing);
+                if (device == Device::ThermalHigh && seconds == 0.5f) {
+                    // Its picture comes down with it: no row of it is drawn out over those above.
+                    int same = 0, longest = 0;
+                    uint32_t before = 0;
+                    for (UINT y = 4; y < height / 8; y++) {
+                        const uint32_t pixel = PixelAt(width / 2 + 7, y);
+                        same = pixel == before ? same + 1 : 0;
+                        longest = (std::max)(longest, same);
+                        before = pixel;
+                    }
+                    std::printf("  on its way down: %d rows alike of %u\n", longest, height / 8);
+                    assert(longest < static_cast<int>(height / 30));
+                }
                 }
                 Run(name + "-up50" + size + ".png", scene, 1.0f + 0.5f * Controls::kFlip, wear(device), [&](Screen::Look& look, float at) {
                     look.lowered = (std::min)(1.0f - (at - 1.0f) / Controls::kFlip, 1.0f);
@@ -659,6 +672,14 @@ int main(int argc, char** argv) {
             Time("night vision, two tubes", scene, wear(Device::Gen3Dual));
             Time("thermal", scene, wear(Device::ThermalHigh));
             Time("fused", scene, wear(Device::Fusion, Mode::Fusion));
+            // By day there is next to nothing to see past any housing.
+            for (size_t i = 0; width == 1920 && i < kDevices; i++) {
+                Run(to + "edges" + size + ".png", images[kDay], 1.0f, wear(static_cast<Device>(i)));
+                for (const UINT x : {width / 40, width - width / 40}) {
+                    const uint32_t pixel = PixelAt(x, height / 2);
+                    assert((pixel & 0xFF) < 28 && (pixel >> 8 & 0xFF) < 28 && (pixel >> 16) < 28);
+                }
+            }
         }
         for (Images& each : images) {
             Release(each.picture);

@@ -8,6 +8,7 @@ float4 optics : register(c3); // y distortion, z falloff to the edge
 float4 power : register(c4);  // z magnification
 float4 eye : register(c7);    // the tilt's squash, the rim's softness, light past the housing, 1 for a housing
 float4 box : register(c8);    // half the picture's own size, in radii; how far to blur what is past; the housing's reach
+float4 stage : register(c13);  // 1 for a display, which moves with the housing; through a tube the world stays where it is
 float4 middle : register(c14);
 sampler2D scene : register(s0);
 sampler2D picture : register(s1);
@@ -30,15 +31,15 @@ float4 main(float2 uv : TEXCOORD0) : COLOR
 {
     float2 place = (uv - 0.5) * float2(screen.x, 1.0);
 
+    float2 q = (place - centre.xy) / centre.w;
+    q.y /= eye.x;
     // The picture lies over the world, bowed by the lenses.
-    float2 bowed = (place - middle.xy) / middle.z;
+    float2 bowed = lerp((place - middle.xy) / middle.z, q, stage.x);
     bowed *= power.z * (1.0 + optics.y * dot(bowed, bowed)) / (1.0 + optics.y);
     float2 at = ToUv(middle.xy + bowed * middle.z);
     float3 seen = tex2D(picture, at).rgb;
     seen *= seen;
 
-    float2 q = (place - centre.xy) / centre.w;
-    q.y /= eye.x;
     float2 offset = float2(centre.z / centre.w, 0.0);
     float2 left = Tube(q + offset, false);
     float2 right = Tube(q - offset, true);
@@ -55,10 +56,12 @@ float4 main(float2 uv : TEXCOORD0) : COLOR
     float out_ = length(nearest);
     float2 facing = nearest / max(out_, 0.001);
     float3 spill = 0.0;
+    float2 pivot = lerp(centre.xy, middle.xy, stage.x);
+    float squash = lerp(eye.x, 1.0, stage.x);
     for (int i = -3; i <= 3; i++) {
         float2 inside = facing * 0.5 + float2(-facing.y, facing.x) * 0.22 * i;
         inside = clamp(inside, -0.85 * box.xy, 0.85 * box.xy) + offset * sign(q.x);
-        float3 lit = tex2D(picture, ToUv(centre.xy + inside * float2(1.0, eye.x) * centre.w)).rgb;
+        float3 lit = tex2D(picture, ToUv(pivot + inside * float2(1.0, squash) * centre.w)).rgb;
         spill += min(lit * lit, 0.3); // not a star's streak
     }
     float dark = 1.0 - share;

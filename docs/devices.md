@@ -121,6 +121,9 @@ scale, set from the real ratios beside them.
 - In the picture: PVS-7D shows [a red light when the infrared lamp is on](https://archive.org/download/MManuals/UsArmyTm11-5855-262-10-2NightVisionGoggles2000.pdf).
 - PSQ-20: [the thermal field is only 28 degrees, a central part of the 38](https://en.wikipedia.org/wiki/AN/PSQ-20), a rectangle whose diagonal is 0.74 of the circle. In the game it fills the circle: a smaller one cut men off at the waist. The fused heat is
   [bright orange, laid over the tube's green; outline, white hot and black hot](https://www.thefirearmblog.com/blog/2020/10/30/envg-psq-20/).
+- Past the housing: nothing by the PNV-57E and the PVS-5's face mask, about a twentieth of the brightness by the others. In life one eye
+  is free beside a monocular and [keeps its side vision](https://coastguardinstructions.tpub.com/CI_1543_3/CI_1543_30023.htm). One screen
+  cannot show each eye its own, and a bright surround makes the housing look as if it were not there.
 
 ### Thermal
 
