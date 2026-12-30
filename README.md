@@ -21,7 +21,7 @@ The better ones go on sale later in the story. Where the figures come from is in
 - **The hands**: the left one reaches up, swings them down and presses the button or turns the knob that changes the picture, while the right one lowers the gun, or holds on to the map, the notebook or a wheel (`arm.cpp`). Nothing else can be done with them meanwhile. The button and the knob move with them. From outside, as with Third Person, the goggles are seen on the head (`worn.cpp`), and the hand goes to them there. See [docs/worn.md](docs/worn.md).
 - **Soldiers notice** night vision by its type (`detect.cpp`), with or without Combat Overhaul. Thermals give off nothing. See [docs/detection.md](docs/detection.md).
 - **Scope modules** (`scope.cpp`), night vision for 30 diamonds and thermal for 55, need Aiming Overhaul and Weapon Customization. Hold reload for the selector and press 4. Their picture is seen through goggles too. See [docs/scope.md](docs/scope.md).
-- **Thermal sights** take the place of Weapon Customization's holographic ones: the AN/PAS-23 for 50 diamonds on NATO guns, the Katran-2 for 30 on Warsaw Pact ones. Press 4 there too. A red dot gives off no heat, so thermal goggles do not show it.
+- **Thermal sights** take the place of Weapon Customization's holographic ones: the AN/PAS-23 for 50 diamonds on NATO guns, the Katran-2 for 30 on Warsaw Pact ones. Press 4 there too. They scratch, dent and rust as the gun wears down. A red dot gives off no heat, so thermal goggles do not show it.
 - **Bullet Time's** effects show through the goggles as that pair would show them, its rings behind the rounds in thermal too; its gauge stays as it is.
 - **The shop's computer** has messages about all of it, and Inventory Overhaul's note a picture of each pair (`pages.cpp`).
 - **What you buy** waits in an open weapon crate in the armoury, until you pick it up there (`crate.cpp`). See [docs/items.md](docs/items.md).
@@ -37,7 +37,7 @@ The better ones go on sale later in the story. Where the figures come from is in
 
 They count while playing, not in the pause menu, the main menu, a message or the shop's computer.
 
-Under `[Night Vision]` in `bin\fcse.ini` and on FCSE's Mod Configuration Menu: the three keys, `Enemies notice night vision`, `Sound effects`, and `Debug: unlock everything`, which lends every goggle and module without touching the save.
+Under `[Night Vision]` in `bin\fcse.ini` and on FCSE's Mod Configuration Menu: the three keys, `Enemies notice night vision`, `Sound effects`, `Thermal sights wear with the gun`, and `Debug: unlock everything`, which lends every goggle and module without touching the save.
 
 ## Installing
 

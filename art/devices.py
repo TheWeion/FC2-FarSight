@@ -3,7 +3,7 @@ import math
 
 from mathutils import Matrix, Vector
 
-from kit import BAND, OPTIC, SWITCH, TAU, Kit, oval, place, smooth
+from kit import BAND, OPTIC, RAIL, SWITCH, TAU, Kit, oval, place, smooth
 
 # Cells of the lens texture.
 GREEN, AMBER, GERMANIUM, INFRARED = range(4)
@@ -631,14 +631,26 @@ def eyering(k, material, ribs, depth, front):
     k.lathe([(SCREEN + 0.2, r + 0.3), (SCREEN - 0.1, r + 0.3)], "void", count=48)
 
 
-def foot(k, material="anodised"):
-    """What it stands on, where the red dot stood."""
-    k.box((21, 66, 8), (0, -33, -31), material, 1.2)
+def foot(k):
+    """A rail grabber, and apart from it the rail it holds, for the guns that have none of their own."""
+    # Bolted and no wider: the SPAS-12's folded stock lies along both its sides.
+    k.slab([(-15.4, -9), (-10.4, -9), (-10.4, -4.6), (-7.6, -2), (7.6, -2), (10.4, -4.6), (10.4, -9), (15.4, -9), (15.4, 4), (12.4, 7), (-12.4, 7), (-15.4, 4)],
+           -59, -9, "anodised", place((0, 0, -28.7)), 0.9, 1)
+    for y in (-50, -18):
+        k.lathe([(0, 4.2), (1, 4.2), (1.5, 3.6)], "steel", place((-15.4, y, -31.6), (-1, 0, 0)), 6)
+    k.box((27, 50, 6), (0, -34, -25), "anodised", 1.2)
+    # The lug in the rail's slots. The AR-16's own rail lies 34.2 under the window, 3.5 lower than the one below, and the M249's 28.9.
+    k.box((10, 46, 9), (0, -34, -32), "anodised", 0.8)
+    k.part = RAIL
+    # Where the red dot's lay.
+    rail(k, (0, -22.5, -33.3), 100, None, 10, material="anodised")
     # Down between the guns' tops, the lowest of which, the SPAS-12's, is 44 under the window: in the others it is out of sight.
-    k.box((14, 60, 11), (0, -33, -40), material, 1)
-    for y in (-56, -12):
-        k.box((27, 11, 5), (0, y, -32.6), material, 1)
-        k.lathe([(0, 4.6), (3.4, 4.6), (4.4, 3.6)], "steel", place((13.5, y, -32.6), (1, 0, 0)), 6)
+    k.box((14, 84, 8), (0, -21, -42), "anodised", 1)
+    for y in (-58, 14):
+        k.box((23, 13, 6), (0, y, -41), "anodised", 1)
+        for x in (-1, 1):
+            k.screw((x * 11.5, y, -41), (x, 0, 0), 2.6, kind="hex")
+    k.part = OPTIC
 
 
 def sight_nato(k):

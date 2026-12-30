@@ -10,11 +10,14 @@ import zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
 
+import bmesh
 import bpy
 import numpy as np
 from mathutils import Matrix
 
+import bake
 import devices
+from kit import RAIL
 
 ROOT = "graphics\\objects\\nightvision"
 # How far each level is drawn to, in metres, and its share of the triangles, of at most FULL at the nearest.
@@ -82,24 +85,44 @@ def bounds(points):
     return [float(v) for v in middle] + [radius], [float(v) for v in low] + [float(v) for v in high]
 
 
+def pick(obj, rail):
+    """Its rail alone, or all but that."""
+    copy = obj.copy()
+    copy.data = obj.data.copy()
+    bpy.context.scene.collection.objects.link(copy)
+    mesh = bmesh.new()
+    mesh.from_mesh(copy.data)
+    part = mesh.faces.layers.int["part"]
+    bmesh.ops.delete(mesh, geom=[f for f in mesh.faces if (f[part] == RAIL) != rail], context="FACES")
+    mesh.to_mesh(copy.data)
+    mesh.free()
+    return copy
+
+
 def document(obj, name, path, most=FULL):
-    parts, lods, triangles = [], [], []
+    """Of what wears a part for each state, all alike but for their material, and so its rail, which not every gun shows."""
+    states = bake.states(name)
+    railed = any(v.value == RAIL for v in obj.data.attributes["part"].data) if "part" in obj.data.attributes else False
+    pieces = [("BODY", pick(obj, False)), ("RAIL", pick(obj, True))] if railed else [("BODY", obj)]
+    parts, triangles, everything = [], [], []
     # A band has no glass.
     kinds = sorted({p.material_index for p in obj.data.polygons})
-    materials = [f"{ROOT}\\{name}\\{name}.xbm", f"{ROOT}\\lens.xbm"][:len(kinds)]
-    obj.data.calc_loop_triangles()
-    full = min(most, len(obj.data.loop_triangles))
-    everything = []
-    for number, (distance, share) in enumerate(LEVELS):
-        corners, faces, kind = level(obj, int(full * share))
-        triangles.append(len(faces))
-        geometry = [cluster(corners, faces[kind == k], number, k) for k in kinds]
-        points = corners[faces.ravel(), :3]
-        everything.append(points)
-        sphere, box = bounds(points)
-        parts.append(dict(name=f"BODY_LOD{number}", lod_metric=distance, bounds=sphere + box, placement_node=65535,
-                          clusters=[dict(material_index=k, flags=STATIC, palette=[-1] * 48) for k in kinds]))
-        lods.append(dict(distance=distance, buffer_flags=[STATIC], geometry=geometry))
+    materials = [f"{ROOT}\\{name}\\{name}{state or ''}.xbm" for state in range(states)] + [f"{ROOT}\\lens.xbm"] * (len(kinds) - 1)
+    lods = [dict(distance=distance, buffer_flags=[STATIC], geometry=[]) for distance, _ in LEVELS]
+    for piece, shape in pieces:
+        shape.data.calc_loop_triangles()
+        full = min(most, len(shape.data.loop_triangles))
+        levels = [level(shape, int(full * share)) for _, share in LEVELS]
+        triangles.append([len(faces) for _, faces, _ in levels])
+        for state in range(states):
+            for number, (corners, faces, kind) in enumerate(levels):
+                points = corners[faces.ravel(), :3]
+                everything.append(points)
+                sphere, box = bounds(points)
+                has = [k for k in kinds if (kind == k).any()]
+                lods[number]["geometry"] += [cluster(corners, faces[kind == k], len(parts), i) for i, k in enumerate(has)]
+                parts.append(dict(name=f"{piece}{state or ''}_LOD{number}", lod_metric=LEVELS[number][0], bounds=sphere + box, placement_node=65535,
+                                  clusters=[dict(material_index=states if k else state, flags=STATIC, palette=[-1] * 48) for k in has]))
     sphere, box = bounds(np.concatenate(everything))
     return dict(header_word=zlib.crc32(path.encode()), material_word=0, materials=materials, box=box, sphere=sphere,
                 # A metre either way, and a map from -0.02 to 1.02.
@@ -169,16 +192,17 @@ def write(work, name, stem, shape, most=FULL, maps=True):
         entries.append(dict(path=game.replace("\\", "/"), file=file, kind=kind, role="owned", sha256=hashlib.sha256(data).hexdigest(), origin_sha256="", **more))
     add(path, "model/mesh.json", "mesh", json.dumps(mesh).encode())
     if maps:
-        body = material("NV_" + name.upper(), [("DiffuseTexture1", f"{folder}\\{name}_d.xbt"), ("SpecularTexture1", f"{folder}\\{name}_s.xbt"),
-                                               ("NormalTexture1", f"{folder}\\{name}_n.xbt")],
-                        [("SpecularPower", [22]), ("DiffuseTiling1", [1, 1]), ("SpecularTiling1", [1, 1]), ("NormalTiling1", [1, 1]),
-                         ("DiffuseColor1", WHITE), ("DiffuseColorBase", WHITE), ("SpecularColor1", [1.2] * 3), ("SpecularColorBase", [0] * 3)], 11)
-        add(f"{folder}\\{name}.xbm", f"materials/{name}.json", "material", json.dumps(body).encode())
+        textures = [(f"{ROOT}\\lens_d.xbt", "lens_d", "DXT1", {}), (f"{ROOT}\\lens_s.xbt", "lens_s", "DXT1", {})]
+        for map in (f"{name}{state or ''}" for state in range(bake.states(name))):
+            body = material("NV_" + map.upper(), [("DiffuseTexture1", f"{folder}\\{map}_d.xbt"), ("SpecularTexture1", f"{folder}\\{map}_s.xbt"),
+                                                  ("NormalTexture1", f"{folder}\\{map}_n.xbt")],
+                            [("SpecularPower", [22]), ("DiffuseTiling1", [1, 1]), ("SpecularTiling1", [1, 1]), ("NormalTiling1", [1, 1]),
+                             ("DiffuseColor1", WHITE), ("DiffuseColorBase", WHITE), ("SpecularColor1", [1.2] * 3), ("SpecularColorBase", [0] * 3)], 11)
+            add(f"{folder}\\{map}.xbm", f"materials/{map}.json", "material", json.dumps(body).encode())
+            textures += [(f"{folder}\\{map}_d.xbt", f"{map}_d", "DXT1", {}), (f"{folder}\\{map}_n.xbt", f"{map}_n", "DXT5", dict(normal=True)),
+                         (f"{folder}\\{map}_s.xbt", f"{map}_s", "DXT1", dict(halve=True))]
         add(f"{ROOT}\\lens.xbm", "materials/lens.json", "material", json.dumps(LENS).encode())
-        for game, file, codec, options in ((f"{folder}\\{name}_d.xbt", f"{name}_d", "DXT1", {}),
-                                           (f"{folder}\\{name}_n.xbt", f"{name}_n", "DXT5", dict(normal=True)),
-                                           (f"{folder}\\{name}_s.xbt", f"{name}_s", "DXT1", dict(halve=True)),
-                                           (f"{ROOT}\\lens_d.xbt", "lens_d", "DXT1", {}), (f"{ROOT}\\lens_s.xbt", "lens_s", "DXT1", {})):
+        for game, file, codec, options in textures:
             data, size = texture(f"{work}/{file}.png", **options)
             add(game, f"textures/{file}.png", "texture", data, codec=codec, levels=size.bit_length())
     manifest = dict(format="fc2model", version=2, requires_reader=2, generator="art/export.py", model=path,

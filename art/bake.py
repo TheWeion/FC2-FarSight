@@ -13,6 +13,8 @@ import devices
 import surfaces
 
 SIZE = 1024
+# What is on a gun wears with it, from looked after to about to fall apart: src/scope_rules.h.
+STATES = 4
 # How large webbing and data plates are drawn on the map, against the rest.
 SCALES = {"web": 0.85, "webtan": 0.85, "leather": 0.85, "foam": 0.7, "label": 2.4}
 
@@ -28,6 +30,10 @@ def gpu():
     for device in preferences.devices:
         device.use = device in cards[-1:]
     scene.cycles.device = "GPU" if cards else "CPU"
+
+
+def states(name):
+    return STATES if name.startswith("sight") else 1
 
 
 def unwrap(obj):
@@ -115,15 +121,20 @@ def main(work, names):
         obj = devices.make(name)
         unwrap(obj)
         labels = surfaces.bake_images(work)
-        low = min(v.co.z for v in obj.data.vertices)
+        # A sight on its gun is never set down in the dirt.
+        low = min(v.co.z for v in obj.data.vertices) if states(name) == 1 else -1.0
         for material in obj.data.materials:
             if material.name == "lens":
                 material.use_nodes = True
             else:
                 surfaces.build(material, material.name, devices.SEEDS[name], labels, low)
         # A floor under it would soil the bake with its own shade: baked in the air.
-        for channel in ("diffuse", "normal", "specular"):
-            save(bake(obj, channel, SIZE), f"{work}/{name}_{channel[0]}.png")
+        for state in range(states(name)):
+            for material in obj.data.materials if state else ():
+                if material.name != "lens":
+                    surfaces.build(material, material.name, devices.SEEDS[name], labels, low, state / (STATES - 1))
+            for channel in ("diffuse", "normal", "specular"):
+                save(bake(obj, channel, SIZE), f"{work}/{name}{state or ''}_{channel[0]}.png")
         shown = studio(name, work)
         mesh = obj.data
         lens = mesh.materials.find("lens")

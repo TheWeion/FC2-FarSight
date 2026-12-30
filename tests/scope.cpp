@@ -129,10 +129,17 @@ namespace {
             const std::string bytes((std::istreambuf_iterator<char>(file)), {});
             const uint32_t corners = 3 * (SightOf(sight).body + SightOf(sight).glass);
             assert(bytes.find(std::string(reinterpret_cast<const char*>(&corners), 4)) != std::string::npos);
+            // Every state of it is in the file by its name, and the rail with NATO's.
+            for (const std::string state : {"", "1", "2", "3"}) {
+                assert(bytes.find("BODY" + state + "_LOD0") != std::string::npos);
+                assert((bytes.find("RAIL" + state + "_LOD0") != std::string::npos) == (sight == NatoSight));
+            }
         }
         assert(Scope::SightFor("aiming-overhaul\\reticles\\red-dot.png") == NatoSight &&
                Scope::SightFor("weapon-customization\\reticles\\green-dot.png") == SovietSight && Scope::SightFor("mil-dot.png") == None);
 
+        assert(Scope::WearOf(1.0f) == 0 && Scope::WearOf(0.6f) == 1 && Scope::WearOf(0.3f) == 2 && Scope::WearOf(0.0f) == 3);
+        assert(Scope::HasRail("weapons.Primary.M16") && Scope::HasRail("weapons.Special.M249_Saw") && !Scope::HasRail("weapons.Primary.MP5_SD3"));
         assert(Scope::Length(0.0121f) > 0 && Scope::Length(0.0184f) > Scope::Length(0.0156f) && Scope::Length(0.03f) == 0);
         std::puts("scope rules: ok");
     }
@@ -147,6 +154,7 @@ int main() { TestRules(); }
 #include "heat.h"
 #include "scope.h"
 #include "scope_frame.h"
+#include "scope_model.h"
 #include "sound.h"
 
 #include <d3d9.h>
@@ -270,10 +278,31 @@ namespace {
     uint8_t g_parts[2][0x34];
     uint8_t* g_partList[2] = {g_parts[0], g_parts[1]};
     bool g_shown[2] = {true, true};
+    // And a sight's: itself and its rail in each of its states.
+    uint8_t g_sightParts[8][0x34];
+    uint8_t* g_sightPartList[8];
+    bool g_sightShown[8];
     bool __fastcall FakeShowPart(uint8_t* graphic, void*, uint32_t index, bool visible) {
-        assert(graphic == g_rifle.graphic && index < 2);
-        g_shown[index] = visible;
+        assert((graphic == g_rifle.graphic && index < 2) || (graphic == g_model.graphic && index < 8));
+        (graphic == g_rifle.graphic ? g_shown : g_sightShown)[index] = visible;
         return true;
+    }
+    float g_left = 1000.0f;
+    uint8_t g_state[0x14];
+    float __fastcall FakeReliability(uint8_t* weapon, void*) {
+        assert(weapon == g_rifle.component);
+        return g_left;
+    }
+    // Which one of the states is shown, and whether on its rail.
+    int Shown(bool& rail) {
+        int state = -1;
+        for (int i = 0; i < 4; i++) {
+            assert(!g_sightShown[i] || state < 0);
+            state = g_sightShown[i] ? i : state;
+        }
+        rail = g_sightShown[4 + state];
+        assert(std::count(g_sightShown + 4, g_sightShown + 8, true) == rail);
+        return state;
     }
 
     // The player: a terminal, the pawn found by its class, its inventory and the gun in hand.
@@ -497,6 +526,7 @@ int main(int argc, char** argv) {
     Fake(0x4EAA80, &FakeSpawn);
     Fake(0x4EA390, &FakeRemove);
     Fake(0x51A440, &FakeShowPart);
+    Fake(0x12E9F0, &FakeReliability);
     Fake(0x580A60, &FakeLayer);
     Fake(0x4E11B0, &FakeBind);
     Fake(0x4E01D0, &FakeUnbind);
@@ -679,6 +709,17 @@ int main(int argc, char** argv) {
     Field<void*>(g_rifle.graphic, 0x30) = g_partList;
     Field<uint32_t>(g_rifle.graphic, 0x34) = 2;
     Field<uint32_t>(g_parts[1], 4) = FCSE::Crc32("HOLO_LOD0");
+    Field<void*>(g_model.graphic, 0x30) = g_sightPartList;
+    Field<uint32_t>(g_model.graphic, 0x34) = 8;
+    for (int i = 0; i < 8; i++) {
+        g_sightPartList[i] = g_sightParts[i];
+        Field<uint32_t>(g_sightParts[i], 4) = i < 4 ? Scope::kBodyParts[i] : Scope::kRailParts[i - 4];
+        g_sightShown[i] = true; // as the engine makes them
+    }
+    Field<void*>(g_rifle.component, 0x24) = g_state;
+    Field<float>(g_state, 0x10) = 1000.0f;
+    Field<const char*>(g_rifle.entity, 0x14) = "weapons.Primary.M16";
+    Field<uint32_t>(g_rifle.entity, 0x24) = 19;
     const auto SightOf = [&] { return static_cast<int>(g_rifle.values["NightVision.ThermalSight"]); };
     Press();
     assert(SightOf() == 0 && Scope::Prompt() == nullptr && g_shown[1] && !Scope::ThermalSight()); // not bought
@@ -689,6 +730,21 @@ int main(int argc, char** argv) {
     assert(SightOf() == 1 && std::strstr(Scope::Prompt(), "PAS-23") != nullptr && Scope::ThermalSight());
     assert(g_spawned == "NightVision.ThermalSightNato" && g_rifle.Count() == 1 && Near(g_matrix[13] * 100, 15.99f) && Near(g_matrix[14] * 100, 17.96f));
     assert(g_shown[0] && !g_shown[1]);
+    // It looks as its gun does, and brings a rail to one without.
+    bool rail = false;
+    assert(Shown(rail) == 0 && !rail);
+    for (const auto& [left, state] : {std::pair{620.0f, 1}, {300.0f, 2}, {10.0f, 3}}) {
+        g_left = left;
+        Scope::Tick();
+        assert(Shown(rail) == state && !rail);
+    }
+    Field<const char*>(g_rifle.entity, 0x14) = "weapons.Primary.G3KA4";
+    Scope::SetWears(false);
+    Scope::Tick();
+    assert(Shown(rail) == 0 && rail);
+    Scope::SetWears(true);
+    Scope::Tick();
+    assert(Shown(rail) == 3 && rail);
     // Weapon Customization sets the gun up again: put right.
     g_shown[1] = true;
     Scope::Tick();

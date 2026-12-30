@@ -157,6 +157,7 @@ namespace {
     }
     void OnDetection(const FCSE_SettingValue* value, void*) { g_detection = value->asCheckbox; }
     void OnSound(const FCSE_SettingValue* value, void*) { Sound::SetOn(value->asCheckbox); }
+    void OnWear(const FCSE_SettingValue* value, void*) { Scope::SetWears(value->asCheckbox); }
     void OnUnlock(const FCSE_SettingValue* value, void*) { Gear::SetUnlockAll(value->asCheckbox); }
 }
 
@@ -194,6 +195,7 @@ extern "C" __declspec(dllexport) bool FCSE_Load(const FCSE_PluginAPI* api) {
         {"Drop key (while choosing)", FCSE_CHOICE(kDropKey), &OnKey, &g_dropKey, kKeyNames, kCount, 0, 0, nullptr, 0, 0},
         {"Enemies notice night vision", FCSE_CHECKBOX(true), &OnDetection, nullptr, nullptr, 0, 0, 0, nullptr, 0, 0},
         {"Sound effects", FCSE_CHECKBOX(true), &OnSound, nullptr, nullptr, 0, 0, 0, nullptr, 0, 0},
+        {"Thermal sights wear with the gun", FCSE_CHECKBOX(true), &OnWear, nullptr, nullptr, 0, 0, 0, nullptr, 0, 0},
         {"Debug: unlock everything", FCSE_CHECKBOX(false), &OnUnlock, nullptr, nullptr, 0, 0, 0, nullptr, 0, 0},
     };
     api->RegisterSettings("Night Vision", settings, std::size(settings));

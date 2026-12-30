@@ -63,6 +63,13 @@ namespace {
     constexpr ptrdiff_t kParts = 0x30;
     constexpr ptrdiff_t kPartCount = 0x34;
     constexpr ptrdiff_t kPartName = 0x04;
+    // An entity's name, its archetype's: the text, which is inside when it is short, and its length.
+    constexpr ptrdiff_t kNameText = 0x14, kNameLength = 0x24;
+    // What is left of a weapon's reliability, and in its state the most there can be.
+    using ReliabilityFn = float(__fastcall*)(uint8_t* weapon, void* unused);
+    FCSE::Relocation<ReliabilityFn> g_reliability{FCSE::Uplay(0x0012E9F0)};
+    constexpr ptrdiff_t kWeaponState = 0x24;
+    constexpr ptrdiff_t kMostReliability = 0x10;
 
     // CPickupWeapon::Pick, by the picker's proxy, and the inventory's drop, which gives the pickup it made.
     using PickFn = bool(__fastcall*)(uint8_t* pickup, void* unused, uint8_t* picker, uint32_t addOnly);
@@ -77,6 +84,7 @@ namespace {
     std::atomic<bool> g_open{false};
     bool g_keyWas = true;
     std::atomic<const char*> g_prompt{nullptr};
+    std::atomic<bool> g_wears{true};
     // The gun whose holographic sight has been put away for a thermal one.
     uint8_t* g_replaced = nullptr;
 
@@ -147,6 +155,17 @@ namespace {
                    : Module::None;
     }
 
+    // The engine leaves alone what is as it is to be.
+    void ShowPart(uint8_t* entity, uint32_t name, bool visible) {
+        uint8_t* graphic = Player::Component(entity, FCSE::Crc32("CGraphicComponent"));
+        for (uint32_t i = 0; graphic != nullptr && i < Field<uint32_t>(graphic, kPartCount); i++) {
+            const uint8_t* part = Field<uint8_t**>(graphic, kParts)[i];
+            if (part != nullptr && Field<uint32_t>(part, kPartName) == name) {
+                g_showPart(graphic, nullptr, i, visible);
+            }
+        }
+    }
+
     // Puts a gun's holographic sight away, or back: with `thermal` once a frame, as Weapon Customization shows it anew whenever the gun
     // changes. The middle of its window goes to `at`.
     bool Replace(uint8_t* gun, bool thermal, float (&at)[3]) {
@@ -156,15 +175,22 @@ namespace {
                 return false;
             }
         }
-        uint8_t* graphic = Player::Component(gun, FCSE::Crc32("CGraphicComponent"));
-        for (uint32_t i = 0; graphic != nullptr && i < Field<uint32_t>(graphic, kPartCount); i++) {
-            const uint8_t* part = Field<uint8_t**>(graphic, kParts)[i];
-            if (part != nullptr && Field<uint32_t>(part, kPartName) == FCSE::Crc32("HOLO_LOD0")) {
-                g_showPart(graphic, nullptr, i, !thermal);
-            }
-        }
+        ShowPart(gun, FCSE::Crc32("HOLO_LOD0"), !thermal);
         g_replaced = thermal ? gun : nullptr;
         return true;
+    }
+
+    // As worn as its gun, and on a rail where the gun has none.
+    void Dress(uint8_t* sight, uint8_t* weapon, const uint8_t* gun) {
+        const uint8_t* state = Field<const uint8_t*>(weapon, kWeaponState);
+        const float most = state != nullptr ? Field<float>(state, kMostReliability) : 0.0f;
+        const int wear = g_wears && g_reliability && most > 0.0f ? Scope::WearOf(g_reliability(weapon, nullptr) / most) : 0;
+        const uint32_t length = Field<uint32_t>(gun, kNameLength);
+        const bool rail = length < 16 || !Scope::HasRail({Field<const char*>(gun, kNameText), length});
+        for (int i = 0; i < static_cast<int>(std::size(Scope::kBodyParts)); i++) {
+            ShowPart(sight, Scope::kBodyParts[i], i == wear);
+            ShowPart(sight, Scope::kRailParts[i], i == wear && rail);
+        }
     }
 
     void OnInspect(const char*, const void* data, size_t size, void*) {
@@ -263,7 +289,9 @@ namespace {
             TakeOff();
         } else {
             Scope::SetFitted(sight);
-            Scope::ShowModel(gun, sight, at);
+            if (uint8_t* model = Scope::ShowModel(gun, sight, at)) {
+                Dress(model, weapon, gun);
+            }
         }
         g_prompt = !g_open || !owned ? nullptr : on ? SightOf(sight).prompt : "4  Sight: red dot";
     }
@@ -330,5 +358,7 @@ bool NightVision::Scope::ThermalSight() { return IsSight(FittedNow()); }
 bool NightVision::Scope::ThermalOnGun() { return ThermalSight() || FittedNow() == Module::Thermal; }
 
 bool NightVision::Scope::Selecting() { return g_open; }
+
+void NightVision::Scope::SetWears(bool on) { g_wears = on; }
 
 const char* NightVision::Scope::Prompt() { return g_prompt; }

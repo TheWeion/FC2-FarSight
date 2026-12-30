@@ -17,5 +17,7 @@ bool ThermalSight();
 bool ThermalOnGun();
 // Whether Weapon Customization's selector is open, for which the gun is held up.
 bool Selecting();
+// Whether a thermal sight shows how worn its gun is.
+void SetWears(bool on);
 
 }

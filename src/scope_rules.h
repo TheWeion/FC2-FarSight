@@ -66,6 +66,12 @@ constexpr Module SightFor(std::string_view dot) {
     return dot.ends_with("red-dot.png") ? Module::NatoSight : dot.ends_with("green-dot.png") ? Module::SovietSight : Module::None;
 }
 
+// How worn a sight looks by how much of its gun's reliability is left, 0 to 1: 0 looked after to 3 about to fall apart.
+constexpr int WearOf(float left) { return left >= 0.75f ? 0 : left >= 0.5f ? 1 : left >= 0.25f ? 2 : 3; }
+
+// Whether a gun, by its archetype's name, has a rail of its own.
+constexpr bool HasRail(std::string_view gun) { return gun.starts_with("weapons.Primary.M16") || gun.starts_with("weapons.Special.M249"); }
+
 // The round screen in its eyepiece, from the middle of the holographic sight's window, in the gun's model space: so much nearer to the
 // eye, and its radius. art/devices.py has the same figures. Metres.
 inline constexpr float kSightNearer = 0.074f, kSightRadius = 0.0185f;

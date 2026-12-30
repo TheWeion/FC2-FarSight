@@ -23,6 +23,8 @@ game's own `graphics\_textures\cubemap\lens_cubemap.xbt`.
 
 Metres, z up, y the way the device looks, x to the wearer's right. One node, named `BODY`; one part, `BODY`, with
 three levels of detail, drawn up to 6, 22 and 60 m: at most 8,000, 3,050 and 1,280 triangles. No collision is made.
+The two sights have the part once for each of four states of wear, `BODY` to `BODY3`, alike but for the material, `<name>.xbm` to
+`<name>3.xbm`, and the AN/PAS-23 its rail as `RAIL` to `RAIL3` ([scope.md](scope.md)).
 
 Where the origin is:
 

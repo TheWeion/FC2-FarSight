@@ -7,7 +7,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 TAU = 2 * math.pi
-OPTIC, BAND, SWITCH = 0, 1, 2
+OPTIC, BAND, SWITCH, RAIL = range(4)
 
 
 def place(at=(0, 0, 0), axis=(0, 1, 0), turn=0.0):

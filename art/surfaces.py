@@ -26,6 +26,10 @@ SURFACES = {
     "paint_white": dict(base=(206, 202, 190), under=(120, 116, 108), wear=0.3, dust=0.5, shine=0.15, edge=0.2, grain="none", relief=0.0),
     "void": dict(base=(18, 18, 18), under=(18, 18, 18), wear=0.0, dust=0.4, shine=0.04, edge=0.04, grain="none", relief=0.0),
 }
+# What eats into a bare metal as its gun is worn down: iron's rust, light and dark, and the white bloom of aluminium, in patches fewer.
+RUST = {"steel": ((130, 74, 40), (66, 36, 24), 0.0), "anodised": ((158, 155, 146), (120, 117, 110), 0.13), "alloy": ((158, 155, 146), (120, 117, 110), 0.13)}
+# The hard ones, which take a dent; the soft and the brittle do not.
+DENTS = {"polymer": 0.6, "anodised": 1.3, "alloy": 1.3, "steel": 0.7, "olive": 1.6}
 # The laterite of the red roads, and the paler dust that settles.
 SOIL = (131, 78, 47)
 DUST = (166, 122, 84)
@@ -97,13 +101,17 @@ def relief(g, kind, where):
     return None
 
 
-def build(material, name, seed, labels, low):
-    """Fills `material` with a tree whose three outputs, "diffuse", "specular" and "normal", bake.py reads in turn."""
+def build(material, name, seed, labels, low, age=0.0):
+    """Fills `material` with a tree whose three outputs, "diffuse", "specular" and "normal", bake.py reads in turn. `age` is from 0,
+    looked after, to 1, about to fall apart."""
     material.use_nodes = True
     tree = material.node_tree
     tree.nodes.clear()
     g = Graph(tree)
     plate = name.startswith("label")
+    if plate:
+        # Still to be read.
+        age *= 0.35
     s = dict(SURFACES["alloy"], wear=0.45, relief=0.0, grain="none", shine=0.35) if plate else SURFACES[name]
     # Millimetres.
     where = g.node("VectorMath", {0: g.node("TexCoord").outputs["Object"], 1: (1000,) * 3}, operation="MULTIPLY").outputs[0]
@@ -119,13 +127,30 @@ def build(material, name, seed, labels, low):
 
     # Worn: the edges, broken up; and long scratches anywhere hands and kit rub.
     rubbed = g.math("ADD", g.math("MULTIPLY", edge, 1.7), g.math("MULTIPLY", g.math("SUBTRACT", mid, 0.52), 2.0))
-    rubbed = g.step(g.math("ADD", rubbed, g.math("MULTIPLY", g.math("SUBTRACT", small, 0.5), 0.9)), 0.52, 0.72)
+    rubbed = g.step(g.math("ADD", rubbed, g.math("MULTIPLY", g.math("SUBTRACT", small, 0.5), 0.9)), 0.52 - 0.2 * age, 0.72 - 0.2 * age)
     streak = g.node("Mapping", {"Vector": where, "Rotation": (0.4, 0.9, 0.3 + seed), "Scale": (1.3, 0.05, 0.9)}).outputs[0]
-    scratch = g.math("MULTIPLY", g.step(g.noise(streak, 1.0, 2, 0.5), 0.70, 0.735), g.step(mid, 0.5, 0.62))
+    scratch = g.math("MULTIPLY", g.step(g.noise(streak, 1.0, 2, 0.5), 0.70 - 0.08 * age, 0.735 - 0.08 * age), g.step(mid, 0.5 - 0.2 * age, 0.62 - 0.2 * age))
+    if age:
+        # Others across them, deeper.
+        streak = g.node("Mapping", {"Vector": where, "Rotation": (1.1, 0.2, 1.9 + seed), "Scale": (0.05, 1.1, 0.8)}).outputs[0]
+        scratch = g.math("MAXIMUM", scratch, g.step(g.noise(streak, 1.0, 2, 0.5, 5.0), 0.76 - 0.12 * age, 0.78 - 0.12 * age))
     # Paint also comes away in flakes, most where the edges have begun it.
     chips = g.math("ADD", g.noise(where, 0.22, 8, 0.72, 41.0), g.math("MULTIPLY", edge, 0.25))
-    rubbed = g.math("MAXIMUM", rubbed, g.math("MULTIPLY", g.step(chips, 0.635, 0.65), s.get("chips", 0.0)))
-    worn = g.math("MULTIPLY", g.math("MAXIMUM", rubbed, g.math("MULTIPLY", scratch, 0.6)), s["wear"], clamp=True)
+    rubbed = g.math("MAXIMUM", rubbed, g.math("MULTIPLY", g.step(chips, 0.635 - 0.07 * age, 0.65 - 0.07 * age), s.get("chips", 0.0)))
+    worn = g.math("MULTIPLY", g.math("MAXIMUM", rubbed, g.math("MULTIPLY", scratch, 0.6 + 0.4 * age)), s["wear"] + (1 - s["wear"]) * age, clamp=True)
+    # Knocks: a hollow in some cells of a coarse grid, no two as wide.
+    dent = None
+    if age > 0.5 and name in DENTS:
+        cell = g.node("TexVoronoi", {"Vector": where, "Scale": 0.075})
+        some = g.node("SeparateColor", {0: cell.outputs[1]}).outputs
+        dent = g.math("MULTIPLY", g.step(g.math("DIVIDE", cell.outputs[0], g.level(some[1], 0.22, 0.5)), 1.0, 0.1), g.step(some[0], 1.0 - 0.6 * age, 1.02 - 0.6 * age))
+    # Rust starts where the finish has gone and water stands.
+    rust = None
+    if age and name in RUST:
+        light, dark, late = RUST[name]
+        where_from = g.math("ADD", g.noise(where, 0.16, 8, 0.68, 63.0), g.math("ADD", g.math("MULTIPLY", worn, 0.10), g.math("MULTIPLY", gap, 0.14)))
+        start = 0.74 - 0.34 * age + late
+        rust = g.step(where_from, start, start + 0.09)
 
     # Soil packs the corners; dust lies on what faces up and in patches.
     up = g.node("SeparateXYZ", {0: g.node("NewGeometry").outputs["Normal"]}).outputs[2]
@@ -145,6 +170,8 @@ def build(material, name, seed, labels, low):
         base = g.node("MixRGB", {0: 0.55, 1: base, 2: g.node("CombineColor", {i: g.level(height_map, 0.45, 1.12) for i in range(3)}).outputs[0]},
                       blend_type="MULTIPLY").outputs[0]
     colour = g.mix(worn, base, linear(s["under"]))
+    if rust:
+        colour = g.mix(g.math("MULTIPLY", rust, 0.92), colour, g.mix(g.step(g.noise(where, 0.5, 6, 0.7, 77.0), 0.4, 0.62), linear(dark), linear(light)))
     colour = g.mix(g.math("MULTIPLY", settled, 0.55 * s["dust"], clamp=True), colour, linear(DUST))
     dirt = g.math("MULTIPLY", g.math("MAXIMUM", packed, splash), 0.72 * s["dust"], clamp=True)
     colour = g.mix(dirt, colour, linear(SOIL))
@@ -155,12 +182,20 @@ def build(material, name, seed, labels, low):
     dull = g.math("SUBTRACT", 1.0, g.math("MULTIPLY", g.math("MAXIMUM", dirt, g.math("MULTIPLY", settled, 0.6)), 0.85), clamp=True)
     shine = g.math("MULTIPLY", g.level(worn, s["shine"], s["edge"]), g.math("MULTIPLY", dull, g.level(small, 0.7, 1.25)), clamp=True)
     shine = g.math("MULTIPLY", shine, g.level(room, 0.3, 1.0))
+    if rust:
+        shine = g.math("MULTIPLY", shine, g.level(rust, 1.0, 0.12))
 
     normal = g.node("Bevel", {"Radius": 0.0009}, samples=12).outputs[0]
     ground = g.math("MULTIPLY", worn, -0.06)
     if height_map:
         ground = g.math("ADD", ground, g.math("MULTIPLY", height_map, s["relief"]))
     ground = g.math("ADD", ground, g.math("MULTIPLY", dirt, g.math("MULTIPLY", small, 0.25)))
+    if dent:
+        ground = g.math("SUBTRACT", ground, g.math("MULTIPLY", dent, DENTS[name]))
+    if rust:
+        ground = g.math("ADD", ground, g.math("MULTIPLY", rust, g.math("MULTIPLY", small, 0.3)))
+    if age:
+        ground = g.math("SUBTRACT", ground, g.math("MULTIPLY", scratch, 0.08 * age))
     # Millimetres to metres.
     normal = g.node("Bump", {"Height": ground, "Distance": 0.001, "Strength": 1.0, "Normal": normal}).outputs[0]
 

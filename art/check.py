@@ -16,10 +16,12 @@ import render
 import surfaces
 
 
-def show(document, number, textures):
+def show(document, number, textures, state=""):
     """A level of a pack's mesh as a Blender object, shaded as the game's Generic shader reads its maps."""
     points, faces, uvs, normals, kinds, base = [], [], [], [], [], 0
     for g in document["lods"][number]["geometry"]:
+        if document["parts"][g["part"]]["name"] not in (f"BODY{state}_LOD{number}", f"RAIL{state}_LOD{number}"):
+            continue
         count = g["vertex_count"]
         points += np.reshape(g["positions"], (-1, 3)).tolist()
         uvs += np.reshape(g["uvs"], (-1, 2)).tolist()
@@ -82,6 +84,12 @@ def main(back, work, out, names):
             shown = show(read, number, {"body": {c: load(f"{name}_{c}") for c in "dns"}, "lens": {"d": load("lens_d")}})
             shown.name = name
             render.studio_views(shown, out, f"{name}_lod{number}", ("front", "back") if number == 0 else ("front",), 1280 if number == 0 else 640)
+        for state in range(1, bake.states(name)):
+            bpy.ops.wm.read_factory_settings(use_empty=True)
+            bake.gpu()
+            shown = show(read, 0, {"body": {c: load(f"{name}{state}_{c}") for c in "dns"}, "lens": {"d": load("lens_d")}}, state)
+            shown.name = name
+            render.studio_views(shown, out, f"{name}_state{state}", ("front", "back"), 1280)
 
 
 if __name__ == "__main__":
