@@ -65,8 +65,9 @@ inline constexpr std::array<Spec, kDevices> kSpecs = {{
 }};
 constexpr const Spec& SpecOf(Device device) { return kSpecs[static_cast<size_t>(device)]; }
 
-// Which of its buttons and knobs: the modes', or the only one there is; what turns the brightness up; and down, where that is another.
-enum Part : int { kModes, kUp, kDown, kParts };
+// Which of its buttons and knobs: the modes', or the only one there is; what turns the brightness up, and down where that is another;
+// and the button for the mode before, where that is not the modes' knob turned back.
+enum Part : int { kModes, kUp, kDown, kBack, kParts };
 
 // One of them, as art/devices.py has it: a rubber button on top, or a knob on the right side or facing ahead. Metres from between the
 // wearer's eyes: right, ahead, up.
@@ -78,24 +79,31 @@ struct Control {
     float own[3], turned[3];
 };
 constexpr Control ControlOf(Device device, int part = kModes) {
-    if (part != kModes && device == Device::ThermalLow) {
-        return {true, {0.0805f, 0.0383f, 0}, {0.834f, -0.552f, 0}, {0.080f, 0.105f, -0.004f}, {0, 0, -0.415f}};
+    if (part == kUp && device == Device::ThermalLow) {
+        return {true, {0.0805f, 0.0383f, 0}, {0.834f, -0.552f, 0}, {0.080f, 0.105f, -0.004f}, {0, 0, 0.135f}};
     }
     if (part != kModes && device == Device::ThermalHigh) {
-        return part == kUp ? Control{false, {-0.0011f, 0.040f, 0.0294f}, {-0.707f, 0, 0.707f}, {-0.090f, 0.107f, -0.004f}, {1.107f, 0.373f, 0.576f}}
-                           : Control{false, {-0.0011f, 0.057f, 0.0294f}, {-0.707f, 0, 0.707f}, {-0.094f, 0.113f, 0.012f}, {1.107f, 0.373f, 0.576f}};
+        return part == kUp     ? Control{false, {-0.0011f, 0.040f, 0.0294f}, {-0.707f, 0, 0.707f}, {-0.090f, 0.107f, -0.004f}, {1.107f, 0.373f, 0.576f}}
+               : part == kBack ? Control{false, {-0.0011f, 0.057f, 0.0294f}, {-0.707f, 0, 0.707f}, {-0.094f, 0.113f, 0.012f}, {1.107f, 0.373f, 0.576f}}
+                               : Control{false, {-0.0011f, 0.0655f, 0.0294f}, {-0.707f, 0, 0.707f}, {-0.096f, 0.116f, 0.020f}, {1.107f, 0.373f, 0.576f}};
     }
     if (part != kModes && device == Device::Fusion) {
-        return {true, {0.0702f, 0.074f, 0.033f}, {1, 0, 0}, {0.080f, 0.105f, -0.004f}, {0, 0, -1.0f}};
+        return {true, {0.0702f, 0.074f, 0.033f}, {1, 0, 0}, {0.0766f, 0.1022f, 0.0230f}, {0, 0, -0.450f}};
     }
-    return device == Device::ThermalLow    ? Control{false, {0.018f, 0.100f, 0.026f}, {0, -0.158f, 0.987f}, {-0.092f, 0.110f, 0.004f}, {1.15f, 0, 0}}
+    if (part == kBack && device == Device::ThermalLow) {
+        return {false, {0.018f, 0.100f, 0.026f}, {0, -0.158f, 0.987f}, {-0.100f, 0.110f, 0.004f}, {1.15f, 0, 0}};
+    }
+    return device == Device::ThermalLow    ? Control{false, {0.032f, 0.100f, 0.026f}, {0, -0.158f, 0.987f}, {-0.086f, 0.110f, 0.004f}, {1.15f, 0, 0}}
            : device == Device::ThermalHigh ? Control{false, {-0.0011f, 0.0485f, 0.0294f}, {-0.707f, 0, 0.707f}, {-0.092f, 0.110f, 0.004f}, {1.107f, 0.373f, 0.576f}}
-           : device == Device::Gen1        ? Control{true, {0.076f, 0.048f, 0.004f}, {1, 0, 0}, {0.099f, 0.108f, -0.004f}, {0, 0, -1.0f}}
-           : device == Device::Gen2        ? Control{true, {0, 0.064f, -0.017f}, {0, 1, 0}, {0.122f, 0.124f, -0.005f}, {0, 0, -2.571f}}
-           : device == Device::Gen3        ? Control{true, {-0.0475f, 0.091f, 0.002f}, {-0.305f, 0.952f, 0}, {0.083f, 0.105f, -0.004f}, {0, 0, -2.881f}}
-           : device == Device::Gen3Dual    ? Control{true, {0, 0.0865f, 0.017f}, {0, 1, 0}, {0.119f, 0.122f, -0.005f}, {0, 0, -2.571f}}
-                                           : Control{true, {0.072f, 0.078f, 0.006f}, {1, 0, 0}, {0.080f, 0.105f, -0.004f}, {0, 0, -1.0f}};
+           : device == Device::Gen1        ? Control{true, {0.076f, 0.048f, 0.004f}, {1, 0, 0}, {0.099f, 0.108f, -0.004f}, {0, 0, -0.450f}}
+           : device == Device::Gen2        ? Control{true, {0, 0.064f, -0.017f}, {0, 1, 0}, {0.122f, 0.124f, -0.005f}, {0, 0, -2.021f}}
+           : device == Device::Gen3        ? Control{true, {-0.0475f, 0.091f, 0.002f}, {-0.305f, 0.952f, 0}, {0.083f, 0.105f, -0.004f}, {0, 0, -2.331f}}
+           : device == Device::Gen3Dual    ? Control{true, {0, 0.0865f, 0.017f}, {0, 1, 0}, {0.119f, 0.122f, -0.005f}, {0, 0, -2.021f}}
+                                           : Control{true, {0.072f, 0.078f, 0.006f}, {1, 0, 0}, {0.080f, 0.105f, -0.004f}, {0, 0, -0.450f}};
 }
+
+// Which piece of housing it is on, as the wearer sees them: there is one, but the X200xp's brightness is too far from its buttons.
+constexpr int PieceOf(Device device, int part) { return device == Device::ThermalLow && part == kUp; }
 
 // The same of what is on a gun, from its model's own middle: the gain knob on the left of the night vision module, and three keys on
 // top of the others.

@@ -75,7 +75,7 @@ def main(back, work, out, names):
         assert worst["positions"] < 4e-5 and worst["uvs"] < 4e-5 and worst["normals"] < 0.02, worst
         assert read["materials"] == sent["materials"] and [p["name"] for p in read["parts"]] == [p["name"] for p in sent["parts"]]
         print("BACK", name, {k: round(v, 6) for k, v in worst.items()})
-        if name.endswith(("_ground", "_band", "_optic", "_switch", "_mount", "_dial", "_dim", "_rest", "_up", "_down")):
+        if name.endswith(("_ground", "_band", "_optic", "_switch", "_mount", "_dial", "_dim", "_prev", "_rest", "_up", "_down")):
             continue
         for number in (0, 1, 2):
             bpy.ops.wm.read_factory_settings(use_empty=True)

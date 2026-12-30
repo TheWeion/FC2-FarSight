@@ -2,7 +2,8 @@
 turns about its hinge, made of the same pieces as the ones lying down and so with their maps.
 blender -b -P art/worn.py -- <work folder>, with every body in <work folder>/bodies as jackall-cli packs it.
 Writes <name>_band.fc2model and <name>_optic.fc2model there, <name>_switch, what works its picture, and <name>_mount, the piece of housing
-that is on, which the wearer sees; <name>_dial where the brightness has its own, <name>_dim where less of it has another, and <name>_rest where that is on another piece; and
+that is on, which the wearer sees; <name>_dial where the brightness has its own, <name>_dim where less of it has another, <name>_prev for the mode before, and <name>_rest where the
+brightness is on another piece; and
 src/worn_data.h."""
 import json
 import math
@@ -21,7 +22,7 @@ from mathutils.bvhtree import BVHTree
 
 import devices
 import export
-from kit import BAND, DOWN, OPTIC, SWITCH, UP, Kit
+from kit import BACK, BAND, DOWN, OPTIC, SWITCH, UP, Kit
 
 HEADER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "worn_data.h")
 HEADS = ("andrehyppolite", "frankbilders", "hakimechebbi", "josipidromeno", "martyalencar", "paulferenc", "quarbani", "warrenclyde", "xianyongbai")
@@ -37,10 +38,10 @@ STOWED = {"pnv57e": (112, (0, 0, 0)), "pvs5": (17, (0, 3, 3)), "pvs7": (112, (0,
           "thermal160": (112, (0, 0, 0)), "thermal320": (112, (0, 0, 0)), "psq20": (112, (0, 0, 0))}
 MONOCULARS = ("thermal160", "thermal320", "psq20")
 # How much of the housing about its button or knob the wearer sees as he works it: in the kit's millimetres, from one corner to another.
-MOUNTS = {"thermal160": ((-50, 87, 10), (12, 122, 28)), "thermal320": ((-60, 34, 14), (-4, 63, 34)), "psq20": ((27, 65, -20), (44, 91, 44)),
-          "pnv57e": ((60, 32, -14), (80, 64, 22)), "pvs5": ((-16, 47, -34), (16, 68, 2)), "pvs7": ((-60, 64, -14), (-27, 83, 18)),
-          "pvs15": ((-13, 71, 9), (13, 92, 34))}
-RESTS = {"thermal160": ((27, 30, -17), (57, 61, 17))}
+MOUNTS = {"thermal160": ((-50, 87, 6), (9, 122, 28)), "thermal320": ((-60, 32, 10), (-4, 74, 36)), "psq20": ((21, 63, -9), (44, 92, 46)),
+          "pnv57e": ((57, 34, -12), (80, 63, 24)), "pvs5": ((-15, 43, -34), (15, 55, 3)), "pvs7": ((-60, 68, -14), (-33, 84, 18)),
+          "pvs15": ((-14, 67, 2), (14, 80, 35))}
+RESTS = {"thermal160": ((27, 28, -17), (57, 61, 17))}
 BROW, BEND = 66.0, 0.0085
 # How deep the forehead sits in the plate's cushion, where it comes furthest.
 PRESSED = 4.0
@@ -249,6 +250,43 @@ def pieces(name, kit):
     return shown
 
 
+def cut(bm, low, high):
+    """Leaves the block between two corners, and closes it where that cuts it with the surface of its largest side."""
+    chart = bm.loops.layers.uv["UVMap"]
+    for corner, way in ((low, -1), (high, 1)):
+        for i in range(3):
+            out = Vector([way * (i == j) for j in range(3)])
+            made = bmesh.ops.bisect_plane(bm, geom=[*bm.verts, *bm.edges, *bm.faces], plane_co=corner, plane_no=out, clear_outer=True)
+            bm.normal_update()
+            open_ = {e for e in made["geom_cut"] if isinstance(e, bmesh.types.BMEdge) and len(e.link_faces) == 1}
+            while open_:
+                # Round it, and straight across where what is hidden was left out.
+                edge = open_.pop()
+                ring = [*edge.verts]
+                for _ in range(2):
+                    while following := next((e for e in ring[-1].link_edges if e in open_), None):
+                        open_.discard(following)
+                        ring.append(following.other_vert(ring[-1]))
+                    ring.reverse()
+                ring = list(dict.fromkeys(ring))
+                area = sum(((ring[k - 1].co - ring[0].co).cross(v.co - ring[0].co) for k, v in enumerate(ring)), Vector())
+                if len(ring) < 3 or area.length < 8.0:
+                    continue
+                like = max((f for f in bm.faces if not f.material_index), key=lambda f: f.calc_area())
+                try:
+                    cap = bm.faces.new(ring if area.dot(out) > 0 else ring[::-1])
+                except ValueError:
+                    continue
+                # Within that side's own piece of the map.
+                cap.material_index = 0
+                middle, side = sum((v.co for v in cap.verts), Vector()) / len(cap.verts), Vector([float(j == (i + 1) % 3) for j in range(3)])
+                far = max((v.co - middle).length for v in cap.verts)
+                a, b, c = (like.loops[k][chart].uv for k in (0, len(like.loops) // 3, 2 * len(like.loops) // 3))
+                for loop in cap.loops:
+                    at = (loop.vert.co - middle) / far
+                    loop[chart].uv = (a + b + c) / 3 + (b - a) * (0.3 * at.dot(side)) + (c - a) * (0.3 * at.dot(out.cross(side)))
+
+
 def shape(name, work, fit):
     """The two meshes, in metres in a device's axes, wearing the maps of the one lying down."""
     lying = devices.make(name)
@@ -274,7 +312,7 @@ def shape(name, work, fit):
     known = np.array(sorted(maps))
     made, bare = {}, 0
     stems = [(BAND, "band"), (OPTIC, "optic"), (SWITCH, "switch"), (OPTIC, "mount")]
-    stems += [(UP, "dial")] * (UP in shown) + [(DOWN, "dim")] * (DOWN in shown) + [(OPTIC, "rest")] * (name in RESTS)
+    stems += [(UP, "dial")] * (UP in shown) + [(DOWN, "dim")] * (DOWN in shown) + [(BACK, "prev")] * (BACK in shown) + [(OPTIC, "rest")] * (name in RESTS)
     boxes = {"mount": MOUNTS, "rest": RESTS}
     for part, stem in stems:
         bm = kit.bm.copy()
@@ -291,10 +329,7 @@ def shape(name, work, fit):
             for i, loop in enumerate(face.loops):
                 loop[chart].uv = here[i % len(here)]
         if stem in boxes:
-            for corner, way in zip(boxes[stem][name], (-1, 1)):
-                for i in range(3):
-                    at, out = Vector(corner) + Vector((fit.aside, 0, 0)), Vector([way * (i == j) for j in range(3)])
-                    bmesh.ops.bisect_plane(bm, geom=[*bm.verts, *bm.edges, *bm.faces], plane_co=at, plane_no=out, clear_outer=True)
+            cut(bm, *(Vector(corner) + Vector((fit.aside, 0, 0)) for corner in boxes[stem][name]))
         for edge in bm.edges:
             if len(edge.link_faces) == 2 and (edge.calc_face_angle(0) > math.radians(38) or edge.link_faces[0].material_index != edge.link_faces[1].material_index):
                 edge.smooth = False

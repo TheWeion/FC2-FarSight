@@ -15,17 +15,18 @@ namespace {
         uint8_t entity[4] = {};
         bool loaded = false;
     };
-    Slot g_slots[12];
+    Slot g_slots[14];
     uint8_t g_playerEntity[4], g_pawn[0x20], g_data[0x600], g_graphic[0x40], g_model[0x40], g_helper[0x20], g_geometry[0x20];
     uint8_t* g_pawnNow = g_pawn;
     uint8_t* g_models[2] = {nullptr, g_model};
     size_t Index(const Attachment* attachment) {
-        const Attachment* const all[] = {&g_band, &g_optic, &g_control[0], &g_own[0], &g_ownControl[0], &g_heldBand, &g_heldOptic, &g_control[1], &g_own[1], &g_ownControl[1], &g_control[2], &g_ownControl[2]};
+        const Attachment* const all[] = {&g_band, &g_optic, &g_control[0], &g_own[0], &g_ownControl[0], &g_heldBand, &g_heldOptic, &g_control[1], &g_own[1], &g_ownControl[1], &g_control[2], &g_ownControl[2], &g_control[3], &g_ownControl[3]};
         return static_cast<size_t>(std::find(std::begin(all), std::end(all), attachment) - std::begin(all));
     }
     Slot& Of(const uint8_t* entity) {
         return *std::find_if(std::begin(g_slots), std::end(g_slots), [&](const Slot& slot) { return slot.entity == entity; });
     }
+    bool g_near = true;
     void View(bool own) { Field<uint8_t>(g_data, Player::kEffectiveFlags) = own ? Player::kFirstPerson : 0; }
 }
 
@@ -34,6 +35,7 @@ Attachment::Attachment() = default;
 bool Attachment::Install() { return true; }
 void Attachment::Forget() { g_slots[Index(this)] = {}; }
 const uint8_t* Attachment::Binding() const { return nullptr; }
+bool Attachment::Near(uint8_t*) { return g_near; }
 uint8_t* Attachment::Entity() const { return g_slots[Index(this)].loaded ? g_slots[Index(this)].entity : nullptr; }
 void Attachment::SetVisible(uint8_t* entity, bool visible) { Of(entity).visible = visible; }
 void Attachment::DrawAs(uint8_t*, uint8_t* entity) { Of(entity).visible = true; }
@@ -43,7 +45,7 @@ uint8_t* Attachment::Show(uint8_t* parent, const char* archetype, uint32_t bone,
         slot = {};
         return nullptr;
     }
-    assert(bone == (Index(this) < 3 || Index(this) == 7 || Index(this) == 10 ? FCSE::Crc32("Head") : FCSE::Crc32("Camera")));
+    assert(bone == (Index(this) < 3 || Index(this) == 7 || Index(this) == 10 || Index(this) == 12 ? FCSE::Crc32("Head") : FCSE::Crc32("Camera")));
     slot.loaded = slot.archetype == archetype; // the frame after it is asked for
     slot.visible &= slot.loaded;
     slot.archetype = archetype;
@@ -145,6 +147,28 @@ int main() {
     controls.press = 0.5f;
     update(Device::ThermalHigh, 1.0f);
     assert(g_slots[11].place[0] != dim && g_slots[9].place[0] == bright);
+    // And both thermals one for the mode before, which goes in alone, on the piece their other is on.
+    for (const auto& [device, name] : {std::pair{Device::ThermalHigh, "NightVision.Worn_thermal320_prev"}, std::pair{Device::ThermalLow, "NightVision.Worn_thermal160_prev"}}) {
+        controls.part = kBack;
+        controls.press = 0.0f;
+        update(device, 1.0f);
+        update(device, 1.0f);
+        assert(g_slots[13].archetype == std::string(name) && g_slots[13].visible && g_slots[4].visible && g_slots[3].visible);
+        const float was[] = {g_slots[13].place[0], g_slots[13].place[2], g_slots[4].place[0], g_slots[4].place[2]};
+        controls.press = 0.5f;
+        update(device, 1.0f);
+        assert((g_slots[13].place[0] != was[0] || g_slots[13].place[2] != was[1]) && g_slots[4].place[0] == was[2] && g_slots[4].place[2] == was[3]);
+    }
+    // The PSQ-20's housing is where it was, whichever of its two knobs he is at.
+    controls.press = 0.0f;
+    controls.part = kModes;
+    update(Device::Fusion, 1.0f);
+    update(Device::Fusion, 1.0f);
+    const Slot mount = g_slots[3];
+    controls.part = kUp;
+    update(Device::Fusion, 1.0f);
+    assert(std::equal(std::begin(mount.place), std::end(mount.place), g_slots[3].place, [](float a, float b) { return std::fabs(a - b) < 0.001f; }) &&
+           std::equal(std::begin(mount.ahead), std::end(mount.ahead), g_slots[3].ahead));
     controls.part = kModes;
     controls.across = controls.press = 0.0f;
     update(Device::Gen3, 1.0f);

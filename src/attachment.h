@@ -31,6 +31,8 @@ public:
     static void SetVisible(uint8_t* entity, bool visible);
     // Drawn when and as its parent is: hidden with it, and close to the eye in the same viewports.
     static void DrawAs(uint8_t* parent, uint8_t* entity);
+    // Whether it is drawn close to the eye in any, as a gun in his hands is, and not with the world.
+    static bool Near(uint8_t* entity);
     // The engine's, as it tells a graphic component what the world's floats leave out of its place.
     void Settle(const uint8_t* graphic);
 

@@ -3,7 +3,7 @@ import math
 
 from mathutils import Matrix, Vector
 
-from kit import BAND, DOWN, OPTIC, RAIL, SWITCH, TAU, UP, Kit, oval, place, smooth
+from kit import BACK, BAND, DOWN, OPTIC, RAIL, SWITCH, TAU, UP, Kit, oval, place, smooth
 
 # Cells of the lens texture.
 GREEN, AMBER, GERMANIUM, INFRARED = range(4)
@@ -431,7 +431,7 @@ def thermal160(k):
     # Buttons at the back of the top.
     k.slab(oval(44, 15, 3, 24), 0, 1.6, "rubber", place((0, 101, 21.6), (0, -0.16, 1)), 0.7)
     for x in (-14, 0, 14):
-        k.part = SWITCH if x == -14 else OPTIC
+        k.part = {-14: BACK, 0: SWITCH, 14: OPTIC}[x]
         k.lathe([(0, 4), (3, 4), (3.8, 3.2)], "rubber", place((x, 101, 22), (0, -0.16, 1)), 14)
     # The dial that switches it on and turns its display up, on the side toward the wearer at the end of the body.
     dial = place((41.3, 43, 0), (0.83, -0.55, 0))
@@ -483,12 +483,12 @@ def thermal320(k):
     k.lathe([(29, 21), (24, 21), (23, 24), (20, 25), (18.6, 22), (16, 22), (14.6, 25.6), (11.6, 26.4), (10.2, 23), (7.6, 23), (6, 27), (0, 29.4),
              (-0.8, 28.4), (6, 24.6), (12, 19), (17, 18)], "rubber", place(), 28)
     k.lens(17.9, 16.8, AMBER, place(), facing=-1, bulge=0.1)
-    # Its three keys in a row on the upper left: the sun for the brightness nearest the eye, the half-dark screen for the polarity, and
-    # a low sun to darken it, where the real one has a magnifier for a zoom that is left out.
+    # Its keys in a row on the upper left: the sun for the brightness nearest the eye and the half-dark screen for the next polarity, and
+    # the other way round one for the last, where the real one has a magnifier for a zoom that is left out, and a low sun to darken it.
     half = math.sqrt(0.5)
     keys = Matrix(((0, -half, half, -31), (1, 0, 0, 48.5), (0, half, half, 27.3), (0, 0, 0, 1)))
-    k.slab(oval(28, 13, 6, 28), -1, 0.9, "anodised", keys, 0.5)
-    for part, along in ((UP, -8.5), (SWITCH, 0), (DOWN, 8.5)):
+    k.slab(oval(36.5, 13, 6, 28, 4.25), -1, 0.9, "anodised", keys, 0.5)
+    for part, along in ((UP, -8.5), (SWITCH, 0), (BACK, 8.5), (DOWN, 17)):
         k.part = part
         key = keys @ Matrix.Translation((along, 0, 0))
         k.slab(oval(7.2, 8.8, 6, 20), 0.5, 3, "rubber", key, 0.6)
@@ -498,11 +498,12 @@ def thermal320(k):
             k.lathe([(2.8, 1.2), (3.3, 1.2)], "paint_white", key, 10)
             mark(4.4, 0.5)
             mark(0.5, 4.4)
-        elif part == SWITCH:
-            mark(1.6, 3.4, -0.8)
-            mark(0.5, 3.4, 1.6)
+        elif part != DOWN:
+            way = 1 if part == SWITCH else -1
+            mark(1.6, 3.4, -0.8 * way)
+            mark(0.5, 3.4, 1.6 * way)
             for z in (-1.5, 1.5):
-                mark(1.6, 0.5, 0.7, z)
+                mark(1.6, 0.5, 0.7 * way, z)
         else:
             k.lathe([(2.8, 0.9), (3.3, 0.9)], "paint_white", key, 10)
             for x, z in ((-1.7, 0), (1.7, 0), (0, -1.7), (0, 1.7)):
@@ -531,7 +532,7 @@ def psq20(k):
     beside(k)
     k.loft([(36, oval(46, 48, 3, 44)), (38, oval(51, 54, 3, 44, 0, 2)), (52, oval(58, 80, 3.2, 44, 0, 14)), (60, oval(60, 88, 3.4, 44, 0, 18)),
             (86, oval(60, 88, 3.4, 44, 0, 18)), (92, oval(54, 82, 3.4, 44, 0, 18))], "polymer")
-    k.loft([(64, oval(62, 90, 3.4, 44, 0, 18)), (65, oval(63, 91, 3.4, 44, 0, 18)), (70, oval(63, 91, 3.4, 44, 0, 18)), (71, oval(62, 90, 3.4, 44, 0, 18))],
+    k.loft([(63.8, oval(59.6, 87.6, 3.4, 44, 0, 18)), (65, oval(63, 91, 3.4, 44, 0, 18)), (70, oval(63, 91, 3.4, 44, 0, 18)), (71.2, oval(59.6, 87.6, 3.4, 44, 0, 18))],
            "anodised")
     objective(k, 0, 0, 91, 23, GREEN, 15, 20, 19)
     # The thermal window above.

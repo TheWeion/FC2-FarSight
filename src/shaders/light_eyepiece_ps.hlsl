@@ -11,7 +11,7 @@ float4 box : register(c8);    // half the picture's own size, in radii; how far 
 float4 stage : register(c13);  // 1 for a display, which moves with the housing; through a tube the world stays where it is
 float4 middle : register(c14);
 float4 slow : register(c16);  // how far into bullet time, and the pulse as it starts
-float4 work : register(c17);  // where the hand is at the button or knob, in heights from the middle; how much is seen there
+float4 work : register(c17);  // where the hand is at the button or knob, in heights from the middle; how much is seen there, how far round it
 sampler2D scene : register(s0);
 sampler2D picture : register(s1);
 sampler2D around : register(s2);
@@ -81,7 +81,7 @@ float4 main(float2 uv : TEXCOORD0) : COLOR
     colour += spill / 7.0 * eye.w * dark * (0.05 * exp(-14.0 * beyond) + 0.012 * exp(-3.0 * beyond));
 
     // Past the housing, the world by the naked eye, out of focus.
-    float2 hand = (place - work.xy) / 0.3;
+    float2 hand = (place - work.xy) / work.w;
     float pool = exp(-dot(hand, hand));
     float soft = box.z * (1.0 - 0.7 * pool * step(0.001, work.z));
     float3 past = 0.0;

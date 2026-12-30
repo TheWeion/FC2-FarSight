@@ -3,6 +3,7 @@
 #include "handling.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace NightVision {
 
@@ -199,8 +200,13 @@ Controls::Event Controls::Tick(float seconds, const Keys& keys, uint32_t carried
     const bool there = Wanted();
     const bool wanted = moving || there || seated < 1.0f;
     const auto bagged = [](Device device) { return 1.0f + kRummage / HandlingOf(device).stow; };
-    // From one of them to another it goes by the housing.
+    // From one of them to another it goes by the housing, but from key to key a finger slides.
     const int to = pressing && press <= 0.0f ? PartOf(wearing, next) : part;
+    if (to != part && across > 0.0f && reach > 0.0f && slid >= 1.0f && !ControlOf(wearing, part).knob && !ControlOf(wearing, to).knob) {
+        from = std::exchange(part, to);
+        slid = 0.0f;
+    }
+    slid = reach > 0.0f && across > 0.0f ? std::min(slid + moved / kSlide, 1.0f) : 1.0f;
     if (reach <= 0.0f) {
         going = -1.0f;
         latched = 0.0f;
@@ -219,7 +225,7 @@ Controls::Event Controls::Tick(float seconds, const Keys& keys, uint32_t carried
         across = std::clamp(across + (there && to == part ? moved : -moved) / kAcross, 0.0f, 1.0f);
     }
     part = across <= 0.0f ? to : part;
-    if (reach >= 1.0f && pressing && across >= 1.0f) {
+    if (reach >= 1.0f && pressing && across >= 1.0f && slid >= 1.0f) {
         if (Work(moved, keys.holding, modes)) {
             if (!IsBrightness(way)) {
                 StepPicture(SpecOf(wearing), way, mode, palette);

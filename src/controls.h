@@ -24,10 +24,13 @@ struct Keys {
 // What a way is multiplied by when it is not to another mode but to a darker or a brighter picture.
 constexpr int kBright = 2;
 constexpr bool IsBrightness(int way) { return way == kBright || way == -kBright; }
-// What works it on each: a tube has one knob and no modes, thermal goggles have another knob for more and less or two keys, and what is on
-// a gun two keys.
+// What works it on each: a tube has one knob and no modes, thermal goggles have another knob for more and less or two keys, and two
+// buttons or one knob for the modes, and what is on a gun two keys.
 constexpr int PartOf(Device device, int way) {
-    return !IsBrightness(way) || device == kNone || (SpecOf(device).modes & Has(Mode::Thermal)) == 0 ? kModes : way > 0 || device != Device::ThermalHigh ? kUp : kDown;
+    if (!IsBrightness(way)) {
+        return way < 0 && (device == Device::ThermalLow || device == Device::ThermalHigh) ? kBack : kModes;
+    }
+    return device == kNone || (SpecOf(device).modes & Has(Mode::Thermal)) == 0 ? kModes : way > 0 || device != Device::ThermalHigh ? kUp : kDown;
 }
 constexpr int PartOf(Module module, int way) { return !IsBrightness(way) || module == Module::NightVision ? kModes : way > 0 ? kUp : kDown; }
 
@@ -36,6 +39,7 @@ struct Turning {
     static constexpr int kGains = 3;
     static constexpr float kPress = 0.36f;    // seconds to press or turn it once
     static constexpr float kStay = 0.5f;      // seconds from a key going down in which the hand waits there for the next one
+    static constexpr float kSlide = 0.16f;    // and to slide a finger from one key to another
 
     bool pressing = false;   // it is to be pressed or turned
     bool again = false;      // not by a press of the key, but because that is still held
@@ -44,6 +48,8 @@ struct Turning {
     int next = 1;            // and that of the one after it, by the key pressed last
     float stay = 0.0f;       // what is left of those seconds
     int part = kModes;       // the one the hand is at
+    int from = kModes;       // the key it was at before, and how far it is on its way from there
+    float slid = 1.0f;
     int pressed[kParts] = {}; // how many there have been of each, those back taken off, for where a knob has got to
     int gain = 1;            // the brightness: 0 low, 1 as it comes, 2 high
 
@@ -104,12 +110,9 @@ private:
 // The module or thermal sight on the gun, whose own button or knob the hand goes to off the gun. A thermal one has white hot and black
 // hot, a tube no modes.
 struct SightControls : Turning {
-    static constexpr float kReach = 0.4f;  // seconds for the hand to get there, and back
-    static constexpr float kSlide = 0.16f; // and from one key to another
+    static constexpr float kReach = 0.4f; // seconds for the hand to get there, and back
 
     float reach = 0.0f, waited = 0.0f; // as Controls has them
-    int from = kModes;                 // the key it was at before, and how far it is on its way from there
-    float slid = 1.0f;
     Palette palette = Palette::WhiteHot;
 
     // One frame. True as the picture changes.

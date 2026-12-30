@@ -7,7 +7,8 @@
 
 // The goggles on his head, which tests/worn.cpp and tests/arm.cpp have.
 bool NightVision::Worn::Eyes(const uint8_t*, Device, float (&)[16], ArmPose::Housing&) { return false; }
-std::array<const uint8_t*, 7> NightVision::Worn::OwnBindings() { return {}; }
+std::array<const uint8_t*, 8> NightVision::Worn::OwnBindings() { return {}; }
+float NightVision::Worn::Wide() { return 0.0f; }
 
 namespace {
     // Spine and camera, then each arm: three limbs and five fingers of three.

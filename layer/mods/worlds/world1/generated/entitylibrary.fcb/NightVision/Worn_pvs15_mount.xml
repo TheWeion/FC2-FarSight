@@ -30,8 +30,8 @@
             <value name="hidDescriptor" type="Rml">
               <hidDescriptor>
                 <component class="GraphicComponent" version="2" detail="0">
-                  <object index="0" boneName="BODY_LOD0" bboxMin="-0.013001,0.188543,0.116825" bboxMax="0.013001,0.201483,0.14182" />
-                  <resource fileName="graphics\objects\nightvision\pvs15\pvs15_mount.xbg" bboxMin="-0.013001,0.188543,0.116825" bboxMax="0.013001,0.201483,0.14182" />
+                  <object index="0" boneName="BODY_LOD0" bboxMin="-0.014008,0.184545,0.109806" bboxMax="0.014008,0.197546,0.142827" />
+                  <resource fileName="graphics\objects\nightvision\pvs15\pvs15_mount.xbg" bboxMin="-0.014008,0.184545,0.109806" bboxMax="0.014008,0.197546,0.142827" />
                   <skeleton name="BODY" pos="0,0,0" rot="1,-0,-0,-0" />
                 </component>
               </hidDescriptor>

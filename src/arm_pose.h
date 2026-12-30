@@ -236,9 +236,13 @@ inline constexpr Hand kPress = {{{0, 0.30f, 0.30f}, {0.60f, 0.96f, 0.74f}, {0.46
 // How far straight off a key the finger waits. It keeps its shape: bent on its own it would sweep over the next key, which is as near
 // as a finger is wide.
 inline constexpr float kOffKey = 0.007f;
+inline constexpr float kRound = 0.08f;
 // A knob between the thumb and two fingers.
-inline constexpr Hand kPinch = {{{0, 0.03f, 0.04f}, {0.52f, 0.82f, 0.62f}, {0.66f, 0.84f, 0.56f}, {0.92f, 0.94f, 0.52f}, {1.10f, 1.02f, 0.54f}},
-                                {0, 0.10f, 0.02f, -0.02f, -0.05f}, {1.56f, 0.56f, 0.01f}};
+inline constexpr Hand kPinch = {{{0, 0.186f, 0.117f}, {0.542f, 0.795f, 0.581f}, {0.610f, 0.921f, 0.625f}, {0.923f, 0.928f, 0.516f}, {1.10f, 1.017f, 0.545f}},
+                                {0, 0.053f, 0.02f, -0.02f, -0.05f}, {1.654f, 0.489f, 0.262f}};
+// The hand about it, in the knob's axes, which run out of what it is on, ahead and up: arched over it with the palm to that, so that
+// nothing but the two tips is nearer than a second knob is high. Fitted to the game's own hand.
+inline constexpr Vec kPinchFingers{-0.007f, 0.050f, 0.999f}, kPinchPalm{-1.0f, 0.027f, -0.009f}, kPinchWrist{0.0714f, -0.0428f, -0.1228f};
 constexpr Hand Mix(const Hand& a, const Hand& b, float t) {
     Hand hand = {};
     for (int d = 0; d < 5; d++) {
@@ -403,23 +407,18 @@ Goal ToGoggles(const Arm& arm, const float* camera, const Motion& motion, Vec wr
     const Turn swing = About(Row(camera, 0), up), give = About(Row(camera, 0), how.gives * up);
     const Vec side = on.side + how.at - on.hinge;
     const Vec housing = Row(camera, 3) + view(on.hinge.x, on.hinge.y, on.hinge.z) + swing(view(side.x, side.y, side.z));
-    // At the button the hand lies along the housing's left side with a finger over the top. The knob is on the right, so there it
-    // comes round the front from below, thumb and finger either side of it.
+    // At the button the hand lies along the housing's left side with a finger over the top. A knob it has
+    // between thumb and finger.
     const Vec control = Row(camera, 3) + view(motion.control.x, motion.control.y, motion.control.z);
     const Turn lies = About(Unit(view(motion.turned.x, motion.turned.y, motion.turned.z), {1, 0, 0}), Length(motion.turned));
-    Vec fingersTo = Unit(Mix(give(as(how.fingers)), lies(motion.knob ? view(0.35f, -0.71f, 0.61f) : view(0.42f, 0.40f, 0.81f)), over), {0, 0, 1});
-    const Vec facing = Mix(give(as(how.palm)), lies(motion.knob ? view(-0.79f, -0.58f, -0.22f) : view(0.86f, -0.42f, -0.10f)), over);
+    Vec fingersTo = Unit(Mix(give(as(how.fingers)), lies(motion.knob ? as(kPinchFingers) : view(0.42f, 0.40f, 0.81f)), over), {0, 0, 1});
+    const Vec facing = Mix(give(as(how.palm)), lies(motion.knob ? as(kPinchPalm) : view(0.86f, -0.42f, -0.10f)), over);
     Vec palmTo = Unit(facing - fingersTo * Dot(facing, fingersTo), {1, 0, 0});
     // From the wrist, what is gripped lies along the fingers and off the palm; a fingertip's place is measured off the hand so laid.
     const Vec atHousing = housing - fingersTo * 0.095f - palmTo * 0.040f;
-    const Vec atControl = control + lies(motion.knob ? view(0.025f, 0.097f, -0.098f) : view(-0.092f, 0.011f, -0.104f));
-    Vec grip = Mix(atHousing, atControl, over);
-    if (motion.knob) {
-        const Turn round = About(lies(Row(camera, 0)), (0.5f * kDetent - 0.45f) * over);
-        fingersTo = round(fingersTo);
-        palmTo = round(palmTo);
-        grip = turned(round, grip, control);
-    }
+    const Vec atControl = control + lies(motion.knob ? as(kPinchWrist) : view(-0.092f, 0.011f, -0.104f));
+    // On the way over to a knob it goes round the housing and comes to it from outside.
+    Vec grip = Mix(atHousing, atControl, over) + as(motion.out) * (motion.knob ? 4.0f * kRound * over * (1.0f - over) : 0.0f);
     // The catch is worked by a twist of the wrist, and what is down is set before the eyes and let be.
     const float kept = 1.0f - over, set = std::sin(3.1415927f * std::clamp(motion.seated, 0.0f, 1.0f)) * kept;
     const float caught = std::sin(3.1415927f * std::clamp(motion.latched, 0.0f, 1.0f)) * kept;
@@ -434,6 +433,16 @@ Goal ToGoggles(const Arm& arm, const float* camera, const Motion& motion, Vec wr
     palmTo = all(palmTo);
     Goal goal;
     goal.elbow = Row(camera, 0) * -0.62f + Vec{0, 0, -0.78f} + Row(camera, 1) * 0.10f;
+    // A knob is round, and taken hold of from the side the arm comes from.
+    for (int i = 0; motion.knob && i < 4; i++) {
+        const Vec axis = lies(Row(camera, 0));
+        const Crook crook = CrookOf(arm, {grip, {}, goal.elbow, 1.0f}, bone);
+        const Vec fore = Unit(crook.to - crook.bend, fingersTo);
+        const Turn round = About(axis, std::atan2(Dot(axis, Cross(fingersTo, fore)), Dot(fingersTo, fore) - Dot(fingersTo, axis) * Dot(fore, axis)) * over);
+        fingersTo = round(fingersTo);
+        palmTo = round(palmTo);
+        grip = turned(round, grip, touch);
+    }
     // The hand turns about what it touches until its wrist is not bent too far: past that the skin is dragged through a watch, and how
     // far a control lies ahead differs with each gun.
     const Crook at = CrookOf(arm, {grip, {}, goal.elbow, 1.0f}, bone);

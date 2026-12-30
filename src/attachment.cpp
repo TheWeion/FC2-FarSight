@@ -316,6 +316,11 @@ void Attachment::SetVisible(uint8_t* entity, bool visible) {
     }
 }
 
+bool Attachment::Near(uint8_t* entity) {
+    const uint8_t* graphic = GraphicOf(entity);
+    return graphic == nullptr || Field<uint32_t>(graphic, kNear) != 0;
+}
+
 void Attachment::DrawAs(uint8_t* parent, uint8_t* entity) {
     const uint8_t* from = GraphicOf(parent);
     uint8_t* to = GraphicOf(entity);

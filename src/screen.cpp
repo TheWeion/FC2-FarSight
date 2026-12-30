@@ -90,7 +90,7 @@ namespace {
         Float4 middle;   // the picture's middle in heights from the screen's, and its radius
         Float4 lens;     // a scope's with a module's picture in it, seen through the goggles: its middle likewise, its radius
         Float4 slow;     // how far into bullet time, and the pulse as it starts
-        Float4 work;     // where the hand is at the button or knob, in heights from the middle; and how much is seen there
+        Float4 work;     // where the hand is at the button or knob, in heights from the middle; how much is seen there, and how far round it
     } g_constants;
 
     // The render thread's, made on first use and let go as the device resets.
@@ -876,7 +876,7 @@ namespace {
         // shortcut: as the game's own field of view, 60 degrees high, has it; another moves the light by a little.
         const Control control = ControlOf(look.device, look.part);
         const float scale = 0.866f / control.own[1];
-        g_constants.work = {control.own[0] * scale, -control.own[2] * scale, 0.7f * Smooth(look.working)};
+        g_constants.work = {control.own[0] * scale, -control.own[2] * scale, 0.7f * Smooth(look.working), look.distant ? 0.12f : 0.3f};
         if (Through()) {
             const float height = static_cast<float>(desc.Height);
             g_constants.lens = {(g_lens.x - 0.5f * static_cast<float>(desc.Width)) / height, g_lens.y / height - 0.5f, g_lens.radius / height};
@@ -901,7 +901,8 @@ namespace {
         g_constants.power[0] *= Brightness(look.sightGain, thermal);
         g_constants.centre = {x, y, 0.0f, radius};
         g_constants.eye = {1.0f, 0.015f, 1.0f, 0.0f};
-        g_constants.slow = g_constants.work = {};
+        g_constants.slow = {};
+        g_constants.work = {0.0f, 0.0f, 0.0f, 1.0f};
         // The scope's own glass bows the picture and is round: the core's picture fills it.
         g_constants.optics[1] = 0.0f;
         g_constants.box = {9.0f, 9.0f, 0.0f, 9.0f};

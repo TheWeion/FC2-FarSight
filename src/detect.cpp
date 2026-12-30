@@ -4,6 +4,7 @@
 
 #include "detect_model.h"
 #include "engine.h"
+#include "player.h"
 
 #include <atomic>
 #include <cstring>
@@ -21,17 +22,6 @@ namespace {
     // CSensorySystemKB::GetKBEntryForEntity: what a soldier knows of a target.
     using KnowledgeFn = bool(__fastcall*)(void* knowledge, void* unused, const uint32_t* id, uint8_t** entry);
     FCSE::Relocation<KnowledgeFn> g_knowledge{FCSE::Uplay(0x00A235C0)};
-    // The local player's CTerminal, its active camera, and the scene camera of that.
-    using TerminalFn = uint8_t*(__cdecl*)();
-    using CameraFn = uint8_t*(__fastcall*)(void* object, void* unused);
-    FCSE::Relocation<TerminalFn> g_terminal{FCSE::Uplay(0x00831870)};
-    FCSE::Relocation<CameraFn> g_camera{FCSE::Uplay(0x0057C1B0)};
-    FCSE::Relocation<CameraFn> g_sceneCamera{FCSE::Uplay(0x00504CE0)};
-
-    constexpr ptrdiff_t kTerminalPlayer = 0x04;
-    constexpr ptrdiff_t kPlayerProxy = 0x08;
-    constexpr ptrdiff_t kPlayerCameras = 0xB8;
-    constexpr ptrdiff_t kProxyEntity = 0x0C;
     constexpr ptrdiff_t kEntityPosition = 0x60;
     constexpr ptrdiff_t kCameraPosition = 0x08;
     constexpr ptrdiff_t kCameraFront = 0x48;
@@ -193,12 +183,7 @@ namespace {
 
     // Where the player's head is and the way it looks; false outside a session.
     bool Pose(Glow& glow) {
-        const uint8_t* terminal = g_terminal();
-        auto* player = terminal != nullptr ? Field<uint8_t*>(terminal, kTerminalPlayer) : nullptr;
-        const auto* proxy = player != nullptr ? Field<const uint8_t*>(player, kPlayerProxy) : nullptr;
-        const auto* entity = proxy != nullptr ? Field<const uint8_t*>(proxy, kProxyEntity) : nullptr;
-        uint8_t* camera = entity != nullptr ? g_camera(player + kPlayerCameras, nullptr) : nullptr;
-        const uint8_t* view = camera != nullptr ? g_sceneCamera(camera, nullptr) : nullptr;
+        const uint8_t *entity = Player::Entity(), *view = Player::SceneCamera();
         if (view == nullptr) {
             return false;
         }
@@ -212,7 +197,7 @@ namespace {
 }
 
 bool Install() {
-    if (!g_knowledge || !g_terminal || !g_camera || !g_sceneCamera || !Hook(g_adjust, &AdjustDetour, &g_original)) {
+    if (!g_knowledge || !Player::g_terminal || !Player::g_activeCamera || !Player::g_sceneCamera || !Hook(g_adjust, &AdjustDetour, &g_original)) {
         FCSE::Logf("detection: the soldiers' sight was not found in this build, so night vision gives no one away");
         return false;
     }

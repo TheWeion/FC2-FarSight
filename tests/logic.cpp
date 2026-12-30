@@ -2,6 +2,7 @@
 #include "controls.h"
 #include "handling.h"
 #include "weather.h"
+#include "worn_pose.h"
 
 #undef NDEBUG
 #include <cassert>
@@ -46,7 +47,9 @@ static void CheckParts() {
         Run(c, carried, 0.05f, {.goggles = true});
         Run(c, carried, 6.0f);
         assert(c.lowered == 1.0f && c.reach == 0.0f);
-        // At the modes' first, then with Shift over to the other by the housing, and nothing worked on the way.
+        // At the modes' first, then with Shift over to the other: from key to key it slides, to and from a knob it goes by the housing.
+        // Nothing is worked on the way.
+        const bool slides = !ControlOf(device, kModes).knob && !ControlOf(device, kUp).knob;
         const Mode mode = c.mode;
         const Palette palette = c.palette;
         Run(c, carried, 1.0f, {.palette = 1});
@@ -57,22 +60,45 @@ static void CheckParts() {
             const Controls last = c;
             c.Tick(0.01f, keys, carried);
             by |= c.reach == 1.0f && c.across == 0.0f;
-            assert(c.part == last.part || c.across == 0.0f || last.reach == 0.0f);
+            assert(c.part == last.part || c.across == 0.0f || last.reach == 0.0f || (slides && c.from == last.part && c.slid < 0.1f));
             assert(std::fabs(c.across - last.across) < 0.06f || last.reach == 0.0f);
-            assert(c.press == last.press || c.across == 1.0f);
+            assert(c.press == last.press || (c.across == 1.0f && c.slid == 1.0f));
         }
-        assert(c.gain == 2 && c.part == (thermal ? kUp : kModes) && c.pressed[c.part] == 1 && c.reach == 0.0f && by == thermal);
+        assert(c.gain == 2 && c.part == (thermal ? kUp : kModes) && c.pressed[c.part] == 1 && c.reach == 0.0f && by == (thermal && !slides));
         Run(c, carried, 3.0f, {.palette = -kBright});
         // A knob goes back; two keys are one each.
         const bool keyed = PartOf(device, -kBright) != PartOf(device, kBright);
         assert(c.gain == 1 && c.part == PartOf(device, -kBright) && c.pressed[c.part] == (keyed ? -1 : 0) && keyed == (device == Device::ThermalHigh));
+        // The mode before has a button of its own where there are buttons, and is what the next one leaves.
+        const Mode modeNow = c.mode;
+        const Palette paletteNow = c.palette;
+        if (thermal) {
+            const int back = PartOf(device, -1), was = c.pressed[back];
+            assert((back == kBack) == !ControlOf(device, kModes).knob && PartOf(device, 1) == kModes);
+            Run(c, carried, 3.0f, {.palette = -1});
+            assert(c.part == back && c.pressed[back] == was - 1 && (c.mode != modeNow || c.palette != paletteNow));
+            Run(c, carried, 3.0f, {.palette = 1});
+            assert(c.part == kModes && c.mode == modeNow && c.palette == paletteNow);
+        }
         // What he sees of it himself is beside the picture, however wide two tubes make that, by more than half its own size.
         const Spec& spec = SpecOf(device);
         const float picture = (std::min)(0.48f * spec.fieldOfView / 40.0f, 0.49f) * (spec.tubes == 2 ? 1.36f : 1.0f);
         for (int part = 0; part < kParts; part++) {
             const Control control = ControlOf(device, part);
-            const float out = 0.866f * std::fabs(control.own[0]) / control.own[1];
-            assert(out > picture + 0.18f && out < 0.86f);
+            const float out = 0.866f * (spec.tubes == 2 ? std::fabs(control.own[0]) : std::hypot(control.own[0], control.own[2])) / control.own[1];
+            assert(out > picture + 0.18f && out < 0.89f);
+            // All that are on one piece of housing are where that has them, whichever he is at.
+            const Control first = ControlOf(device, kModes);
+            if (PieceOf(device, part) == PieceOf(device, kModes)) {
+                const auto turned = [](const Control& one) { return ArmPose::Vec{one.turned[0], one.turned[1], one.turned[2]}; };
+                const ArmPose::Vec apart = {control.at[0] - first.at[0], control.at[1] - first.at[1], control.at[2] - first.at[2]};
+                const ArmPose::Vec seen = ArmPose::About(ArmPose::Unit(turned(first), {1, 0, 0}), ArmPose::Length(turned(first)))(apart);
+                const ArmPose::Vec own = {control.own[0] - first.own[0], control.own[1] - first.own[1], control.own[2] - first.own[2]};
+                assert(ArmPose::Length(own - seen) < 0.001f && ArmPose::Length(turned(control) - turned(first)) < 1e-5f);
+            }
+            // At a mounted gun it is as far beside the picture in that wider view, and past the 10 cm that view begins at.
+            const ArmPose::Vec far = Worn::Beside(ArmPose::Vec{control.own[0], control.own[1], control.own[2]}, 1.55f);
+            assert(std::fabs(far.x / far.y / 1.55f - control.own[0] / control.own[1]) < 1e-4f && far.y > 0.14f);
         }
     }
 }
@@ -333,22 +359,32 @@ int main() {
     Run(on, two, 1.3f, tap);
     assert(on.pressed[0] == c.pressed[0] + 2 && on.again && on.press > 0.0f && on.press < 0.5f && on.palette == Palette::RedHot);
     assert(Run(on, two, 2.0f) == Event::None && on.pressed[0] == c.pressed[0] + 2 && on.palette == Palette::RedHot && on.press == 0.0f && on.reach == 0.0f);
-    // The other key goes back the same way, from the first to the last too, and takes the knob back with it.
+    // The other key goes back the same way, from the first to the last too, by the button for that.
     Controls round = c;
     for (const Palette palette : {Palette::Ironbow, Palette::RedHot, Palette::BlackHot, Palette::WhiteHot}) {
         assert(Run(round, two, 2.0f, {.palette = -1}) == Event::Palette && round.palette == palette && round.reach == 0.0f);
     }
-    assert(round.pressed[0] == c.pressed[0] - 4);
+    assert(round.pressed[kBack] == c.pressed[kBack] - 4 && round.pressed[kModes] == c.pressed[kModes]);
     // Held it goes on, back too; and what turns has no jump in it, a turn back being one forward backwards.
-    Controls turned = c;
-    for (const Keys& keys : {back, tap, back}) {
-        Run(turned, two, 0.01f, keys);
-        for (float t = 0.0f, was = static_cast<float>(turned.Seen(kModes).turns) + turned.Seen(kModes).press; t < 0.7f; t += 0.01f) {
-            Run(turned, two, 0.01f, {.holding = keys.holding});
-            const float now = static_cast<float>(turned.Seen(kModes).turns) + turned.Seen(kModes).press;
-            assert(std::fabs(now - was) < 0.03f);
-            was = now;
+    for (const Device device : {c.wearing, Device::Fusion}) {
+        Controls turned = c;
+        if (device == Device::Fusion) {
+            turned = {};
+            Run(turned, Bit(device), 4.0f);
+            Run(turned, Bit(device), 0.1f, {.goggles = true});
+            Run(turned, Bit(device), 8.0f);
         }
+        const auto at = [&](int part) { return static_cast<float>(turned.Seen(part).turns) + turned.Seen(part).press; };
+        for (const Keys& keys : {back, tap, back}) {
+            Run(turned, Bit(device), 0.01f, keys);
+            for (float t = 0.0f, was[] = {at(kModes), at(kBack)}; t < 0.9f; t += 0.01f) {
+                Run(turned, Bit(device), 0.01f, {.holding = keys.holding});
+                assert(std::fabs(at(kModes) - was[0]) < 0.03f && std::fabs(at(kBack) - was[1]) < 0.03f);
+                was[0] = at(kModes);
+                was[1] = at(kBack);
+            }
+        }
+        assert(turned.pressed[device == Device::Fusion ? kModes : kBack] < 0);
     }
     // One too many, and back at once: the press begun changes nothing any more, or is made and taken back.
     for (const float after : {0.05f, 0.55f, 0.65f, 0.75f, 0.85f, 0.95f}) {
@@ -357,7 +393,7 @@ int main() {
         const bool changed = sorry.palette == Palette::BlackHot;
         assert(changed == (after > 0.69f));
         assert(Run(sorry, two, 3.0f, {.palette = -1}) == Event::Palette && sorry.reach == 0.0f && !sorry.pressing);
-        assert(sorry.palette == (changed ? Palette::WhiteHot : Palette::Ironbow) && sorry.pressed[0] == c.pressed[0] - (changed ? 0 : 1));
+        assert(sorry.palette == (changed ? Palette::WhiteHot : Palette::Ironbow) && sorry.pressed[kModes] == c.pressed[kModes] + changed && sorry.pressed[kBack] == c.pressed[kBack] - 1);
     }
     // It waits for a reload as for the goggles.
     Run(c, two, 2.0f, {.palette = 1});

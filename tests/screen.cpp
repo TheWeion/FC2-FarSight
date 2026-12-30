@@ -1023,6 +1023,12 @@ int main(int argc, char** argv) {
                 const int now = light(x), otherNow = light(width - x);
                 std::printf("  a hand at its control, %s: %d becomes %d, and %d stays %d on the other side\n", name, before, now, other, otherNow);
                 assert(now > before + 60 && std::abs(other - otherNow) < 15);
+                // At a mounted gun the light is as strong at the control and gone a little way off, where the near plane cuts the hand.
+                const UINT past = x + (own[0] > 0 ? 1 : -1) * static_cast<int>(0.2f * high);
+                const int round = light(past);
+                look.distant = true;
+                Run(to + "mounted-" + name + size + ".png", scene, 1.5f, look);
+                assert(light(x) > before + 40 && (past + 40 > width || light(past) < round));
             }
             // A thermal pair has its picture as it is switched on, as bright as it will be.
             const auto row = [&] {

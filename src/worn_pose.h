@@ -84,9 +84,10 @@ inline void Pressed(const Control& control, int turns, float press, float (&out)
 }
 
 // How the hand that has it lies, as an axis times its angle: turned as what he sees is, and for a knob from one that faces right.
+// On his head a knob that faces back to him is taken from the side: his cheek is behind it.
 inline ArmPose::Vec Lying(const Control& control, bool own) {
     const float round = control.knob ? std::atan2(control.out[1], control.out[0]) : 0.0f;
-    return own ? ArmPose::Vec{control.turned[0], control.turned[1], control.turned[2] + round} : ArmPose::Vec{0, 0, round};
+    return own ? ArmPose::Vec{control.turned[0], control.turned[1], control.turned[2] + round} : ArmPose::Vec{0, 0, std::max(round, 0.0f)};
 }
 
 // Which way it stands out, on the housing or as he sees it himself.
@@ -96,13 +97,20 @@ inline ArmPose::Vec Out(const Control& control, bool own) {
     return own ? About(Unit(turned, {1, 0, 0}), Length(turned))(out) : out;
 }
 
+// At a wheel or a mounted gun his arms are drawn with the world: in its view, `wide` times as wide as the one for a gun in his hands, and
+// nothing of them that is nearer the eye than 10 cm. What he sees beside the picture is as much further out there and further off, to be
+// whole and still beside it. `wide` is 0 where that is not so.
+inline constexpr float kOff = 1.5f;
+inline ArmPose::Vec Beside(ArmPose::Vec at, float wide) { return wide > 0.0f ? ArmPose::Vec{at.x * wide, at.y, at.z * wide} * kOff : at; }
+inline ArmPose::Housing Beside(const ArmPose::Housing& housing, float wide) { return {Beside(housing.hinge, wide), Beside(housing.side, wide), housing.up}; }
+
 // The piece of housing it is on as the wearer sees it, in his view's axes.
-inline void Own(const Control& control, float (&out)[16]) {
+inline void Own(const Control& control, float wide, float (&out)[16]) {
     using namespace ArmPose;
     const Vec turned = {control.turned[0], control.turned[1], control.turned[2]};
     const Turn turn = About(Unit(turned, {1, 0, 0}), Length(turned));
     const Vec at = {control.at[0] + kEyes[0], control.at[1] + kEyes[1], control.at[2] + kEyes[2]};
-    const Vec rows[] = {turn.x, turn.y, turn.z, Vec{control.own[0], control.own[1], control.own[2]} - turn(at)};
+    const Vec rows[] = {turn.x, turn.y, turn.z, Beside(Vec{control.own[0], control.own[1], control.own[2]}, wide) - turn(at)};
     for (int i = 0; i < 4; i++) {
         SetRow(out, i, rows[i]);
         out[4 * i + 3] = i == 3 ? 1.0f : 0.0f;
