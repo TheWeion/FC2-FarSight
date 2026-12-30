@@ -32,7 +32,9 @@ after a single press it goes at once. The button goes in 2 mm under the finger, 
 hand and stays there. Back is the same turn backwards (`Turning::Seen`). What is on the gun is worked in the same way by `.` and `,`: see
 [scope.md](scope.md).
 
-With Shift the same keys turn the brightness by the same button or knob, on every pair, which is `kBright` times a way in `Keys`. Shift counts as
+With Shift the same keys turn the brightness, on every pair, which is `kBright` times a way in `Keys`. The three with thermal have a button
+or knob of its own for that, `kUp` in `src/devices.h`; the tubes have one knob and no modes (`PartOf` in `src/controls.h`). From one to the
+other the hand goes by the housing (0.44 s), as they may be on either side of it. Shift counts as
 it was when the key went down, so letting go of it first does not turn a held key into the other thing. Shift is the game's sprint too: a run
 it has begun goes on meanwhile, and one is not begun while the hand is away.
 
@@ -84,8 +86,9 @@ names each map it stopped for, once: `the goggles' keys rest while the game's ke
 
 `src/worn.cpp` makes two entities of the layer's, `NightVision.Worn_<model>_band` and `_optic`, and binds them to the bone `Head`, once
 the player is seen from outside (`0x80` in the pawn's effective flags is his own view). In his own view they are hidden. Each pair
-has a third, `_switch`, its button or knob. He sees that himself too, on `_mount`, a piece of the housing: two more,
-bound to the bone `Camera` and turned toward him, shown only while his hand is over at it. The dark beside the picture is lit softly
+has a third, `_switch`, its button or knob, and those with thermal a fourth, `_dial`, for the brightness. He sees them himself too, on
+`_mount`, a piece of the housing, all bound to the bone `Camera` and turned toward him, shown only while his hand is over at them. The
+X200xp's two are too far apart for one piece, so its dial is on another, `_rest`. The dark beside the picture is lit softly
 there meanwhile (`work` in `light_eyepiece_ps.hlsl`), or he would see none of it. On the way to the bag and back he sees the harness and the
 housing in his hand, two more on the bone `Camera`, moved by the same `Carried` as those on his head and as the hand itself. The
 housing turns about its hinge as the goggles are lowered; the hinges are in `src/worn_data.h`, which `art/` writes.

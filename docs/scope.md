@@ -40,16 +40,17 @@ either end (`SightControls` in `src/controls.h`). It is `Brightness` in `src/scr
   [no other palettes](https://www.thefirearmblog.com/blog/2021/07/02/insight-mtm/), nor has the clip-on
   [SU-232/PAS](https://readymaderesources.com/product/cnvd-t-su-232-pas-clip-on-night-vision-device-thermal-weapon-sight/). Nothing found
   says what the [Katran-2](https://binomik.ru/index.php?product=3376) has: that it is the same is a guess. Their 2x digital zoom is left out.
-  The brightness of the display is in the menu of the [AN/PAS-23](https://www.officer.com/command-hq/technology/security-surveillance/thermal-imaging/product/10048956/insight-tech-gear-mtm-v2-thermal-imager)
-  and the SU-232/PAS, so the same key does it here.
-- **night vision**: no other mode, and how far the tube is turned up by the knob on its left, as on the
+  Two more keys turn the brightness up and down. So do the arrows of the [AN/PAS-23](https://www.thefirearmblog.com/blog/2021/07/02/insight-mtm/), whose round
+  key opens the menu with the two pictures, and `UP` and `DOWN` of the [SU-232/PAS](https://manualsdir.com/manuals/402178/eotech-cnvd-t-su-232_pas-clip-on-night-vision-device-thermal.html?page=25).
+  The Katran-2's two are part of the same guess.
+- **night vision**: no other mode, so one control: how far the tube is turned up by the knob on its left, as on the
   [AN/PVS-22](https://www.knightarmco.com/wp-content/uploads/2018/04/AN-PVS-22-A1-4-12-18.pdf).
 
-The left hand goes there off the gun (0.4 s), works it as it does the goggles' (0.36 s) and goes back, by the same rules (see
+The left hand goes there off the gun (0.4 s), slides a finger from one key to another if need be (0.16 s), works it as it does the goggles' (0.36 s) and goes back, by the same rules (see
 [worn.md](worn.md)), but the right one keeps the gun where it is and the sights stay up, so that the change is seen. With the gun at the
 hip a long one's module is out of the arm's reach: then the gun comes in by what is missing, for a Dragunov's 5 cm to the night vision module and 7 to the thermal one (`Goal::brought`). The way is worked out
 in the gun's own axes, from the bone it hangs from, `R Hand` or, down the sights, `Camera`, and its own first bone, so it is the same in both
-views. The place is `ControlOf` in `src/devices.h`; the key or knob is a model of its own there (`_switch`), as the goggles' is. The modes are
+views. The place is `ControlOf` in `src/devices.h`; each key and the knob is a model of its own there (`_switch`, `_up`, `_down`), as the goggles' are. The modes are
 not saved.
 
 ## The lens

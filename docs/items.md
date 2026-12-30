@@ -70,7 +70,7 @@ wide picture that is the machete's instead, with the material of the pair's shop
 
 ## Ids
 
-Entity ids 81420 to 81426 are the pickups and 81427 and 81428 the modules on the gun, and 81429 to 81442 the goggles worn, harness and housing, 81443 the crate and 81444 to 81450 the pairs in it, 81451 and 81452 the thermal sights, 81453 to 81458 the goggles' button or knob and the housing about it, and 81459 to 81462 the button or knob of what is on the gun. A mod that uses the same ones clashes.
+Entity ids 81420 to 81426 are the pickups and 81427 and 81428 the modules on the gun, and 81429 to 81442 the goggles worn, harness and housing, 81443 the crate and 81444 to 81450 the pairs in it, 81451 and 81452 the thermal sights, 81453 to 81458 the thermal goggles' button or knob and the housing about it, 81459 to 81462 the button or knob of what is on the gun, 81463 to 81470 the tubes' knob and housing, 81471 to 81474 the brightness's on the goggles with thermal, and 81477 to 81482 its keys on the gun. A mod that uses the same ones clashes.
 
 ## The layer
 

@@ -53,19 +53,24 @@ Housing descriptions. Shape details with no link are from general knowledge of t
 
 **Thermal-Eye X200xp** (US, mid 2000s; [photo](https://www.opticsplanet.com/ng-x200xp-thermal-camera.html))
 - A flat, palm-shaped plastic pod, [wider than it is tall](https://www.opticsplanet.com/ng-x200xp-thermal-camera.html), with rubber grip panels, charcoal grey. One germanium lens at the front:
-  opaque, silvery grey-blue mirror, never glass-clear. One rubber eyecup at the back. Soft rubber buttons on top.
+  opaque, silvery grey-blue mirror, never glass-clear. One rubber eyecup at the back. A ribbed dial by the
+  eyepiece [switches it on and, turned on, brightens the display](https://personalcare.manualsonline.com/manuals/mfg/l3_communications/thermal_eye_x200xp.html?p=15). It shows white hot only; the soft
+  rubber button on top, for the others, is ours.
 - In life it is held in the hand. Ours is adapted: strapped to a skull-crusher head mount by an aluminium L bracket on its
   [1/4-20 tripod thread](https://www.opticsplanet.com/ng-x200xp-thermal-camera.html), with a screw-on wide-angle germanium front lens (30 mm), tape and a cable tie. That is our invention.
 
 **Thermal-Eye Renegade-320** (US, about 2007; [photo](https://www.opticsplanet.com/thermal-eye-renegade-320-thermal-imaging-sight-w-12-degree-lens.html))
 - A rifle sight: a square-sided black aluminium body, rounded eyepiece tube with a concertina rubber eyecup at the rear, a short 25 mm
-  germanium wide-angle lens in a ribbed ring at the front, rubber keypad on top, battery caps for [four CR123](https://www.opticsplanet.com/thermal-eye-renegade-320-thermal-imaging-sight-w-12-degree-lens.html), rail clamp beneath.
+  germanium wide-angle lens in a ribbed ring at the front, battery caps for [four CR123](https://www.opticsplanet.com/thermal-eye-renegade-320-thermal-imaging-sight-w-12-degree-lens.html), rail clamp beneath.
+- [Three keys in a row](https://x20.org/wp-content/uploads/2014/04/RENEGADE_THERMAL_SIGHT_BUTTONS.png) on the upper left, from the front: a magnifier for the zoom,
+  a half-shaded screen for [white or black hot and a sun for the brightness](https://x20.org/product/renegade-320-thermal-scope/). The zoom is left out.
 - Ours hangs by its rail clamp from a proper helmet-style flip arm; neat, no tape. The head mount is our invention.
 
 **AN/PSQ-20** (US, 2008; photos: [article](https://www.thefirearmblog.com/blog/2020/10/30/envg-psq-20/), [Wikipedia](https://en.wikipedia.org/wiki/AN/PSQ-20))
 - A stubby monocular, bulky from the front and short front to back. [The thermal lens sits above the night vision lens](https://www.thefirearmblog.com/blog/2020/10/30/envg-psq-20/): lower, a 38 mm
   glass objective with a purple-green coating; upper, a 22 mm opaque silvery germanium window.
-- Rotary mode knob and a smaller brightness knob on the side, [rubber plug over a port on the left](https://www.thefirearmblog.com/blog/2020/10/30/envg-psq-20/), infrared LED at the front.
+- Rotary mode knob and a smaller brightness knob on the side, as its leaflet (ITT, 2009) says it is worked like the PVS-14, which has
+  [a switch and a gain knob of its own](https://www.manualslib.com/manual/536062/Atn-Atn-Pvs-14.html?page=23), [rubber plug over a port on the left](https://www.thefirearmblog.com/blog/2020/10/30/envg-psq-20/), infrared LED at the front.
   Tan or black matt plastic. [Four-cell battery pack](https://www.thefirearmblog.com/blog/2020/10/30/envg-psq-20/) on the mount or back of the head, cable leading away.
 
 ## Sound
@@ -119,9 +124,10 @@ scale, set from the real ratios beside them.
   PVS-7D: automatic brightness, quick, but the picture still dims round a flare (e); [it cuts out after 70 +-30 s of daylight, and one lamp or muzzle flash
   does not trip it](https://archive.org/download/MManuals/UsArmyTm11-5855-262-10-2NightVisionGoggles2000.pdf). PVS-15: [autogated](https://spartanat.com/en/photo-file-anpvs-15-nachtsichtgerat): detail stays round the light and only its halo shows.
 - Brightness by hand: the [AN/PSQ-20](https://www.l3harris.com/all-capabilities/enhanced-night-vision-goggle-envg-an-psq-20b) has it for the tube and
-  the thermal picture, and the [X200xp](https://personalcare.manualsonline.com/manuals/mfg/l3_communications/thermal_eye_x200xp.html?p=15) for its display.
-  The Army's manual of the [PVS-7D](https://archive.org/download/MManuals/UsArmyTm11-5855-262-10-2NightVisionGoggles2000.pdf) lists every control, and there is none for it;
-  nothing found says that the PNV-57E, PVS-5, PVS-15 or Renegade-320 has one. In the game all have it, by a knob or button their models had.
+  the thermal picture, and the [X200xp](https://personalcare.manualsonline.com/manuals/mfg/l3_communications/thermal_eye_x200xp.html?p=15) and
+  [Renegade-320](https://x20.org/product/renegade-320-thermal-scope/) for their displays: on each by something else than the modes. The Army's manual of the [PVS-7D](https://archive.org/download/MManuals/UsArmyTm11-5855-262-10-2NightVisionGoggles2000.pdf) lists every control, and there is none for it;
+  nor is there in those of the PVS-5 (TM 11-5855-238-23&P: one switch, OFF, ON and IR) and the PNV-57E (БШ 3.803.053 ТО). None was found for the
+  PVS-15. In the game those four have it too, by the one knob they have, as they have no modes for it to change.
 - Daylight. The gain cannot go low enough for it, so the picture is overexposed: by 3.3 times for the PNV-57E, 2 for the PVS-5, 1.4 for the
   PVS-7D and 1.1 for the autogated pairs (e), from the bloom above. In life the maker's advice is not to try it. By night nothing changes.
 - In the picture: PVS-7D shows [a red light when the infrared lamp is on](https://archive.org/download/MManuals/UsArmyTm11-5855-262-10-2NightVisionGoggles2000.pdf).

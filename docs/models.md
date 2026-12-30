@@ -48,8 +48,10 @@ shapes are in `art/devices.py`, the paint and wear in `art/surfaces.py`; `art/bl
 Each device has two more models beside its own, with the same materials and maps: `<name>_band.xbg`, the head harness, and
 `<name>_optic.xbg`, the housing with its arm. Their axes are the ones above about the place of the skeleton's bone `Head`. Three
 levels of detail, about 8,000 triangles in all for the two. Each has a `<name>_switch.xbg` too,
-the button or knob that changes the picture or its brightness (`SWITCH` in `art/kit.py`), and `<name>_mount.xbg`, the piece of housing about it, cut out by
-`MOUNTS`, for the wearer's own view. The modules and the thermal sights have a `<name>_switch.xbg` as well, cut out of their own model. `src/worn.cpp` puts them on; `src/worn_data.h`, which `art/worn.py`
+the button or knob that changes the picture, or its brightness where there is no other (`SWITCH` in `art/kit.py`), and `<name>_mount.xbg`,
+the piece of housing about it, cut out by `MOUNTS`, for the wearer's own view. Those with thermal have a `<name>_dial.xbg` for the brightness
+(`UP`), and the X200xp a piece of housing for that, `thermal160_rest.xbg` (`RESTS`). The modules and the thermal sights have a
+`<name>_switch.xbg` as well, and all but the night vision module `_up` and `_down` (`UP`, `DOWN`), cut out of their own model. `src/worn.cpp` puts them on; `src/worn_data.h`, which `art/worn.py`
 writes, holds the bone's axes, each optic's hinge and left side, and how far each playable character's brow is from the models'.
 
 `art/worn.py` makes them of the same pieces as the models lying down: the straps are drawn taut round the heads of the nine
