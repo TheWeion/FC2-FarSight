@@ -154,9 +154,9 @@ int main() {
     assert(Run(lost, 0, 5.0f) == Event::None && lost.wearing == kNone && lost.reach == 0.0f && lost.lowered == 0.0f);
     // Four palettes and round again. The hand goes to the button first, and back.
     assert(Run(c, two, 0.4f, {.palette = true}) == Event::None && c.palette == Palette::WhiteHot && c.reach > 0.7f && c.across == 1.0f);
-    assert(Run(c, two, 1.0f) == Event::Palette && c.palette == Palette::BlackHot && c.reach < 1.0f && c.press == 0.0f);
+    assert(Run(c, two, 1.2f) == Event::Palette && c.palette == Palette::BlackHot && c.reach < 1.0f && c.press == 0.0f);
     for (int i = 2; i <= 4; i++) {
-        assert(Run(c, two, 1.5f, {.palette = true}) == Event::Palette && static_cast<int>(c.palette) == i % 4 && c.reach == 0.0f);
+        assert(Run(c, two, 2.0f, {.palette = true}) == Event::Palette && static_cast<int>(c.palette) == i % 4 && c.reach == 0.0f);
     }
     // Hammered at for two seconds and let go of, it makes the press it is at and no other. However often: they do not add up.
     const Keys tap{.palette = true, .holding = true};
@@ -166,7 +166,20 @@ int main() {
         Run(spam, two, 0.05f);
     }
     const unsigned made = spam.pressed;
-    assert(made >= c.pressed + 2 && made <= c.pressed + 4);
+    assert(made >= c.pressed + 2 && made <= c.pressed + 5);
+    // Pressed again and again, slowly or fast, the hand stays at the button from the first press to the last.
+    for (const float apart : {0.1f, 0.25f, 0.45f, 0.7f}) {
+        Controls often = c;
+        Run(often, two, 1.0f, tap);
+        for (float t = 0.0f; t < 4.0f; t += apart) {
+            Run(often, two, 0.05f, tap);
+            for (float rest = 0.05f; rest < apart; rest += 0.01f) {
+                Run(often, two, 0.01f);
+                assert(often.reach == 1.0f && often.across == 1.0f);
+            }
+        }
+        assert(Run(often, two, 2.0f) != Event::FlipUp && often.reach == 0.0f);
+    }
     Run(spam, two, 2.0f);
     assert(spam.pressed <= made + 1 && !spam.pressing && spam.reach == 0.0f);
     // Held it goes on, and let go of before the next has changed the picture it stops there, the button back out.
@@ -175,11 +188,11 @@ int main() {
     assert(on.pressed == c.pressed + 2 && on.again && on.press > 0.0f && on.press < 0.5f && on.palette == Palette::RedHot);
     assert(Run(on, two, 2.0f) == Event::None && on.pressed == c.pressed + 2 && on.palette == Palette::RedHot && on.press == 0.0f && on.reach == 0.0f);
     // It waits for a reload as for the goggles.
-    Run(c, two, 1.5f, {.palette = true});
-    Run(c, two, 1.5f, {.palette = true});
+    Run(c, two, 2.0f, {.palette = true});
+    Run(c, two, 2.0f, {.palette = true});
     assert(Run(c, two, 3.0f, {.palette = true, .busy = true}) == Event::None && c.reach == 0.0f && c.pressing);
     assert(Run(c, two, 2.0f) == Event::Palette && c.palette == Palette::Ironbow);
-    assert(Run(c, two, 1.5f, {.palette = true}) == Event::Palette && c.palette == Palette::WhiteHot);
+    assert(Run(c, two, 2.0f, {.palette = true}) == Event::Palette && c.palette == Palette::WhiteHot);
     // Taken off meanwhile: the press begun is made, no other, and they swing up once the hand is back at the housing.
     Controls off = c;
     Run(off, two, 0.8f, tap);

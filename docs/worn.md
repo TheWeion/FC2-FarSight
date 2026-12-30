@@ -26,7 +26,8 @@ pair in the hand goes on the head and stays up; with the hand still in the bag, 
 `]` brings the hand up the same way, then over to what changes the picture (0.22 s), and works it (0.36 s): the rubber button on top of
 the X200xp and the Renegade-320, the knob on the right of the AN/PSQ-20, as `ControlOf` in `src/devices.h` has them and `art/devices.py`
 models them. The picture changes half way through. Held, it goes on; let go of, it stops, and presses
-made while the hand is busy are not kept for later. The
+made while the hand is busy are not kept for later. The hand stays there for 0.6 s after each (`kStay`), so pressing again and again does not
+send it back and forth. The
 button goes in 2 mm under the finger, and the knob goes round by one of its ten grips with the hand and stays there.
 
 `src/arm.cpp` hooks the two functions that pose a skeleton, `0x003322C0` and the job `0x0064EC50`. Once the player's is posed, both

@@ -26,6 +26,7 @@ struct Controls {
     static constexpr float kMostWait = 10.0f; // seconds it lets the hands finish what they are at
     static constexpr float kAcross = 0.22f;   // seconds between the housing and the mode's button or knob
     static constexpr float kPress = 0.36f;    // seconds to press or turn it once
+    static constexpr float kStay = 0.6f;      // seconds the hand then stays there, should the key be pressed again
 
     Device chosen = kNone;   // what the goggle key flips
     Device wearing = kNone;  // on the head, up or down
@@ -45,6 +46,7 @@ struct Controls {
     bool pressing = false;   // the mode's button is to be pressed, or its knob turned
     bool again = false;      // not by a press of the key, but because that is still held
     float press = 0.0f;      // how far it has got
+    float stay = 0.0f;       // seconds the hand still waits there for another
     unsigned pressed = 0;    // how many have been, for where the knob has got to
     float across = 0.0f;     // 0 the hand is for the housing, 1 for the mode's button or knob
     float held = 0.0f;

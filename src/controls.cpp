@@ -64,7 +64,7 @@ Controls::Event Controls::Tick(float seconds, const Keys& keys, uint32_t carried
         // Dropped off the head: there is nothing left to swing up.
         Wear(kNone, 0.0f);
         down = false;
-        press = 0.0f;
+        press = stay = 0.0f;
         pressing = false;
     }
     if (played < kSettled) {
@@ -127,17 +127,20 @@ Controls::Event Controls::Tick(float seconds, const Keys& keys, uint32_t carried
     const bool moving = lowered != goal || swap || (stow > 0.0f && !left);
     if (moving) {
         pressing = press > 0.0f;
+        stay = 0.0f;
     } else if (keys.palette && !picking && lowered >= 1.0f && (SpecOf(wearing).modes & Has(Mode::Thermal)) != 0) {
         // Never more than the one: presses kept for later would go on once the key is let go of.
         pressing = true;
         again = false;
     }
-    const bool wanted = moving || pressing || seated < 1.0f;
+    stay = pressing ? kStay : std::max(stay - moved, 0.0f);
+    const bool there = pressing || stay > 0.0f;
+    const bool wanted = moving || there || seated < 1.0f;
     const auto bagged = [](Device device) { return 1.0f + kRummage / HandlingOf(device).stow; };
     if (reach <= 0.0f) {
         going = -1.0f;
         latched = 0.0f;
-        across = pressing ? 1.0f : 0.0f;
+        across = there ? 1.0f : 0.0f;
     }
     // Not for ever, should the game call something busy that never ends.
     waited = wanted && reach <= 0.0f && keys.busy ? waited + moved : 0.0f;
@@ -148,7 +151,7 @@ Controls::Event Controls::Tick(float seconds, const Keys& keys, uint32_t carried
         reach = std::clamp(reach + (wanted ? moved : -moved) / kReach, 0.0f, 1.0f);
     }
     if (reach >= 1.0f && wanted) {
-        across = std::clamp(across + (pressing ? moved : -moved) / kAcross, 0.0f, 1.0f);
+        across = std::clamp(across + (there ? moved : -moved) / kAcross, 0.0f, 1.0f);
     }
     if (reach >= 1.0f && pressing && across >= 1.0f && again && !keys.holding && press < 0.5f) {
         // Let go of before this one changed anything: back out.
