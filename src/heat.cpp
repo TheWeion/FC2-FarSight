@@ -6,6 +6,7 @@
 #include "shaders/heat_quad_vs.h"
 #include "shaders/heat_spot_ps.h"
 #include "shaders/heat_view_ps.h"
+#include "weather.h"
 
 #include <windows.h>
 #include <d3d9.h>
@@ -38,11 +39,8 @@ namespace {
         Vec place;
         float warmth; // 1 alive, 0 as cold as the ground
     };
-    // The level of each kind of thing, by the time of day.
-    struct Levels {
-        float sky = 0.03f, ground = 0.32f, plant = 0.29f, water = 0.30f;
-    };
     struct World {
+        Weather weather;
         Levels levels;
         std::vector<Body> dead;
         std::vector<Spot> spots;
@@ -263,18 +261,46 @@ namespace {
         std::erase_if(g_guns, [](const Gun& gun) { return gun.heat < 0.03f || gun.entity.Get() == nullptr; });
     }
 
-    // The ground follows the sun by some hours, and swings more than plants do; water hardly changes. Rain evens it all out.
-    Levels LevelsNow() {
-        const uint8_t* environment = g_environment ? *g_environment.get() : nullptr;
-        if (environment == nullptr) {
-            return {};
+    // Sky Overhaul's weather, as its include/sky_overhaul_weather.h of version 3 lays it out for other plugins (jbebe/farcry-sdk).
+    struct SkyWeather {
+        int32_t live, row, next;
+        float blend, secondsLeft;
+        int32_t forced;
+        float mist, wet, dust, storminess, coverage, cirrus, rain, windForce, windDegrees, fogEnd, fogWeight, cell, cellDistance,
+            facingDegrees;
+    };
+    struct SkyApi {
+        uint32_t version;
+        void* rows[3];
+        void (*read)(SkyWeather* out);
+    };
+    // Asked for from the first frame on, when every plugin is in. Null without it, or with one of another version.
+    const SkyApi* Sky() {
+        static const SkyApi* const api = [] {
+            const HMODULE sky = GetModuleHandleA("SkyOverhaul.dll");
+            const auto get = sky != nullptr ? reinterpret_cast<const SkyApi* (*)()>(reinterpret_cast<void*>(
+                                                  GetProcAddress(sky, "SkyOverhaul_GetWeatherAPI")))
+                                            : nullptr;
+            const SkyApi* found = get != nullptr ? get() : nullptr;
+            const bool known = found != nullptr && found->version == 3;
+            FCSE::Logf("heat: %s", known ? "the weather is Sky Overhaul's" : sky != nullptr ? "Sky Overhaul's weather is of another version, so only the game's rain counts"
+                                                                                            : "the weather is the game's, which is rain or none");
+            return known ? found : nullptr;
+        }();
+        return api;
+    }
+
+    Weather WeatherNow(const uint8_t* environment) {
+        SkyWeather sky = {};
+        if (Sky() != nullptr) {
+            Sky()->read(&sky);
         }
-        const float hour = Field<float>(environment, kSecondsFromMidnight) / 3600.0f;
-        const float day = 0.5f + 0.5f * std::cos((hour - 14.5f) * 3.14159f / 12.0f);
-        if (Field<uint8_t>(environment, kRaining) != 0) {
-            return {0.14f, 0.26f + 0.06f * day, 0.25f + 0.05f * day, 0.29f};
+        if (sky.live == 0) {
+            const float rain = Field<uint8_t>(environment, kRaining) != 0 ? 1.0f : 0.0f;
+            return {rain, rain, rain, 0.0f, 0.0f};
         }
-        return {0.02f + 0.05f * day, 0.22f + 0.22f * day, 0.25f + 0.09f * day, 0.34f - 0.08f * day};
+        const auto share = [](float value) { return std::clamp(value, 0.0f, 1.0f); };
+        return {share(sky.coverage), share(sky.rain), share(sky.wet), sky.fogEnd, share(sky.fogWeight)};
     }
 
     Vec PlaceIn(const float* matrix) { return {matrix[12], matrix[13], matrix[14]}; }
@@ -868,7 +894,7 @@ namespace {
                                     {0.0f, 0.0f, farthest / b, -1.0f - farthest * a / b}};
         device->SetClipPlane(0, planes[0]);
         device->SetClipPlane(1, planes[1]);
-        const float constants[2][4] = {{ends[0], ends[1], ends[2], ends[3]}, {radii[0], radii[1], spot.heat, g_seen.levels.ground}};
+        const float constants[2][4] = {{ends[0], ends[1], ends[2], ends[3]}, {radii[0], radii[1], spot.heat * Through(w[0], g_seen.weather), g_seen.levels.ground}};
         device->SetPixelShaderConstantF(0, constants[0], 2);
         Issue(device, draw);
         static bool said = false;
@@ -908,6 +934,13 @@ namespace {
         return draw.first || !draw.placed || NearSpot(draw.place) ? Kind::Thing : Kind::Clothes;
     }
 
+    // How much of its heat comes through the air to the eye.
+    float Reaching(const Draw& draw) {
+        const float* camera = &g_constants[draw.constants + kCamera * 4];
+        const float* part = &g_constants[draw.constants + kCameraFraction * 4];
+        return draw.placed ? Through(Distance(draw.place, {camera[0] + part[0], camera[1] + part[1], camera[2] + part[2]}), g_seen.weather) : 1.0f;
+    }
+
     // How warm a thing is, and how much of that is over the ground's.
     std::pair<float, float> LevelOf(const Draw& draw, Kind kind) {
         const Levels& levels = g_seen.levels;
@@ -915,7 +948,7 @@ namespace {
         case Kind::Skin:
         case Kind::Clothes: {
             const float alive = kind == Kind::Skin ? 0.94f : 0.45f + 0.7f * levels.ground;
-            const float over = (alive - levels.ground) * WarmthOf(draw);
+            const float over = (alive - levels.ground) * WarmthOf(draw) * Reaching(draw);
             return {levels.ground + over, over};
         }
         case Kind::Plant: return {levels.plant, 0.0f};
@@ -1200,7 +1233,10 @@ void NightVision::Heat::Want(bool on) {
     Age(seconds);
     if (on) {
         World world;
-        world.levels = LevelsNow();
+        if (const uint8_t* environment = g_environment ? *g_environment.get() : nullptr) {
+            world.weather = WeatherNow(environment);
+            world.levels = LevelsAt(Field<float>(environment, kSecondsFromMidnight) / 3600.0f, world.weather);
+        }
         for (const Dead& body : g_dead) {
             if (const uint8_t* entity = body.entity.Get()) {
                 world.dead.push_back({Field<Vec>(entity, kEntityPlace), std::exp(-body.seconds / kBodyCools)});

@@ -1,5 +1,6 @@
 // The logic that needs no game. tests/run.sh
 #include "controls.h"
+#include "weather.h"
 
 #undef NDEBUG
 #include <cassert>
@@ -20,6 +21,20 @@ static Event Run(Controls& c, uint32_t carried, float seconds, Keys keys = {}) {
 }
 
 int main() {
+    // Clear air by day and by night, and rain as it was before there was any other weather.
+    const auto near = [](float a, float b) { return std::fabs(a - b) < 0.002f; };
+    const Levels noon = LevelsAt(14.5f, {}), night = LevelsAt(2.5f, {}), rain = LevelsAt(14.5f, {1, 1, 1});
+    assert(near(noon.sky, 0.07f) && near(noon.ground, 0.44f) && near(noon.plant, 0.34f) && near(noon.water, 0.26f));
+    assert(near(night.sky, 0.02f) && near(night.ground, 0.22f) && near(night.plant, 0.25f) && near(night.water, 0.34f));
+    assert(near(rain.sky, 0.14f) && near(rain.ground, 0.32f) && near(rain.plant, 0.30f) && near(rain.water, 0.29f));
+    // Under cloud there is less between day and night, and the sky is no longer black.
+    const Levels dull = LevelsAt(14.5f, {.cloud = 1}), mild = LevelsAt(2.5f, {.cloud = 1});
+    assert(dull.ground < noon.ground && mild.ground > night.ground && dull.sky > noon.sky && mild.sky > night.sky);
+    // Thick fog hides a man from it as from the eye, thin fog at four times the distance, and heavy rain within half a kilometre.
+    assert(Through(400.0f, {}) == 1.0f);
+    assert(near(Through(200.0f, {.fogEnd = 200, .fog = 1}), std::exp(-4.0f)) && near(Through(2400.0f, {.fogEnd = 600, .fog = 1}), std::exp(-4.0f)));
+    assert(Through(100.0f, {.rain = 1}) > 0.4f && Through(500.0f, {.rain = 1}) < 0.02f);
+
     const Keys hold{.goggles = true};
     // Nothing carried: the key does nothing, held or tapped.
     Controls none;

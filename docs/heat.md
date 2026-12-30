@@ -21,7 +21,7 @@ Only while a thermal picture is wanted:
 
 | Kind | Known by | Level, night to day |
 |---|---|---|
-| Sky | nothing in the depth buffer | 0.02 to 0.07 (0.14 in rain) |
+| Sky | nothing in the depth buffer | 0.02 to 0.07 (0.14 overcast or in rain) |
 | Ground, buildings, cold objects | anything else | 0.22 to 0.44, warmest at 14:30 |
 | Plants | `aaaleaf`, `mesh_bigleaf`, `mesh_grass`, `realtreetrunk` | 0.25 to 0.34 |
 | Water | `water`, `waterriver` | 0.34 to 0.26 |
@@ -75,6 +75,18 @@ cooler. The dead lose two thirds of their heat in 200 s; engines warm in 45 s an
 - **Capsules along the bones, tested against depth** need a readable depth. The engine only has one at some settings, the first
   person's weapon is missing from it, and it holds one sample for each pixel. Outlines would be sausages.
 - **Known shaders by checksum** would break with every mod that replaces shaders. The permutation does not.
+
+## The weather
+
+`src/weather.h` has it. Sky Overhaul gives its weather through `SkyOverhaul_GetWeatherAPI`, version 3: cloud, rain, how wet things
+are and how far one sees. Without it only the game's own rain is known.
+
+- Cloud makes the sky warmer and halves how much the ground swings between day and night. Rain, and what it has wetted, evens
+  everything out. [An army manual](https://www.globalsecurity.org/intell/library/policy/army/fm/34-81-1/appf.htm) says as much of rain, humidity and cloud (read in a search summary only).
+- Warm things lose contrast with distance. Through light fog a long wave camera sees [about four times as far as the eye, and through
+  heavy fog no farther](https://www.flir.com/discover/rd-science/can-thermal-imaging-see-through-fog-and-rain/); between 600 and 300 m of sight one goes over into the other. In full rain a man is lost at 500 m (our guess).
+
+Night vision amplifies the finished frame, so fog, dark clouds, rain and lightning are in it already.
 
 ## With other mods
 
