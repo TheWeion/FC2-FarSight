@@ -30,11 +30,29 @@ Only while a thermal picture is wanted:
 | Barrel | the gun's draws near its muzzle | up to 1 |
 | Fire, flashes, sparks | additive `particle` | their red light |
 
-A little relief comes from the finished picture: a pixel brighter than those round it is taken for slightly warmer.
+A little relief comes from the finished picture: a pixel brighter than those round it is taken for slightly warmer. The picture's
+green channel holds how much warmer than the ground a thing is, without that relief, and the fused view's outline goes by it:
+a bright edge is not a warm one.
+
+## The gun in hand
+
+Its colour is not drawn yet when the heat is, and one hot spot over the whole of it made it a white patch. So the first person's
+draws are first laid into a depth texture of our own (`INTZ`), which `heat_near_ps.hlsl` reads back as a shape:
+
+- A gun is 0.05 warmer than the ground, brighter where it faces the eye, darker where it looks up at the cold sky and along each edge.
+- The barrel's heat is worked out where the surface is, not where it is seen, so down the sights only the barrel glows. A shot
+  adds 4% of what is left to the full heat.
+- The display bends what is far hotter than the rest over short of white and adds the fine detail on top, as thermal cameras do
+  with their detail enhancement. So hot things keep their detail and cold ones are still seen beside them.
+
+That real barrels show a gradient, and a single shot, is from [SSUSA](https://www.ssusa.org/articles/2017/2/13/using-thermography-to-see-your-gun-in-a-different-light)
+and [Photonics Online](https://www.photonicsonline.com/doc/effects-of-heat-on-firearm-barrels-0001); that plain gain flattens a scene with something hot in it, and
+what is done about it, from FLIR on [gain](https://oem.flir.com/learn/discover/basic-agc-for-radiometric-lepton-images/) and
+[detail enhancement](https://oem.flir.com/de/support/support-center/knowledge-base/what-is-the-digital-detail-enhancement-dde-filter2/).
 
 The game thread keeps short lists of the dead, vehicles that have run and guns that have fired, and hands a copy to the
 render thread under a lock each frame. It does so with the thermal off as well, so that a body killed a minute ago is already
-cooler. The dead lose two thirds of their heat in 200 s; engines warm in 45 s and cool in 300 s; barrels cool in 30 s.
+cooler. The dead lose two thirds of their heat in 200 s; engines warm in 45 s and cool in 300 s; barrels cool in 90 s.
 
 ## Why not another way
 

@@ -2,6 +2,7 @@
 #include "heat.h"
 
 #include "engine.h"
+#include "shaders/heat_near_ps.h"
 #include "shaders/heat_ps.h"
 #include "shaders/heat_quad_vs.h"
 #include "shaders/heat_spot_ps.h"
@@ -119,8 +120,8 @@ namespace {
     constexpr float kBodyCools = 200.0f;
     constexpr float kEngineWarms = 45.0f, kEngineCools = 300.0f;
     constexpr float kExhaustWarms = 5.0f, kExhaustCools = 45.0f;
-    constexpr float kBarrelCools = 30.0f;
-    constexpr float kShotHeats = 0.09f;
+    constexpr float kBarrelCools = 90.0f;
+    constexpr float kShotHeats = 0.04f;
 
     // An entity's graphic component: its matrix in the world, its skeleton, and a bone's matrix in the world, which
     // the engine writes with aligned stores. A bone starts with its name's CRC-32.
@@ -378,7 +379,7 @@ namespace {
         Skin,    // bare, or an animal's hide
         Clothes, // on someone, hair and hats too
         Skinned, // moved by bones, but whose is not known yet
-        Thing,   // only for the hot spots on it
+        Thing,   // for the hot spots on it, or in the first person's hands
         Plant,
         Water,
     };
@@ -439,6 +440,8 @@ namespace {
     Ref<IDirect3DVertexShader9> g_quadShader;
     Ref<IDirect3DPixelShader9> g_heatShader;
     Ref<IDirect3DPixelShader9> g_spotShader;
+    Ref<IDirect3DPixelShader9> g_nearShader;
+    Ref<IDirect3DTexture9> g_near; // the first person's own depth, which shaders can read; null where the card has none
     Ref<IDirect3DStateBlock9> g_state;
 
     // The engine's device, and its two draw calls. A primitive's type is the engine's own number for it.
@@ -548,7 +551,7 @@ namespace {
             }
             [[fallthrough]];
         case kVehicle:
-        case kWeapon: kind = Kind::Thing; return g_placed && NearSpot(g_place);
+        case kWeapon: kind = Kind::Thing; return true;
         default: return false;
         }
     }
@@ -622,6 +625,9 @@ namespace {
         D3DVIEWPORT9 viewport;
         device->GetViewport(&viewport);
         const bool first = viewport.MaxZ < kSqueezed;
+        if (kind == Kind::Thing && !first && !(g_placed && NearSpot(g_place))) {
+            return;
+        }
         // The first person's colour is drawn too late, after the sky, so that is taken from the pass that lays its depth.
         if (((permutation & kDepthPass) != 0) != first ||
             (kind != Kind::Water && State(device, D3DRS_ALPHABLENDENABLE) != FALSE)) {
@@ -707,7 +713,14 @@ namespace {
                                             g_picture.Out(), nullptr)) &&
             SUCCEEDED(device->CreateVertexShader(create(kHeatQuadVsShader), g_quadShader.Out())) &&
             SUCCEEDED(device->CreatePixelShader(create(kHeatPsShader), g_heatShader.Out())) &&
-            SUCCEEDED(device->CreatePixelShader(create(kHeatSpotPsShader), g_spotShader.Out()));
+            SUCCEEDED(device->CreatePixelShader(create(kHeatSpotPsShader), g_spotShader.Out())) &&
+            SUCCEEDED(device->CreatePixelShader(create(kHeatNearPsShader), g_nearShader.Out()));
+        // Without it the first person's things are flat.
+        if (made && FAILED(device->CreateTexture(shape.Width, shape.Height, 1, D3DUSAGE_DEPTHSTENCIL,
+                                                 static_cast<D3DFORMAT>(MAKEFOURCC('I', 'N', 'T', 'Z')), D3DPOOL_DEFAULT,
+                                                 g_near.Out(), nullptr))) {
+            FCSE::Logf("heat: the card has no depth that shaders can read, so the gun in hand shows no detail");
+        }
         FCSE::Logf("heat: %s for a %ux%u picture, format %u, multisampling %u", made ? "ready" : "its surfaces cannot be made",
                    shape.Width, shape.Height, static_cast<unsigned>(shape.Format), static_cast<unsigned>(shape.MultiSampleType));
         g_broken = !made;
@@ -720,9 +733,10 @@ namespace {
                SUCCEEDED(device->StretchRect(from, nullptr, surface, nullptr, D3DTEXF_NONE));
     }
 
-    void SetHeat(IDirect3DDevice9* device, float level, float relief) {
+    // `over` is how much warmer than the ground.
+    void SetHeat(IDirect3DDevice9* device, float level, float relief, float over = 0.0f) {
         const float width = static_cast<float>(g_shape.Width), height = static_cast<float>(g_shape.Height);
-        const float constants[2][4] = {{1.0f / width, 1.0f / height, height / 90.0f, 0.0f}, {level, relief, 0.0f, 0.0f}};
+        const float constants[2][4] = {{1.0f / width, 1.0f / height, height / 90.0f, 0.0f}, {level, relief, over, 0.0f}};
         device->SetPixelShader(g_heatShader);
         device->SetPixelShaderConstantF(0, constants[0], 2);
     }
@@ -801,11 +815,92 @@ namespace {
                                     {0.0f, 0.0f, farthest / b, -1.0f - farthest * a / b}};
         device->SetClipPlane(0, planes[0]);
         device->SetClipPlane(1, planes[1]);
-        const float constants[2][4] = {{ends[0], ends[1], ends[2], ends[3]}, {radii[0], radii[1], spot.heat, 0.0f}};
+        const float constants[2][4] = {{ends[0], ends[1], ends[2], ends[3]}, {radii[0], radii[1], spot.heat, g_seen.levels.ground}};
         device->SetPixelShaderConstantF(0, constants[0], 2);
         Issue(device, draw);
         static bool said = false;
         Once(said, "heat: the first hot spot is drawn, %.1f m ahead", static_cast<double>(w[0]));
+    }
+
+    // Lays the depth of all that is in the first person's hands, by itself and at the depth's full reach.
+    void LayNear(IDirect3DDevice9* device, const IDirect3DSurface9* depth) {
+        Ref<IDirect3DSurface9> target, scene, own, unused;
+        if (g_near == nullptr || FAILED(device->GetRenderTarget(0, target.Out())) || FAILED(device->GetDepthStencilSurface(scene.Out())) ||
+            FAILED(g_near->GetSurfaceLevel(0, own.Out())) || FAILED(g_heat->GetSurfaceLevel(0, unused.Out()))) {
+            return;
+        }
+        // A target has to be there, though nothing is written to it.
+        device->SetDepthStencilSurface(nullptr);
+        device->SetRenderTarget(0, unused);
+        device->SetDepthStencilSurface(own);
+        device->Clear(0, nullptr, D3DCLEAR_ZBUFFER, 0, 1.0f, 0);
+        device->SetRenderState(D3DRS_COLORWRITEENABLE, 0);
+        device->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
+        device->SetPixelShader(g_spotShader);
+        for (const Draw& draw : g_draws) {
+            if (draw.first && draw.depth == depth) {
+                SetDraw(device, draw);
+                D3DVIEWPORT9 whole = draw.viewport;
+                whole.MinZ = 0.0f;
+                whole.MaxZ = 1.0f;
+                device->SetViewport(&whole);
+                device->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+                Issue(device, draw);
+            }
+        }
+        device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+        device->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
+        device->SetDepthStencilSurface(nullptr);
+        device->SetRenderTarget(0, target);
+        device->SetDepthStencilSurface(scene);
+    }
+
+    // One of the first person's things, its relief from that depth and its barrel's heat where it is, not where it is seen.
+    void DrawNear(IDirect3DDevice9* device, const Draw& draw, float level, float over) {
+        const float* registers = &g_constants[draw.constants];
+        const auto row = [&](size_t i) { return registers + 4 * i; };
+        const float* rows[] = {row(kViewProjection), row(kViewProjection + 1), row(kViewProjection + 3)};
+        const float* depth = row(kViewProjection + 2);
+        float size[3];
+        for (int i = 0; i < 3; i++) {
+            size[i] = std::hypot(rows[i][0], rows[i][1], rows[i][2]);
+        }
+        // Clip space's z is a * w + b.
+        const float a = (depth[0] * rows[2][0] + depth[1] * rows[2][1] + depth[2] * rows[2][2]) / (size[2] * size[2]);
+        const float width = static_cast<float>(draw.viewport.Width), height = static_cast<float>(draw.viewport.Height);
+        float constants[6][4] = {
+            {2.0f / width, -2.0f / height, -1.0f - 2.0f * static_cast<float>(draw.viewport.X) / width,
+             1.0f + 2.0f * static_cast<float>(draw.viewport.Y) / height},
+            {a, depth[3], 1.0f / size[0], 1.0f / size[1]},
+            {rows[0][2] / size[0], rows[1][2] / size[1], rows[2][2] / size[2], level},
+            {0.0f, 0.0f, 0.0f, 1.0f},
+            {0.0f, 0.0f, 1.0f, 0.0f},
+            {1.0f / static_cast<float>(g_shape.Width), 1.0f / static_cast<float>(g_shape.Height), (std::max)(1.0f, std::round(height / 700.0f)), over}};
+        const Spot* hottest = nullptr;
+        for (const Spot& spot : g_seen.spots) {
+            if (over <= 0.0f && draw.placed && Distance(draw.place, spot.owner) < spot.reach &&
+                (hottest == nullptr || spot.heat > hottest->heat)) {
+                hottest = &spot;
+            }
+        }
+        if (hottest != nullptr) {
+            const Vec* ends[] = {&hottest->from, &hottest->to};
+            for (int i = 0; i < 2; i++) {
+                const float* camera = row(kCamera);
+                const float* part = row(kCameraFraction);
+                const Vec at = {ends[i]->x - camera[0] - part[0], ends[i]->y - camera[1] - part[1], ends[i]->z - camera[2] - part[2]};
+                for (int k = 0; k < 3; k++) {
+                    constants[3 + i][k] = (rows[k][0] * at.x + rows[k][1] * at.y + rows[k][2] * at.z + rows[k][3]) / size[k];
+                }
+            }
+            constants[3][3] = 0.6f * hottest->radius;
+            constants[4][3] = hottest->heat;
+        }
+        device->SetTexture(0, g_near);
+        device->SetPixelShader(g_nearShader);
+        device->SetPixelShaderConstantF(0, constants[0], std::size(constants));
+        Issue(device, draw);
+        device->SetTexture(0, g_picture);
     }
 
     // How warm a body still is, by the nearest of the dead.
@@ -844,6 +939,10 @@ namespace {
     // Draws what was kept of the view with this depth over the heat, and lets go of it.
     void Replay(IDirect3DDevice9* device, const IDirect3DSurface9* depth, int (&drawn)[kKinds], int& placed, int& first) {
         const Levels& levels = g_seen.levels;
+        const bool shaped = g_near != nullptr && std::any_of(g_draws.begin(), g_draws.end(), [&](const Draw& draw) { return draw.first && draw.depth == depth; });
+        if (shaped) {
+            LayNear(device, depth);
+        }
         // Water last: it covers what is under it.
         for (const bool water : {false, true}) {
             for (const Draw& draw : g_draws) {
@@ -855,12 +954,13 @@ namespace {
                 placed += draw.placed;
                 first += draw.first;
                 SetDraw(device, draw);
-                float level = 0.0f, relief = 0.05f;
+                float level = 0.0f, relief = 0.05f, over = 0.0f;
                 switch (kind) {
                 case Kind::Skin:
                 case Kind::Clothes: {
                     const float alive = kind == Kind::Skin ? 0.94f : 0.45f + 0.7f * levels.ground;
-                    level = levels.ground + (alive - levels.ground) * WarmthOf(draw);
+                    over = (alive - levels.ground) * WarmthOf(draw);
+                    level = levels.ground + over;
                     break;
                 }
                 case Kind::Plant: level = levels.plant; break;
@@ -868,8 +968,13 @@ namespace {
                 case Kind::Thing:
                 case Kind::Skinned: break;
                 }
+                if (draw.first && shaped) {
+                    // What is carried is a little warmer than what lies about.
+                    DrawNear(device, draw, kind == Kind::Thing ? levels.ground + 0.05f : level, over);
+                    continue;
+                }
                 if (kind != Kind::Thing) {
-                    SetHeat(device, level, relief);
+                    SetHeat(device, level, relief, over);
                     Issue(device, draw);
                     continue;
                 }
@@ -1092,6 +1197,8 @@ void NightVision::Heat::Reset() {
     g_quadShader.Clear();
     g_heatShader.Clear();
     g_spotShader.Clear();
+    g_nearShader.Clear();
+    g_near.Clear();
     g_state.Clear();
 }
 

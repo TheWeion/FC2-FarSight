@@ -1,5 +1,5 @@
 // ps_2_a
-// The thermal imager's little screen: level and gain set by the view, edges sharpened, and a palette.
+// The thermal imager's little screen: level and gain set by the view, detail kept in what is far hotter, and a palette.
 float4 power : register(c4);
 float4 core : register(c9);
 float4 palette : register(c10); // 1 for white hot, black hot, red hot, ironbow
@@ -23,10 +23,14 @@ float4 main(float2 uv : TEXCOORD0) : COLOR
     float here = Read(at);
     float beside = tex2D(heat, at + float2(texel.x, 0.0) * 1.5).r + tex2D(heat, at - float2(texel.x, 0.0) * 1.5).r +
                    tex2D(heat, at + float2(0.0, texel.y) * 1.5).r + tex2D(heat, at - float2(0.0, texel.y) * 1.5).r;
-    here += 0.55 * (here - beside * 0.25);
+    float detail = here - beside * 0.25;
 
     float2 level = tex2D(meter, 0.5).rg;
-    float t = saturate(0.34 + (here - level.x) / (4.2 * max(level.y, 0.035)));
+    float t = 0.34 + (here - level.x) / (4.2 * max(level.y, 0.035));
+    // The hot end bends over short of white, and the detail goes on top at a gain of its own: else one hot thing would
+    // be a flat patch, and would flatten all the rest.
+    t = t > 0.6 ? 0.92 - 0.32 * exp((0.6 - t) / 0.32) : t;
+    t = saturate(t + 0.8 * detail / (4.2 * clamp(level.y, 0.035, 0.07)));
     // Starting up, the screen is lit before there is a picture.
     t = lerp(0.3, t, power.y);
 

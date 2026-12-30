@@ -297,7 +297,7 @@ namespace {
                 const Pixel p = Draw(scene, x, (static_cast<float>(row) + 0.5f) / static_cast<float>(height) - 0.5f);
                 const auto byte = [](float v) { return static_cast<int>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
                 out[column] = D3DCOLOR_XRGB(byte(p.r), byte(p.g), byte(p.b));
-                hot[column] = D3DCOLOR_XRGB(byte(p.heat), 0, 0);
+                hot[column] = D3DCOLOR_XRGB(byte(p.heat), byte(p.heat > 0.45f ? p.heat - 0.27f : 0.0f), 0);
             }
         }
         images.heat->UnlockRect(0);

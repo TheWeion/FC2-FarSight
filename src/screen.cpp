@@ -478,7 +478,7 @@ namespace {
                     // The tube's own light, in alpha, is left for its afterglow.
                     device->SetRenderState(D3DRS_COLORWRITEENABLE, 0x7);
                     device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
-                    Bind(device, {g_core.texture, g_heatMeters[g_carried.heatMeter].texture});
+                    Bind(device, {g_core.texture});
                     DrawQuad(device, kFusion, {0, 0, static_cast<float>(desc.Width), static_cast<float>(desc.Height)}, {0, 0, 1, 1});
                     device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
                     device->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);

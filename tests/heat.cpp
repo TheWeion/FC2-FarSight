@@ -10,6 +10,7 @@ static ULONGLONG TestTicks() { return g_ticks; }
 #include <d3dx9.h>
 
 #undef NDEBUG
+#include <algorithm>
 #include <cassert>
 #include <cstdio>
 #include <cstring>
@@ -159,18 +160,21 @@ namespace {
         Vec place;
 
         void Put(const Vec& at) {
-            place = at;
             Field<void*>(component, 0x08) = proxy;
             Field<void*>(component, 0x44) = counter;
             Field<int32_t>(proxy, 0x08) = 1;
             Field<void*>(proxy, 0x0C) = entity;
             Field<float>(counter, 0x10) = 100.0f;
-            Field<Vec>(entity, 0x60) = at;
             for (int i = 0; i < 4; i++) {
                 Field<float>(entity, 0x170 + 20 * i) = 1.0f;
             }
-            Field<Vec>(entity, 0x170 + 48) = at;
             Field<void*>(entity, 0xE0 + 0x20) = bones;
+            Move(at);
+        }
+        void Move(const Vec& at) {
+            place = at;
+            Field<Vec>(entity, 0x60) = at;
+            Field<Vec>(entity, 0x170 + 48) = at;
         }
         void Bone(int i, const char* name, const Vec& at) {
             Field<uint32_t>(bones, i * 0xA0) = FCSE::Crc32(name);
@@ -508,6 +512,8 @@ namespace {
                 // The first person, squeezed against the eye: a gun, and the hand that holds it.
                 Begin(main, 0.0f, 0.001f, true);
                 Box(56 | Bit(15), g_gunThing.place, {-0.02f, -0.4f, -0.02f}, {0.02f, 0.6f, 0.02f}, {0.1f, 0.1f, 0.1f, 1}, g_flat);
+                // Its rear sight, well above the barrel.
+                Box(56 | Bit(15), g_gunThing.place, {-0.02f, -0.1f, 0.04f}, {0.02f, -0.08f, 0.07f}, {0.1f, 0.1f, 0.1f, 1}, g_flat);
                 Box(53 | kSkinning | Bit(15), FromEye(0.25f, 0.45f, -0.25f), {-0.05f, -0.08f, -0.05f}, {0.05f, 0.08f, 0.05f}, {0.4f, 0.25f, 0.2f, 1}, g_flat);
                 EndPass();
             }
@@ -555,7 +561,12 @@ namespace {
 
     // The heat, read back.
     struct Picture {
-        std::vector<uint8_t> red;
+        std::vector<uint8_t> red, green;
+        // How much warmer than the ground.
+        float Over(const Vec& place) const {
+            const POINT at = Pixel(place);
+            return green[at.y * kWidth + at.x] / 255.0f;
+        }
         float At(const Vec& place) const {
             const POINT at = Pixel(place);
             assert(at.x >= 0 && at.y >= 0 && at.x < static_cast<LONG>(kWidth) && at.y < static_cast<LONG>(kHeight));
@@ -581,6 +592,7 @@ namespace {
         for (UINT y = 0; y < kHeight; y++) {
             for (UINT x = 0; x < kWidth; x++) {
                 picture.red.push_back(static_cast<const uint8_t*>(locked.pBits)[y * locked.Pitch + x * 4 + 2]);
+                picture.green.push_back(static_cast<const uint8_t*>(locked.pBits)[y * locked.Pitch + x * 4 + 1]);
             }
         }
         to->UnlockRect();
@@ -654,7 +666,27 @@ namespace {
         Expect("a heat haze", picture.At(FromEye(-2.0f, 20.0f, 3.0f)), 0.0f, 0.12f);
         Expect("what only the sun sees", picture.At(FromEye(-6.0f, 12.0f, 1.0f)), 0.0f, 0.12f);
 
+        // An outline must not take a lit edge for a warm one.
+        assert(std::all_of(&picture.green[0], &picture.green[0] + kWidth * 4, [](uint8_t over) { return over == 0; }));
+        Expect("ground is no warmer than ground", picture.Over(FromEye(-1.2f, 6.0f, -1.6f)), 0.0f, 0.0f);
+        Expect("a wall's edge neither", picture.Over(FromEye(0.96f, 7.0f, 0.0f)), 0.0f, 0.0f);
+        Expect("nor water", picture.Over(FromEye(-5.0f, 18.0f, -1.2f)), 0.0f, 0.0f);
+        Expect("but clothing is", picture.Over(Beside(g_alive, 0, 0, 0.6f)), 0.25f, 0.5f);
+        Expect("and the hand on the gun", picture.Over(FromEye(0.25f, 0.4f, -0.25f)), 0.4f, 0.7f);
+        Expect("the gun's receiver is not", picture.Over(Beside(g_gunThing, 0, 0.0f, 0.02f)), 0.0f, 0.1f);
+
         if (file != nullptr) {
+            // All but down the sights the barrel's heat lies behind all of the gun, and must not light it.
+            const Vec held = g_gunThing.place;
+            g_gunThing.Move(FromEye(0.06f, 0.5f, -0.075f));
+            Wait(0.1f, true);
+            Frame(main, reflection, scope, late);
+            const Picture aimed = Read((std::string(file) + ".aimed.png").c_str());
+            Expect("the rear sight, aimed", aimed.At(Beside(g_gunThing, 0.0f, -0.1f, 0.055f)), 0.35f, 0.58f);
+            Expect("the receiver's end, aimed", aimed.At(Beside(g_gunThing, 0.0f, -0.4f, 0.0f)), 0.35f, 0.58f);
+            Expect("the barrel's top, aimed", aimed.At(Beside(g_gunThing, 0.0f, 0.55f, 0.02f)), 0.6f, 1.0f);
+            g_gunThing.Move(held);
+
             Wait(600.0f, false);
             Wait(0.1f, true);
             Field<float>(g_weather, 0x260) = 3.0f * 3600.0f;
