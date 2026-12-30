@@ -40,6 +40,13 @@ A little relief comes from the finished picture: a pixel brighter than those rou
 green channel holds how much warmer than the ground a thing is, without that relief, and the fused view's outline goes by it:
 a bright edge is not a warm one.
 
+**Plants far off** are less cold than near ones (`MergeFar`). A leaf seen as small as a pixel of the core cannot be told from what is behind
+it; drawn as cold as it is, a crown before a hill went from black to grey with every breath of wind. So from where a leaf of 8 cm is ten of the
+view's pixels wide to where it is three, a floor rises under the heat up to 0.02 below the ground's, in eight steps, each a square across the
+view at that depth. The sky is laid after it and stays cold. The core also takes 1.25 pixels more round each of its own, as a lens blurs. In a
+model of a swaying crown (leaves of 1.5 to 6 pixels) the two together leave a fifth to a quarter of the change from frame to frame through a
+scope's module, and as much as before where the crown stands before the sky, which is as different in life.
+
 [Thermal cameras see through smoke](https://en.wikipedia.org/wiki/Thermal_imaging_camera), whose grains are smaller than the waves they see
 by, but smoke fresh from an engine or a fire is hot. So it is added to what is behind it and hides nothing: a man in it is still seen.
 How much it adds is our own guess. Dust is as warm as the ground it is of and left out, and so is the puff of the player's own gun. What

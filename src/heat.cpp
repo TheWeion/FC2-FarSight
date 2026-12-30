@@ -1127,6 +1127,8 @@ namespace {
                SUCCEEDED(device->StretchRect(from, nullptr, surface, nullptr, D3DTEXF_NONE));
     }
 
+    constexpr float kRelief = 0.05f; // of things, for each time a spot is twice as bright as what is round it
+
     // `over` is how much warmer than the ground; `hot` marks the gun whose barrel is.
     void SetHeat(IDirect3DDevice9* device, const Canvas& canvas, float level, float relief, float over = 0.0f, bool hot = false) {
         const float width = static_cast<float>(canvas.shape.Width), height = static_cast<float>(canvas.shape.Height);
@@ -1143,9 +1145,9 @@ namespace {
         device->SetFVF(D3DFVF_XYZW);
     }
 
-    void DrawQuad(IDirect3DDevice9* device, const Canvas& canvas, D3DCMPFUNC depth, float level, float relief, float over = 0.0f) {
+    void DrawQuad(IDirect3DDevice9* device, const Canvas& canvas, D3DCMPFUNC depth, float level, float relief, float over = 0.0f, float at = 1.0f) {
         // Past the edges, which a pixel's half that Direct3D 9 is off by would leave bare.
-        const float corners[] = {-2.0f, 2.0f, 0.0f, 1.0f, 2.0f, 2.0f, 0.0f, 1.0f, -2.0f, -2.0f, 0.0f, 1.0f, 2.0f, -2.0f, 0.0f, 1.0f};
+        const float corners[] = {-2.0f, 2.0f, at, 1.0f, 2.0f, 2.0f, at, 1.0f, -2.0f, -2.0f, at, 1.0f, 2.0f, -2.0f, at, 1.0f};
         device->SetRenderState(D3DRS_ZFUNC, depth);
         SetHeat(device, canvas, level, relief, over);
         device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, corners, 4 * sizeof(float));
@@ -1427,18 +1429,41 @@ namespace {
         device->SetTexture(1, nullptr);
     }
 
-    // Draws what was kept of the view over its heat, and lets go of it.
-    void Replay(IDirect3DDevice9* device, const Canvas& canvas, int (&drawn)[kKinds], int& placed, int& first) {
-        if (!g_held) {
-            DrawSpots(device, canvas);
+    // For what covers the whole view, after draws that had states of their own.
+    void SetWhole(IDirect3DDevice9* device, const Canvas& canvas) {
+        const D3DVIEWPORT9 whole = {0, 0, canvas.shape.Width, canvas.shape.Height, 0.0f, 1.0f};
+        device->SetViewport(&whole);
+        for (const auto& [name, value] : {std::pair{D3DRS_CULLMODE, DWORD{D3DCULL_NONE}}, {D3DRS_DEPTHBIAS, 0}, {D3DRS_SLOPESCALEDEPTHBIAS, 0}}) {
+            device->SetRenderState(name, value);
         }
-        if (&canvas == &g_main) {
-            LayNear(device);
+        SetQuad(device);
+    }
+
+    // The farther, the less cold plants are than the ground: a leaf as small as a pixel of the core is seen with what is behind it.
+    // Told apart they would go from black to grey with every breath of wind.
+    void MergeFar(IDirect3DDevice9* device, const Canvas& canvas, const Draw& plant) {
+        constexpr int kSteps = 8;
+        constexpr float kLeaf = 0.08f, kApart = 10.0f, kMerged = 3.0f; // metres, and as how many of the view's pixels it is seen
+        const float coldest = g_seen.levels.plant - 1.5f * kRelief, merged = g_seen.levels.ground - 0.02f;
+        if (g_seen.levels.plant >= merged) {
+            return;
         }
-        // Water last: it covers what is under it.
-        for (const bool water : {false, true}) {
+        const Eye eye(plant);
+        const float pixels = kLeaf * eye.size[1] * 0.5f * static_cast<float>(plant.viewport.Height); // a metre ahead
+        device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE); // the warmer of the two
+        for (int i = 1; i <= kSteps; i++) {
+            const float share = static_cast<float>(i) / kSteps, ahead = std::lerp(pixels / kApart, pixels / kMerged, share);
+            DrawQuad(device, canvas, D3DCMP_LESS, std::lerp(coldest, merged, share * (2.0f - share)), 0.0f, 0.0f, eye.a + eye.b / ahead);
+        }
+        device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+    }
+
+    // Draws what was kept of the view over its heat, a new ground and sky when `whole`, and lets go of it.
+    void Replay(IDirect3DDevice9* device, const Canvas& canvas, bool whole, int (&drawn)[kKinds], int& placed, int& first) {
+        const auto lay = [&](auto&& wanted) {
+            const Draw* last = nullptr;
             for (const Draw& draw : g_draws) {
-                if (draw.depth != canvas.depth || (draw.kind == Kind::Water) != water) {
+                if (draw.depth != canvas.depth || !wanted(draw.kind)) {
                     continue;
                 }
                 const Kind kind = Resolved(draw);
@@ -1450,10 +1475,32 @@ namespace {
                 }
                 const auto [level, over] = LevelOf(draw, kind);
                 SetDraw(device, draw);
-                SetHeat(device, canvas, level, kind == Kind::Water ? 0.02f : 0.05f, over);
+                SetHeat(device, canvas, level, kind == Kind::Water ? 0.02f : kRelief, over);
                 Issue(device, draw);
+                last = &draw;
             }
+            return last;
+        };
+        if (whole) {
+            SetWhole(device, canvas);
+            DrawQuad(device, canvas, D3DCMP_ALWAYS, g_seen.levels.ground, 0.06f);
         }
+        const Draw* plant = lay([](Kind kind) { return kind == Kind::Plant; });
+        if (whole) {
+            SetWhole(device, canvas);
+            if (plant != nullptr) {
+                MergeFar(device, canvas, *plant);
+            }
+            DrawQuad(device, canvas, D3DCMP_EQUAL, g_seen.levels.sky, 0.02f);
+        }
+        if (!g_held) {
+            DrawSpots(device, canvas);
+        }
+        if (&canvas == &g_main) {
+            LayNear(device);
+        }
+        lay([](Kind kind) { return kind != Kind::Plant && kind != Kind::Water; });
+        lay([](Kind kind) { return kind == Kind::Water; }); // covers what is under it
         std::erase_if(g_draws, [&](const Draw& draw) { return draw.depth == canvas.depth; });
         if (g_draws.empty()) {
             g_constants.clear();
@@ -1484,13 +1531,11 @@ namespace {
         const std::pair<D3DRENDERSTATETYPE, DWORD> states[] = {
             {D3DRS_ALPHABLENDENABLE, TRUE}, {D3DRS_BLENDOP, D3DBLENDOP_ADD}, {D3DRS_SRCBLEND, D3DBLEND_INVDESTALPHA}, {D3DRS_DESTBLEND, smoke ? D3DBLEND_ONE : D3DBLEND_DESTALPHA},
             {D3DRS_SEPARATEALPHABLENDENABLE, TRUE}, {D3DRS_BLENDOPALPHA, D3DBLENDOP_ADD}, {D3DRS_SRCBLENDALPHA, D3DBLEND_ONE}, {D3DRS_DESTBLENDALPHA, D3DBLEND_ZERO},
-            {D3DRS_COLORWRITEENABLE, 0xF}, {D3DRS_CULLMODE, D3DCULL_NONE}, {D3DRS_DEPTHBIAS, 0}, {D3DRS_SLOPESCALEDEPTHBIAS, 0}};
+            {D3DRS_COLORWRITEENABLE, 0xF}};
         for (const auto& [name, value] : states) {
             device->SetRenderState(name, value);
         }
-        const D3DVIEWPORT9 whole = {0, 0, canvas.shape.Width, canvas.shape.Height, 0.0f, 1.0f};
-        device->SetViewport(&whole);
-        SetQuad(device);
+        SetWhole(device, canvas);
         DrawQuad(device, canvas, D3DCMP_ALWAYS, smoke ? kSmokeAdds : g_seen.levels.water, 0.0f, smoke ? 0.4f * kSmokeAdds : 0.0f);
     }
 
@@ -1533,13 +1578,8 @@ namespace {
             for (const auto& [name, value] : samplers) {
                 device->SetSamplerState(0, name, value);
             }
-            if (whole) {
-                SetQuad(device);
-                DrawQuad(device, canvas, D3DCMP_ALWAYS, g_seen.levels.sky, 0.02f);
-                DrawQuad(device, canvas, D3DCMP_GREATER, g_seen.levels.ground, 0.06f);
-            }
             int drawn[kKinds] = {}, placed = 0, first = 0;
-            Replay(device, canvas, drawn, placed, first);
+            Replay(device, canvas, whole, drawn, placed, first);
             Report(drawn, placed, first);
             if (const Cloud cloud = std::exchange(canvas.covered, Cloud::None); cloud != Cloud::None) {
                 Cover(device, canvas, cloud);

@@ -535,8 +535,13 @@ namespace {
         // Untouched by the shutter the columns stray for good, and a little again as time goes by.
         const float closed = on < 1.5f ? -40.0f : on < 6.0f ? 1.5f : on < 45.0f ? 6.0f : std::floor(on / 45.0f) * 45.0f;
         g_constants.core = {spec.thermalWidth, spec.thermalHeight, spec.thermalNoise, (std::min)(0.25f + (on - closed) / 45.0f, 1.0f)};
-        g_constants.stage = {heat != nullptr ? 1.0f : 0.0f};
-        Render(device, g_eye->core, kCore, {heat != nullptr ? heat : g_scene.texture, g_noise});
+        IDirect3DTexture9* seen = known ? heat : g_scene.texture;
+        D3DSURFACE_DESC size = {};
+        seen->GetLevelDesc(0, &size);
+        // Its lens blurs over a little more than each of its pixels, or thin leaves flicker as they pass from one to the next.
+        constexpr float kBlur = 1.25f;
+        g_constants.stage = {known ? 1.0f : 0.0f, kBlur / static_cast<float>(size.Width), kBlur / static_cast<float>(size.Height)};
+        Render(device, g_eye->core, kCore, {seen, g_noise});
         // Read whole, not where the picture is on the screen.
         const Float4 area = std::exchange(g_constants.area, {0, 0, 1, 1});
         Meter(device, g_eye->heatMeters, g_eye->carried.heatMeter, g_eye->core.texture, since, 0.35f, 0.35f, 4.0f, fresh);

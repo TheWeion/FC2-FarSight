@@ -593,7 +593,8 @@ namespace {
         Box(55, car.place, {-0.9f, front < 0 ? -1.0f : -2.0f, 0.3f}, {0.9f, front < 0 ? 2.0f : 1.0f, 1.7f}, {0.4f, 0.4f, 0.45f, 1}, g_flat);
     }
 
-    const Vec kTuft = {-6.2f, 9.0f, -1.6f};
+    const Vec kTuft = {-6.2f, 9.0f, -1.6f}, kFarTuft = {34.0f, 40.0f, -1.6f};
+    constexpr float kFarTall = 1.6f * 40.0f / 9.0f; // as tall in the picture
     void World(uint64_t pass) {
         const Vec origin = FromEye(0, 0, 0);
         Box(80 | pass, origin, {-500.0f, 1.0f, -1.7f}, {500.0f, 900.0f, -1.6f}, {0.35f, 0.3f, 0.2f, 1}, g_flat);
@@ -611,6 +612,8 @@ namespace {
         g_device->SetRenderState(D3DRS_ALPHATESTENABLE, TRUE);
         g_device->SetRenderState(D3DRS_ZFUNC, pass != 0 ? D3DCMP_LESSEQUAL : D3DCMP_EQUAL);
         Box(49 | Bit(29) | pass, FromEye(kTuft.x, kTuft.y, kTuft.z), {-0.8f, 0.0f, 0.0f}, {0.8f, 0.001f, 1.6f}, {0.2f, 0.4f, 0.1f, 1}, g_leaf);
+        Box(49 | Bit(29) | pass, FromEye(kFarTuft.x, kFarTuft.y, kFarTuft.z), {-0.5f * kFarTall, 0.0f, 0.0f},
+            {0.5f * kFarTall, 0.001f, kFarTall}, {0.2f, 0.4f, 0.1f, 1}, g_leaf);
         g_device->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
         g_device->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
     }
@@ -969,7 +972,8 @@ namespace {
         Expect("smoke before the spray", picture.At(FromEye(-4.55f, 12.0f, 4.0f)), 0.45f, 0.62f);
         Expect("below the water", picture.At(Beside(g_wading, 0, -0.15f, 0.1f)), 0.2f, 0.35f);
         Expect("water", picture.At(FromEye(-5.0f, 18.0f, -1.2f)), 0.2f, 0.35f);
-        Expect("a leaf", picture.At(FromEye(kTuft.x - 0.8f + 1.6f / 12.0f * 5, kTuft.y, kTuft.z + 1.6f / 12.0f * 7)), 0.27f, 0.42f);
+        Expect("a leaf", picture.At(FromEye(kTuft.x - 0.8f + 1.6f / 12.0f * 5, kTuft.y, kTuft.z + 1.6f / 12.0f * 7)), 0.27f, 0.38f);
+        Expect("one far off, nearly the ground's", picture.At(FromEye(kFarTuft.x + kFarTall * (5.0f / 12.0f - 0.5f), kFarTuft.y, kFarTuft.z + kFarTall / 12.0f * 7)), 0.4f, 0.48f);
         Expect("an engine facing", picture.At(Beside(g_facing, 0, -1.7f, 1.0f)), 0.6f, 1.0f);
         Expect("the bonnet's corner", picture.At(Beside(g_facing, 0.8f, -1.7f, 0.5f)), 0.28f, 0.52f);
         // Nearer to where it smokes than the bonnet, and cold: the heat goes by what lies between and not by the picture.

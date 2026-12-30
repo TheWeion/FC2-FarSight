@@ -3,7 +3,7 @@
 float4 core : register(c9);  // its size in pixels, noise, drift since its shutter last closed
 float4 random : register(c6);
 float4 area : register(c11); // the picture's top left and size on the screen
-float4 stage : register(c13); // 1 where the heat is known, 0 to guess it from the picture
+float4 stage : register(c13); // 1 where the heat is known, 0 to guess it from the picture; how far its lens blurs, across and down
 sampler2D heat : register(s0);
 sampler2D noise : register(s1);
 
@@ -19,10 +19,11 @@ float Guess(float3 colour)
 float4 main(float2 uv : TEXCOORD0) : COLOR
 {
     float warmth = 0.0, above = 0.0;
+    float2 reach = area.zw / core.xy + stage.yz;
     for (int y = 0; y < 4; y++) {
         for (int x = 0; x < 4; x++) {
-            float2 at = uv + ((float2(x, y) + 0.5) / 4.0 - 0.5) / core.xy;
-            float3 seen = tex2D(heat, area.xy + at * area.zw).rgb;
+            float2 at = area.xy + uv * area.zw + ((float2(x, y) + 0.5) / 4.0 - 0.5) * reach;
+            float3 seen = tex2D(heat, at).rgb;
             float one = lerp(Guess(seen), seen.r, stage.x);
             warmth += one;
             // A flame only has its red, which no ground comes near.
