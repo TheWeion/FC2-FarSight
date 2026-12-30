@@ -101,7 +101,8 @@ namespace {
     void __fastcall SetVisibleDetour(uint8_t* element, void* unused, int32_t visible) {
         static void *plain = nullptr, *ours = nullptr;
         static NightVision::Device shown = NightVision::kNone;
-        if (visible != 0 && element != nullptr) {
+        // The engine sets only its lowest byte.
+        if ((visible & 0xFF) != 0 && element != nullptr) {
             uint8_t* wide = Find("IO_POSTIT_PIC_MACHETE");
             if (wide != nullptr && (element == wide || element == Find("IO_POSTIT_PIC_PLACEHOLDER"))) {
                 void*& picture = Field<void*>(Field<uint8_t*>(wide, kWidget), kMaterial);

@@ -211,7 +211,7 @@
       </KEYFRAMES>
       <ButtonInstance LABEL="" INDEXOFFSET="0">
         <MATERIALLINK present="false" />
-        <LINK slot="150" TIMING="TickTimingStrategy" PACKAGE="#E223D531" AREA="#26FF94CD" ISUSINGDUPLICATEDAREA="true" />
+        <LINK slot="150" TIMING="TickTimingStrategy" PACKAGE="#E223D531" AREA="MESSAGEBOX_BAZAAR_NV6_BUTTON" ISUSINGDUPLICATEDAREA="true" />
       </ButtonInstance>
       <FOCUSABLE INPUTFILTER="255">
         <NEIGHBORS />

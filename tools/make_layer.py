@@ -357,7 +357,7 @@ def icon(name):
 
 def pictures(game, layer, names):
     """The shop's picture of an item is a material of ui/hud.mgb: ours is added to each of the game's ten."""
-    from PIL import Image  # only a run with new pictures needs it
+    from PIL import Image, ImageOps  # only a run with new pictures needs it
 
     names = [name for name in names if picture(name).exists()]
     if not names:
@@ -365,11 +365,20 @@ def pictures(game, layer, names):
     folder = "hud/icons_nightvision"
     for name in names:
         image = Image.open(picture(name)).convert("RGBA")
+        image = image.crop(image.getchannel("A").getbbox())
+        # Light grey, as the game's own are white: it adds them to what is behind.
+        cover = image.getchannel("A")
+        grey = ImageOps.autocontrast(image.convert("L"), cutoff=2, mask=cover.point(lambda a: 255 * (a > 128)))
+        image = Image.merge("RGBA", [grey.point(lambda v: round(95 + 160 * (v / 255) ** 0.75))] * 3 + [cover])
         image.thumbnail((128, 32), Image.LANCZOS)
         whole = Image.new("RGBA", (128, 32), (255, 255, 255, 0))
         whole.paste(image, ((128 - image.width) // 2, (32 - image.height) // 2))
         dds = game.work / (name + ".dds")
         whole.save(dds, pixel_format="DXT5")
+        # Pillow gives a row's bytes where the whole picture's belong, and the game reads no more than it is told.
+        data = bytearray(dds.read_bytes())
+        data[20:24] = (len(data) - 128).to_bytes(4, "little")
+        dds.write_bytes(data)
         target = layer / "ui/textures" / folder / ("hud_icon_%s.xbt" % name)
         target.parent.mkdir(parents=True, exist_ok=True)
         game.run("xbt", "build", dds, "-o", target)
@@ -386,12 +395,26 @@ def pictures(game, layer, names):
         game.run("mgb", "fragments", xml, "--base", hud, "--out", layer / "ui/localized" / pack)
 
 
+def check_buttons(text):
+    """Each message's button closes the page it is on, or the player is left with one that cannot be closed."""
+    pages = re.findall(r'^ *<Area slot="101" [^\n]*\n *<USERDATA name="([^"]+)">(.*?)\n    </Area>\n', text, re.S | re.M)
+    used = [(name, area) for name, page in pages for area in re.findall(r'AREA="([^"]+)" ISUSINGDUPLICATEDAREA="true"', page)]
+    for name, area in used:
+        button = re.search(r'\n    <Area slot="99" [^\n]*\n *<USERDATA name="%s">.*?\n    </Area>\n' % re.escape(area), text, re.S)
+        closed = re.findall(r'<LINK slot="101" LASTOBJECTTYPE="Page" IDS="\S+ ([^"]+)" />', button[0]) if button else []
+        if "Continue" in (button[0] if button else ""):
+            assert closed == [name], "%s's button closes %s" % (name, closed)
+    ours = [name for name, _ in used if "_NV" in name]
+    assert ours and len(ours) == len(set(ours)), ours
+
+
 def adverts(game, layer, numbers):
     """The shop computer's messages, by their numbers in PAGES: each one of the game's own pages over again in ui/weapon_bazaar.mgb,
     under a name of ours, with our words and pictures. src/pages.cpp shows them."""
     def own(match, number, pictures=None):
         page = match[0].replace('STRING="COMPUTER_ADVERT_01"', 'STRING="COMPUTER_ADVERT_NV%d"' % number)
-        page = page.replace("#" + match["id"], "MESSAGEBOX_BAZAAR_NV%d" % number)
+        page = page.replace("#" + row["id"], "MESSAGEBOX_BAZAAR_NV%d" % number)
+        page = page.replace("#" + button["id"], "MESSAGEBOX_BAZAAR_NV%d_BUTTON" % number)
         if pictures:
             left = iter(pictures)
             def drawn(element):
@@ -408,11 +431,17 @@ def adverts(game, layer, numbers):
         first = zlib.crc32(b"MESSAGEBOX_BAZAAR_AD1")
         row = re.search(r'( *)<GENERICOBJECT name="#%08X">\n.*?#(?P<id>\w+)" />\n\1</GENERICOBJECT>\n' % first, text, re.S)
         page = re.search(r'( *)<Area slot="101" [^\n]*\n *<USERDATA name="#(?P<id>%s)">.*?\n\1</Area>\n' % row["id"], text, re.S)
+        # The page's button is an area of its own, which says what page it closes.
+        used, = re.findall(r'AREA="#(\w+)" ISUSINGDUPLICATEDAREA="true"', page[0])
+        button = re.search(r'( *)<Area slot="99" [^\n]*\n *<USERDATA name="#(?P<id>%s)">.*?\n\1</Area>\n' % used, text, re.S)
+        buttons = "".join(own(button, n) for n in numbers)
         rows = "".join(own(row, n).replace("#%08X" % first, "MESSAGEBOX_BAZAAR_NV%d" % n) for n in numbers)
         pages = "".join(own(page, n, PAGES[n - 1][0]) for n in numbers)
-        # The table of names is behind the pages.
-        assert page.end() < row.start()
-        write(xml, text[:page.end()] + pages + text[page.end():row.end()] + rows + text[row.end():])
+        # The table of names is behind the pages, and they behind their buttons.
+        assert button.end() < page.start() and page.end() < row.start()
+        text = (text[:button.end()] + buttons + text[button.end():page.end()] + pages + text[page.end():row.end()] + rows + text[row.end():])
+        check_buttons(text)
+        write(xml, text)
         game.run("mgb", "verify", xml)
         pack = bazaar.relative_to(next(p for p in bazaar.parents if p.name == "localized"))
         game.run("mgb", "fragments", xml, "--base", bazaar, "--out", layer / "ui/localized" / pack)

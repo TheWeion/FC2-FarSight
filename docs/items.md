@@ -20,7 +20,8 @@ Weapon Customization's holographic sight for the same guns.
 
 `CBazaarComputerUI::PopBazaarAd` shows one of nine messages, `MESSAGEBOX_BAZAAR_AD1` to `9`, each a page of the ten `ui/weapon_bazaar.mgb`.
 Ours are the first of them over again as `MESSAGEBOX_BAZAAR_NV1` to `6`, with our words (`tools/adverts.py`) and pictures; 5 and 6, on
-modules and sights, are in `layer-modules/`. `pages.cpp` hooks what makes a message box of a page's name and draws one of the nine or
+modules and sights, are in `layer-modules/`. Each has a Continue button of its own too, as the game's nine
+have: the button names the page it closes, and one that names another leaves the player in a box that cannot be closed. `pages.cpp` hooks what makes a message box of a page's name and draws one of the nine or
 of ours, each as likely, leaving out ours that are not there and the one it showed last. `pages:` in the log says which.
 
 ## Kept

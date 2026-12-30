@@ -71,7 +71,7 @@ namespace {
         }
         return nullptr;
     }
-    void __fastcall FakeSetVisible(uint8_t* element, void*, int32_t visible) { reinterpret_cast<Element*>(element)->seen = visible != 0; }
+    void __fastcall FakeSetVisible(uint8_t* element, void*, int32_t visible) { reinterpret_cast<Element*>(element)->seen = (visible & 0xFF) != 0; }
     void* __fastcall FakeMakeBox(void* box, void*, void*, const char* page, const void*, const void*) {
         g_page = page;
         return box;
