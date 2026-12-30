@@ -132,6 +132,8 @@ void NightVision::Worn::Update(const Controls& controls) {
 
 float NightVision::Worn::Working() { return g_working; }
 
+std::array<const uint8_t*, 2> NightVision::Worn::OwnBindings() { return {g_own.Binding(), g_ownControl.Binding()}; }
+
 bool NightVision::Worn::Eyes(const uint8_t* pawn, Device device, float (&eyes)[16], ArmPose::Housing& housing) {
     const Wearer* wearer = device != kNone ? WearerOf(pawn) : nullptr;
     if (wearer == nullptr) {

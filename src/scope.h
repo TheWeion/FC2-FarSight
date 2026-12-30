@@ -15,5 +15,7 @@ Screen::Lens Lens();
 // Whether the gun in hand has a thermal sight on, and whether it has that or a thermal module.
 bool ThermalSight();
 bool ThermalOnGun();
+// Whether Weapon Customization's selector is open, for which the gun is held up.
+bool Selecting();
 
 }

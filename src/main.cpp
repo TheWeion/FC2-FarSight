@@ -93,7 +93,7 @@ namespace {
         Gear::Tick();
         const uint32_t carried = Gear::Carried();
         Keys keys = Input::Read(g_controls.picking, Arm::Reaching());
-        keys.busy = Arm::Busy();
+        keys.busy = Arm::Busy() || Scope::Selecting();
         keys.pace = Pace::Now();
         keys.sight = Scope::ThermalOnGun();
         if (keys.pace > 0.0f) {
@@ -102,6 +102,9 @@ namespace {
         const Event event = g_controls.Tick(seconds, keys, carried);
         if (event != Event::Drop || Gear::Drop(g_controls.pick)) {
             PlayEvent(event);
+        }
+        if (g_controls.waited > 0.0f && Scope::Selecting()) {
+            Input::CloseSelector();
         }
         const bool on = g_controls.wearing != kNone && g_controls.lowered >= Screen::kSwitch;
         SetPower(on ? g_controls.wearing : kNone);

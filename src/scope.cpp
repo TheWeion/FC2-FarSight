@@ -329,4 +329,6 @@ bool NightVision::Scope::ThermalSight() { return IsSight(FittedNow()); }
 
 bool NightVision::Scope::ThermalOnGun() { return ThermalSight() || FittedNow() == Module::Thermal; }
 
+bool NightVision::Scope::Selecting() { return g_open; }
+
 const char* NightVision::Scope::Prompt() { return g_prompt; }

@@ -7,6 +7,7 @@
 
 // The goggles on his head, which tests/worn.cpp and tests/arm.cpp have.
 bool NightVision::Worn::Eyes(const uint8_t*, Device, float (&)[16], ArmPose::Housing&) { return false; }
+std::array<const uint8_t*, 2> NightVision::Worn::OwnBindings() { return {}; }
 
 namespace {
     // Spine and camera, then each arm: three limbs and five fingers of three.
@@ -59,9 +60,18 @@ namespace {
     }
     void __fastcall FakePose(uint8_t*) { Animate(); }
     void __cdecl FakePoseJob(uint32_t**) { Animate(); }
-    // As the engine's: the bone's posed matrix, then the parent's.
+    // As the engine's: the bone's posed matrix, then the parent's. And as Aiming Overhaul's over it, once he leans and his gun is
+    // low: the camera is moved off its bone, and what else hangs there down with the gun besides.
+    float g_lean = 0.0f, g_low = 0.0f;
+    const uint8_t* g_theCamera = nullptr;
     void __fastcall FakePlaceChild(uint8_t*, void*, uint8_t* child, const float* matrix) {
-        ArmPose::Times(At(Field<int32_t>(child, kChildBone)).m, matrix, &Field<float>(child, kChildMatrix));
+        const int bone = Field<int32_t>(child, kChildBone);
+        Matrix at = At(bone);
+        if (bone == 1) {
+            at.m[12] += g_lean;
+            at.m[14] -= child == g_theCamera ? 0.0f : g_low;
+        }
+        ArmPose::Times(at.m, matrix, &Field<float>(child, kChildMatrix));
     }
     float Apart(const float* a, const float* b) { return ArmPose::Length(ArmPose::Row(a, 3) - ArmPose::Row(b, 3)); }
 }
@@ -128,6 +138,32 @@ int main() {
     PlaceChildDetour(parent, nullptr, child, world);
     assert(Apart(placed(), hand) < 1e-4f);
     g_motion.held = ArmPose::Held::Gun;
+    // The housing he sees is where his view is, whatever becomes of the gun, and the hand goes to it there.
+    alignas(16) uint8_t camera[0x100] = {}, housing[0x100] = {};
+    Field<const void*>(parent, kParentSkeleton) = g_fakeSkeleton;
+    Field<int32_t>(camera, kChildBone) = Field<int32_t>(housing, kChildBone) = 1;
+    g_theCamera = camera;
+    g_cameraBinding = camera;
+    g_own[1] = housing;
+    PoseDetour(g_fakeSkeleton);
+    const Matrix upright = At(kLeftHand);
+    const auto apart = [&] {
+        PlaceChildDetour(parent, nullptr, camera, world);
+        PlaceChildDetour(parent, nullptr, housing, world);
+        return Apart(&Field<float>(camera, kChildMatrix), &Field<float>(housing, kChildMatrix));
+    };
+    g_low = 0.06f;
+    assert(apart() < 1e-4f);
+    g_lean = 0.1f;
+    assert(apart() < 1e-4f);
+    PoseDetour(g_fakeSkeleton);
+    assert(std::fabs(At(kLeftHand).m[12] - upright.m[12] - 0.1f) < 0.02f);
+    // Another's is left where it was put, and so is his once the camera is elsewhere.
+    g_own[1] = nullptr;
+    assert(std::fabs(apart() - 0.06f) < 1e-4f);
+    g_viewAge = 100;
+    PoseDetour(g_fakeSkeleton);
+    assert(At(kLeftHand) == upright);
     // Seen by others it goes to the head, wherever his own view is.
     const Matrix own = At(kLeftHand);
     g_seen = true;

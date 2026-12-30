@@ -20,15 +20,23 @@ neither the game nor Aiming Overhaul, which turns the same bones in the same pla
 - **At the button** a finger comes over the top of the housing; **the knob** is taken from below between thumb and finger and turned.
 - **Where the goggles are** depends on who looks. Seen by others, the hand goes to the housing on his head: from the `Head` bone, by
   the hinge and the left side of that very pair (`src/worn_data.h`), and to its real button or knob. In his own view it goes by the
-  `Camera` bone, and works a few centimetres aside of the real place, out of the picture (`own` in `ControlOf`).
+  `Camera` bone, and works a few centimetres aside of the real place, out of the picture (`own` in `ControlOf`). Aiming Overhaul moves
+  what hangs from that bone with the gun, as after a sprint, so `0x005530F0` puts that piece back where the camera itself was put.
 - **The elbow** has a bone of its own, `L Elbow`, which carries the sleeve about the joint and hangs from the pelvis. It is put at the
   bent elbow with half of the bend, as the game's own rule for it has it. Left behind, it drew the sleeve out into a spike.
 - **Paper**, which is the map and Inventory Overhaul's notebook, hangs from the left hand. While that is away the right one carries it:
   `0x005530F0`, which places what hangs from a bone, is hooked, and the paper is put where the right hand has it. It sags a little.
 
 While the hands are at it nothing else can be done with them. `input.cpp` swallows the signals of firing, sights, reloading,
-changing, throwing, healing, using, sprinting, the watch, and leaving or changing a seat, `CWeaponState::CanFire` (`0x0012EC50`) says no, and the sights are let go of. The other
+changing, throwing, healing, using, sprinting, the watch, looking the gun over, and leaving or changing a seat, `CWeaponState::CanFire` (`0x0012EC50`) says no, and the sights are let go of. The other
 way round, a reload, a change of weapon, a throw, a blow, a shot or a syringe is let finish first, for 10 s at most.
+
+Looking the gun over is not waited for but ended. The game's own begins when he has stood idle (the group `IdleCycleBreaker`): it is sent
+`abort`, as Aiming Overhaul does, and its countdown is kept from running out. Weapon Customization's selector holds the gun up and says so
+on `AimingOverhaul.Inspect`: it is sent a change of weapon, at which it closes and which it keeps from the game.
+
+While N is down the wheel is the picker's alone. All its signals, `cycleweapon`, `notebook_wheel`, `camera_acceleration` and
+`ds_wheel`, are taken where the game's listener begins, before any other mod's hook that was there already.
 
 In a vehicle, as driver, passenger or gunner, the left hand does the same and the right one stays on the wheel or the gun. The map hangs
 from the view there, not from a hand. Getting in, out and across is let finish first. With another gadget out, such as the phone, the

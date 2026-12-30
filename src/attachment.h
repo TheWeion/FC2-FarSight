@@ -25,6 +25,8 @@ public:
     // Lets go of it as the world, which frees it, unloads.
     void Forget();
     uint8_t* Entity() const;
+    // What binds it to its bone, only to be compared; null while it is bound to none.
+    const uint8_t* Binding() const;
 
     static void SetVisible(uint8_t* entity, bool visible);
     // Drawn when and as its parent is: hidden with it, and close to the eye in the same viewports.

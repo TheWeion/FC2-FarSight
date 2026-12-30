@@ -47,8 +47,16 @@ namespace {
     FCSE::Relocation<GadgetOfFn> g_gadgetOf{FCSE::Uplay(0x00129DF0)};
     constexpr ptrdiff_t kInventory = 0x4F0;
     constexpr size_t kDriverSlot = 0x78 / sizeof(uint32_t);
+    // Looking the gun over, which begins once he has stood idle for so many seconds: the group it plays in, the signal that ends
+    // it, and in the pawn's data what the seconds start from and those left, none for one that never does.
+    // Contains code from Far Cry 2 Modding by Bálint Juhász - https://github.com/jbebe/farcry-sdk
+    using SignalFn = void(__fastcall*)(uint8_t* driver, void* unused, uint32_t signal);
+    FCSE::Relocation<SignalFn> g_signal{FCSE::Uplay(0x0029DA10)};
+    constexpr uint32_t kInspecting = FCSE::Crc32("IdleCycleBreaker");
+    constexpr ptrdiff_t kIdleSeconds = 0x4B8, kIdleLeft = 0x4BC;
     // The syringe's states, and the weapons' as weapons.gosm.xml groups them.
-    constexpr uint32_t kBusy[] = {FCSE::Crc32("::Healing/Healing/HealingGroup"),
+    constexpr uint32_t kBusy[] = {kInspecting,
+                                  FCSE::Crc32("::Healing/Healing/HealingGroup"),
                                   FCSE::Crc32("::Pawn Weapons/Weapon Mechanics/States/Reload"),
                                   FCSE::Crc32("::Pawn Weapons/Weapon Mechanics/States/SwitchingWeapon"),
                                   FCSE::Crc32("::Pawn Weapons/Weapon Mechanics/States/GroupThrowingGrenade"),
@@ -74,6 +82,10 @@ namespace {
     FCSE::Relocation<PlaceChildFn> g_placeChild{FCSE::Uplay(0x005530F0)};
     PlaceChildFn g_originalPlaceChild = nullptr;
     constexpr ptrdiff_t kParentSkeleton = 0xC0, kChildBone = 0x1C, kChildMatrix = 0x40;
+    // The player's camera, and an entity's binding.
+    using CameraFn = uint8_t*(__cdecl*)();
+    FCSE::Relocation<CameraFn> g_playerCamera{FCSE::Uplay(0x0070C210)};
+    constexpr ptrdiff_t kEntityBinding = 0x78;
 
     struct Matrix {
         float m[16];
@@ -96,6 +108,12 @@ namespace {
     ArmPose::Arm g_arms[2]; // left and right
     std::vector<Limb> g_limbs[2];
     std::vector<Turned> g_turned;
+    // Aiming Overhaul moves the camera off its bone as he leans, and all else on that bone with the arms besides, as when the gun
+    // is low after a sprint. So the view is where the camera was put: the bone then, the camera, and how many frames ago.
+    std::atomic<const uint8_t*> g_cameraBinding = nullptr;
+    std::atomic<const uint8_t*> g_own[2] = {}; // the piece of housing he sees, which belongs to the view and not to the arms
+    Matrix g_viewBone, g_viewCamera;
+    int g_viewAge = 100;
     Matrix g_paper; // where the left hand would have the paper, now that the right one has it alone
 
     bool g_installed = false;
@@ -107,6 +125,14 @@ namespace {
 
     uint8_t* BoneAt(const uint8_t* bones, int index) { return const_cast<uint8_t*>(bones) + index * kBoneSize; }
     Matrix& Posed(int index) { return Field<Matrix>(BoneAt(g_bones, index), kBonePosed); }
+
+    Matrix View() {
+        Matrix view = Posed(g_camera);
+        if (g_viewAge <= 2) {
+            ArmPose::Along(Posed(g_camera).m, g_viewBone.m, g_viewCamera.m, view.m);
+        }
+        return view;
+    }
 
     void Forget() {
         g_bones = nullptr;
@@ -172,7 +198,7 @@ namespace {
             }
         }
         const Matrix left = Posed(g_arms[0].hand), right = Posed(g_arms[1].hand);
-        Matrix view = Posed(g_camera);
+        Matrix view = View();
         if (g_seen && g_head >= 0) {
             ArmPose::Times(g_eyes, Posed(g_head).m, view.m);
         }
@@ -205,7 +231,7 @@ namespace {
         Around(reinterpret_cast<const uint8_t*>(job[5 + job[0] + job[1] + job[2]]), [&] { g_originalPoseJob(context); });
     }
 
-    // The paper stays with the right hand while the left one is away.
+    // The paper stays with the right hand while the left one is away, and the housing he sees with his view.
     void __fastcall PlaceChildDetour(uint8_t* parent, void* unused, uint8_t* child, const float* matrix) {
         g_originalPlaceChild(parent, unused, child, matrix);
         const uint8_t* skeleton = Field<const uint8_t*>(parent, kParentSkeleton);
@@ -213,8 +239,17 @@ namespace {
             return;
         }
         const std::lock_guard lock(g_mutex);
-        if (!g_turned.empty() && g_motion.held == ArmPose::Held::Paper && Field<int32_t>(child, kChildBone) == g_arms[0].hand) {
-            ArmPose::Times(g_paper.m, matrix, &Field<float>(child, kChildMatrix));
+        const int bone = Field<int32_t>(child, kChildBone);
+        float* placed = &Field<float>(child, kChildMatrix);
+        if (!g_turned.empty() && g_motion.held == ArmPose::Held::Paper && bone == g_arms[0].hand) {
+            ArmPose::Times(g_paper.m, matrix, placed);
+        } else if (g_bones != nullptr && bone == g_camera && child == g_cameraBinding) {
+            constexpr float kNowhere[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+            g_viewBone = Posed(g_camera);
+            ArmPose::Along(placed, matrix, kNowhere, g_viewCamera.m);
+            g_viewAge = 0;
+        } else if (g_bones != nullptr && bone == g_camera && (child == g_own[0] || child == g_own[1])) {
+            ArmPose::Times(View().m, matrix, placed);
         }
     }
 
@@ -239,6 +274,16 @@ namespace {
                                        [&](const uint32_t& one) { return g_gadgetOf && g_gadgetOf(inventory, nullptr, &one) == gadget; });
         // Behind a wheel the map hangs before the eye by itself, from the camera's bone.
         return !paper ? std::nullopt : !foot ? std::optional(Held::Wheel) : g_placed ? std::optional(Held::Paper) : std::nullopt;
+    }
+
+    // He stops looking the gun over, and does not begin to.
+    void EndInspection(uint8_t* pawn) {
+        float& left = Field<float>(Player::Data(pawn), kIdleLeft);
+        left = left != 0.0f ? Field<float>(Player::Data(pawn), kIdleSeconds) : left;
+        uint8_t* driver = g_signal && g_belongs ? Field<SkeletonFn*>(pawn, 0)[kDriverSlot](pawn) : nullptr;
+        if (driver != nullptr && g_belongs(driver, nullptr, &kInspecting)) {
+            g_signal(driver, nullptr, FCSE::Crc32("abort"));
+        }
     }
 
     uint8_t* PawnNow() {
@@ -270,6 +315,9 @@ void NightVision::Arm::Update(const Controls& controls) {
     }
     uint8_t* pawn = PawnNow();
     uint8_t* graphic = pawn != nullptr ? Field<uint8_t*>(Player::Data(pawn), Player::kGraphic) : nullptr;
+    if (pawn != nullptr && (controls.waited > 0.0f || controls.reach > 0.0f)) {
+        EndInspection(pawn);
+    }
     if (controls.reach <= 0.0f) {
         g_shown = false;
     } else if (g_motion.reach <= 0.0f && !g_shown) {
@@ -292,6 +340,11 @@ void NightVision::Arm::Update(const Controls& controls) {
     const bool seen = pawn != nullptr && !Player::FirstPerson(pawn) && Worn::Eyes(pawn, controls.wearing, eyes, housing);
     const float (&at)[3] = seen ? control.at : control.own;
     const ArmPose::Vec turned = seen ? ArmPose::Vec{} : ArmPose::Vec{control.turned[0], control.turned[1], control.turned[2]};
+    uint8_t* camera = g_playerCamera ? g_playerCamera() : nullptr;
+    const void* cameraEntity = camera != nullptr ? FCSE::ApiPointer()->EntityData->EntityOf(camera) : nullptr;
+    g_cameraBinding = cameraEntity != nullptr ? Field<const uint8_t*>(cameraEntity, kEntityBinding) : nullptr;
+    const auto own = Worn::OwnBindings();
+    std::copy(own.begin(), own.end(), g_own);
     // Asked for once more after the last, so that the arm is seen back in its place.
     const uint8_t* skeleton = graphic != nullptr ? Field<SkeletonFn*>(graphic, 0)[kChangeSkeletonSlot](graphic) : nullptr;
     const std::lock_guard lock(g_mutex);
@@ -299,6 +352,7 @@ void NightVision::Arm::Update(const Controls& controls) {
         Forget();
         g_skeleton = skeleton;
     }
+    g_viewAge++;
     g_seen = seen;
     std::copy_n(eyes, 16, g_eyes);
     g_motion = {g_motion.held, shown, controls.lowered, control.knob, {at[0], at[1], at[2]}, controls.across, controls.press, turned, housing};

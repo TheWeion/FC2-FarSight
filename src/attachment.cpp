@@ -150,6 +150,11 @@ Attachment::Attachment() { All().push_back(this); }
 
 uint8_t* Attachment::Entity() const { return EntityIn(m_proxy); }
 
+const uint8_t* Attachment::Binding() const {
+    const uint8_t* entity = Entity();
+    return entity != nullptr ? Field<const uint8_t*>(entity, kBinding) : nullptr;
+}
+
 void Attachment::Forget() {
     uint8_t* proxy = std::exchange(m_proxy, nullptr);
     if (proxy != nullptr && --Field<int32_t>(proxy, kHolders) == 0) {
