@@ -552,8 +552,11 @@ namespace {
         c.optics = {0.9f * line, 0.18f * spec.distortion, 0.12f + 0.5f * spec.blemish, g_eye->carried.fresh ? 0.0f : afterglow};
         c.power = {glow, thermal ? 0.0f : 0.02f * unsettled, 1.0f + (thermal ? 0.0f : 0.5f * spec.blemish * unsettled),
                    256.0f * (std::max)(1.1f * line, pixel)};
-        // With no automatic gain to speak of, an early tube is swamped by day.
-        c.phosphor = {spec.phosphor[0], spec.phosphor[1], spec.phosphor[2], 0.35f + 2.5f * spec.bloom * spec.bloom};
+        // The latest tubes gate their voltage and show something by day; with no automatic gain to speak of, an early one is swamped.
+        c.phosphor = {spec.phosphor[0], spec.phosphor[1], spec.phosphor[2], 1.0f + 2.8f * spec.bloom * spec.bloom};
+        if (thermal) {
+            c.phosphor = {1.0f, 1.0f, 1.0f};
+        }
         c.palette = {};
         c.palette[static_cast<size_t>(palette) % c.palette.size()] = 1.0f;
         // The thermal picture is 4 to 3, its corners cut by the round of the eyepiece. Beside a tube it fills the round, so

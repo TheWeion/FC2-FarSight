@@ -4,7 +4,7 @@ float4 screen : register(c0);   // width over height, one pixel in heights, one 
 float4 tube : register(c2);     // highest gain, scintillation, bloom, blemish
 float4 optics : register(c3);   // blur in heights, distortion, falloff to the edge, afterglow
 float4 power : register(c4);    // brightness, blur while it focuses, magnification, grain's size
-float4 phosphor : register(c5); // w the lowest gain
+float4 phosphor : register(c5); // w how bright it all is by day
 float4 random : register(c6);   // two places in the noise
 float4 middle : register(c14);  // the picture's middle in heights from the screen's, its radius, the inside of a halo
 float4 lens : register(c15);    // a scope's with a picture of its own: its middle in heights from the screen's, its radius
@@ -37,7 +37,9 @@ float4 main(float2 uv : TEXCOORD0) : COLOR
     }
     seen /= 7.9;
 
-    float gain = clamp(0.26 / (tex2D(meter, 0.5).r + 0.0004), phosphor.w, tube.x);
+    // By night the automatic gain holds the picture even. Daylight is more than it can turn down, and all washes out.
+    float lit = tex2D(meter, 0.5).r;
+    float gain = min(lerp(0.26, phosphor.w, smoothstep(0.03, 0.15, lit)) / (lit + 0.0004), tube.x);
     float strained = sqrt(gain / 60.0); // the harder it works, the fewer photons make each point
 
     // A module's picture in a scope is lit for the eye already.
