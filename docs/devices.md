@@ -63,7 +63,8 @@ Housing descriptions. Shape details with no link are from general knowledge of t
 - A rifle sight: a square-sided black aluminium body, rounded eyepiece tube with a concertina rubber eyecup at the rear, a short 25 mm
   germanium wide-angle lens in a ribbed ring at the front, battery caps for [four CR123](https://www.opticsplanet.com/thermal-eye-renegade-320-thermal-imaging-sight-w-12-degree-lens.html), rail clamp beneath.
 - [Three keys in a row](https://x20.org/wp-content/uploads/2014/04/RENEGADE_THERMAL_SIGHT_BUTTONS.png) on the upper left, from the front: a magnifier for the zoom,
-  a half-shaded screen for [white or black hot and a sun for the brightness](https://x20.org/product/renegade-320-thermal-scope/). The zoom is left out.
+  a half-shaded screen for [white or black hot and a sun for the brightness](https://x20.org/product/renegade-320-thermal-scope/). The zoom is left out, and
+  in the game that key is a low sun, which darkens the display: the real one has the one sun for both.
 - Ours hangs by its rail clamp from a proper helmet-style flip arm; neat, no tape. The head mount is our invention.
 
 **AN/PSQ-20** (US, 2008; photos: [article](https://www.thefirearmblog.com/blog/2020/10/30/envg-psq-20/), [Wikipedia](https://en.wikipedia.org/wiki/AN/PSQ-20))
@@ -163,7 +164,7 @@ The sights that go in a red dot's place: [scope.md](scope.md).
 | Pixels | 240 lines (e) | [160 x 120](https://binomik.ru/index.php?product=3376) |
 | Rate, noise used (e) | 30 Hz, 0.25 | 25 Hz, 0.4 |
 | Size | [a little bigger than a PVS-14](https://www.thefirearmblog.com/blog/2021/07/02/insight-mtm/) | [120 x 98 x 51 mm, up to 0.5 kg](https://binomik.ru/index.php?product=3376) |
-| Looks | black, ribbed ring at each end, keys on top, batteries and laser low on the right | olive, in ribbed black rubber |
+| Looks | black, ribbed ring at each end, a round key on top and right of it [two arrows in a row](https://www.thefirearmblog.com/blog/2021/07/02/insight-mtm/), batteries and laser low on the right | olive, in ribbed black rubber |
 | Goes on | a rail | a bracket of ours on the side rail of a Kalashnikov: in life it is held in the hand |
 
 - Both are 90 mm long here, shorter than in life, to stand where the red dot did, clear of the hands.

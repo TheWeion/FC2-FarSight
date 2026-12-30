@@ -84,6 +84,11 @@ draws are first laid into a depth texture of our own (`INTZ`), which `heat_view_
 - The display bends what is far hotter than the rest over short of white and adds the fine detail on top, as thermal cameras do
   with their detail enhancement. So hot things keep their detail and cold ones are still seen beside them.
 
+What is see-through to the engine is not in that depth pass, and glass is left out of the picture as a rule. A watch needs its own, though:
+its glass, dial and strap are blended, and without them the warm wrist showed through its case. They come with the first person's colour,
+after the sky, and are laid over the rest as they do, with the view its case had, as the colour is projected from nearer the eye. The case is
+known by its triangles (`kWatchCases`: Wristwatch's and the game's own), the others by where they are.
+
 They go over the world last, whatever the scene's depth says: nothing is nearer, and Aiming Overhaul leaves the gun out of that
 depth while it is brought to the eye, when grass showed through it.
 

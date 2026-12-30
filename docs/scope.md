@@ -41,8 +41,8 @@ either end (`SightControls` in `src/controls.h`). It is `Brightness` in `src/scr
   [SU-232/PAS](https://readymaderesources.com/product/cnvd-t-su-232-pas-clip-on-night-vision-device-thermal-weapon-sight/). Nothing found
   says what the [Katran-2](https://binomik.ru/index.php?product=3376) has: that it is the same is a guess. Their 2x digital zoom is left out.
   Two more keys turn the brightness up and down. So do the arrows of the [AN/PAS-23](https://www.thefirearmblog.com/blog/2021/07/02/insight-mtm/), whose round
-  key opens the menu with the two pictures, and `UP` and `DOWN` of the [SU-232/PAS](https://manualsdir.com/manuals/402178/eotech-cnvd-t-su-232_pas-clip-on-night-vision-device-thermal.html?page=25).
-  The Katran-2's two are part of the same guess.
+  key beside them opens the menu with the two pictures, and `UP` and `DOWN` of the [SU-232/PAS](https://manualsdir.com/manuals/402178/eotech-cnvd-t-su-232_pas-clip-on-night-vision-device-thermal.html?page=25).
+  The Katran-2's two are part of the same guess, and so far apart that a finger on one leaves the other bare.
 - **night vision**: no other mode, so one control: how far the tube is turned up by the knob on its left, as on the
   [AN/PVS-22](https://www.knightarmco.com/wp-content/uploads/2018/04/AN-PVS-22-A1-4-12-18.pdf).
 
