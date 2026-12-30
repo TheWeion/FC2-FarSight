@@ -95,6 +95,10 @@ namespace {
             {0x115680, "55 8B EC 83 E4 F0 81 EC 74 07 00 00 53 8B 5D 08"},
             {0x69C9C0, "55 8B EC 83 E4 F0 81 EC B4 00 00 00 53 56 8B F1 C7 44 24 4C"},
             {0x711FD0, "83 EC 10 F3 0F 10 05 ?? ?? ?? ?? 53 55 56 57 8B F9 F3 0F 11 44 24 10 E8 ?? ?? ?? ?? 8B E8 85 ED 74 6D"},
+            {0x711110, "83 EC 20 53 33 DB 39 1D ?? ?? ?? ?? 0F 85 AB 00 00 00 53 6A 04 E8"},
+            {0x657D60, "83 3D ?? ?? ?? ?? 00 75 15 E8 C2 FF FF FF 50 68 ?? ?? ?? ?? B9 ?? ?? ?? ?? E8 62 31 1F 00"},
+            {0x657D90, "83 3D ?? ?? ?? ?? 00 75 15 E8 C2 FF FF FF 50 68 ?? ?? ?? ?? B9 ?? ?? ?? ?? E8 32 31 1F 00"},
+            {0x657DC0, "83 3D ?? ?? ?? ?? 00 75 15 E8 62 FF FF FF 50 68 ?? ?? ?? ?? B9 ?? ?? ?? ?? E8 02 31 1F 00"},
             {0x41B130, "83 EC 24 8B 51 04 A1 ?? ?? ?? ?? 89"},
             {0x423AF0, "83 EC 08 56 8B F1 8B 46 38 50 E8 B1"},
             {0x423A70, "83 EC 08 56 8B F1 8B 46 38 50 E8 31"},
@@ -209,6 +213,7 @@ namespace {
     void __fastcall FakeMove(uint8_t*, void*, float) {}
     void __fastcall FakeShot(uint8_t*, void*, const void*) {}
     void __fastcall FakeDamage(uint8_t* counters, void*, const void*) { Field<float>(Field<uint8_t*>(counters, 0x44), 0x10) -= 60.0f; }
+    void __fastcall FakeActivate(uint8_t*) {}
     void __fastcall FakeLock(uint8_t*) {}
     void __fastcall FakeSmoke(uint8_t* effects, void*, int32_t which) { Field<int32_t>(effects, 0x118) = which; }
     // Two textures in memory, of a waterfall and of smoke, and the chain to the first from its path.
@@ -927,10 +932,44 @@ namespace {
     void Wait(float seconds, bool on) {
         for (int i = 0; i < static_cast<int>(seconds * 10.0f); i++) {
             g_ticks += 100;
+            Field<float>(g_weather, 0x260) += 1.44f; // as fast as the game's clock goes by day
             reinterpret_cast<MoveFn>(g_detours.at(0x6EE10))(g_facing.component, nullptr, 0.1f);
             reinterpret_cast<MoveFn>(g_detours.at(0x6EE10))(g_leaving.component, nullptr, 0.1f);
             Heat::Want(on);
         }
+    }
+
+    // Whoever comes into the world is watched from then on, however he dies.
+    void CheckLives() {
+        const void* soldier[0x60 / 4] = {}, *crate[0x60 / 4] = {};
+        soldier[1] = At<const void*>(0x657D60);
+        crate[1] = At<const void*>(0x657D30); // what they all are
+        static Thing burnt, long_, box;
+        const auto comes = [](Thing& thing, const void* const* table) {
+            if (std::exchange(Field<const void*>(thing.component, 0), table) == nullptr) {
+                thing.Put({});
+            }
+            reinterpret_cast<ActivateFn>(g_detours.at(0x711110))(thing.component);
+        };
+        const auto dead = [](const Thing& thing) { return Find(g_lives, thing.component)->dead; };
+        comes(burnt, soldier);
+        comes(burnt, soldier);
+        comes(box, crate);
+        assert(g_lives.size() == 2 && Find(g_lives, box.component) == g_lives.end());
+        comes(long_, soldier);
+        Field<float>(long_.counter, 0x10) = 0.0f;
+        Wait(1.0f, false);
+        assert(dead(burnt) < 0.0f && dead(long_) >= kLongDead);
+        // By fire or a script, which no hook tells of; and saved.
+        Field<float>(burnt.counter, 0x10) = -1.0f;
+        Wait(10.0f, false);
+        assert(dead(burnt) > 100.0f && dead(burnt) < 200.0f);
+        Field<float>(burnt.counter, 0x10) = 50.0f;
+        Wait(0.1f, false);
+        assert(dead(burnt) < 0.0f);
+        Field<void*>(burnt.proxy, 0x0C) = Field<void*>(long_.proxy, 0x0C) = nullptr;
+        Heat::Want(false);
+        assert(g_lives.size() == 1);
     }
 
     void Shoot() {
@@ -968,6 +1007,9 @@ namespace {
         Expect("half behind a wall: the man", picture.At(Beside(g_hidden, -0.18f, 0, 1.0f)), 0.6f, 0.82f);
         const float warm = picture.At(Beside(g_corpse, 0.85f, 0, 0.15f));
         Expect("the head of one dead 140 s", warm, 0.55f, 0.84f);
+        const float trunk = picture.At(Beside(g_corpse, 0.4f, 0, 0.15f));
+        Expect("his trunk", trunk, 0.55f, 0.75f);
+        Expect("and by how much his feet are colder", trunk - picture.At(Beside(g_corpse, -0.6f, 0, 0.15f)), 0.06f, 0.3f);
         Expect("an animal", picture.At(Beside(g_beast, 0, 0, 1.1f)), 0.85f, 1.0f);
         Expect("a bird", picture.At(Beside(g_bird, 0, 0, 0.15f)), 0.6f, 0.82f);
         Expect("above the water", picture.At(Beside(g_wading, 0, 0, 0.8f)), 0.6f, 0.82f);
@@ -1035,13 +1077,17 @@ namespace {
 
             Wait(600.0f, false);
             Wait(0.1f, true);
+            Frame(main, reflection, scope, late);
+            const Picture later = Read((std::string(file) + ".later.png").c_str());
+            Expect("one dead 12 minutes: what is left in his trunk", later.Over(Beside(g_corpse, 0.4f, 0, 0.15f)), 0.04f, 0.12f);
+            Expect("and in his feet", later.Over(Beside(g_corpse, -0.6f, 0, 0.15f)), 0.0f, 0.01f);
             Field<float>(g_weather, 0x260) = 3.0f * 3600.0f;
             Wait(0.1f, true);
             Frame(main, reflection, scope, late);
             const Picture night = Read((std::string(file) + ".night.png").c_str());
             Expect("ground at 3 in the morning", night.At(FromEye(-1.2f, 6.0f, -1.6f)), 0.12f, 0.32f);
             Expect("water, warmer than the ground", night.At(FromEye(-5.0f, 18.0f, -1.2f)), 0.3f, 0.4f);
-            Expect("one dead 12 minutes", night.At(Beside(g_corpse, 0.85f, 0, 0.15f)), 0.15f, 0.36f);
+            Expect("one dead half a day", night.At(Beside(g_corpse, 0.85f, 0, 0.15f)), 0.15f, 0.36f);
             Expect("a face at night", night.At(Beside(g_alive, 0, 0, 1.6f)), 0.85f, 1.0f);
             Expect("a waterfall at night", night.At(FromEye(3.0f, 12.0f, 3.7f)), 0.27f, 0.4f);
 
@@ -1049,6 +1095,7 @@ namespace {
             alignas(4) uint8_t effects[0x120] = {};
             Field<void*>(effects, 0x04) = g_facing.component;
             const auto engine = [&](const char* what, float least, float most) {
+                Field<float>(g_weather, 0x260) = 3.0f * 3600.0f; // or the ground is warm by then
                 Wait(0.1f, true);
                 Frame(main, reflection, scope, late);
                 Expect(what, Read(nullptr).At(Beside(g_facing, 0, -1.7f, 1.0f)), least, most);
@@ -1174,7 +1221,8 @@ int main(int argc, char** argv) {
     g_fakes = {{0x423AF0, reinterpret_cast<void*>(&FakeDrawIndexed)}, {0x423A70, reinterpret_cast<void*>(&FakeDraw)},
                {0x41B130, reinterpret_cast<void*>(&FakeParameters)},  {0x06EE10, reinterpret_cast<void*>(&FakeMove)},
                {0x115680, reinterpret_cast<void*>(&FakeShot)},        {0x69C9C0, reinterpret_cast<void*>(&FakeDamage)},
-               {0x711FD0, reinterpret_cast<void*>(&FakeDamage)},      {0x105D60, reinterpret_cast<void*>(&FakeSmoke)}};
+               {0x711FD0, reinterpret_cast<void*>(&FakeDamage)},      {0x105D60, reinterpret_cast<void*>(&FakeSmoke)},
+               {0x711110, reinterpret_cast<void*>(&FakeActivate)}};
     FCSE_PluginAPI api = {};
     api.apiVersion = FCSE_API_VERSION;
     api.gameBuild = FCSE_GAME_BUILD_103_UPLAY;
@@ -1187,6 +1235,9 @@ int main(int argc, char** argv) {
     (void)*g_environment.get();
     (void)*g_resources.get();
     (void)g_loaded.get();
+    for (const auto& kind : g_flesh) {
+        (void)kind.get();
+    }
     CheckAddresses();
 
     Jump(0x4DD4F0, reinterpret_cast<void*>(&FakeLock));
@@ -1209,6 +1260,8 @@ int main(int argc, char** argv) {
     g_hidden.Put(FromEye(1.2f, 9.0f, -1.6f));
     g_wading.Put(FromEye(-6.0f, 14.0f, -1.6f));
     g_corpse.Put(FromEye(-2.6f, 4.2f, -1.6f));
+    g_corpse.Bone(0, "Pelvis", {0.1f, -0.1f, 0.2f});
+    g_corpse.Bone(1, "Neck", {0.65f, -0.1f, 0.2f});
     g_beast.Put(FromEye(-3.5f, 22.0f, -1.6f));
     g_bird.Put(FromEye(0.15f, 8.0f, -1.6f));
     g_facing.Put(FromEye(6.0f, 14.0f, -1.6f));
@@ -1244,11 +1297,17 @@ int main(int argc, char** argv) {
     // One dies of two hits, a while before the thermal goes on.
     Heat::Want(false);
     for (int i = 0; i < 2; i++) {
-        assert(g_dead.empty());
+        assert(g_lives.empty());
         reinterpret_cast<DamageFn>(g_detours.at(0x69C9C0))(g_corpse.component, nullptr, nullptr);
     }
-    assert(g_dead.size() == 1);
+    assert(g_lives.size() == 1);
     Wait(140.0f, false);
+    CheckLives();
+    // Set back a little, as a script may, the clock cools nobody.
+    const float cooled = g_lives[0].dead;
+    Field<float>(g_weather, 0x260) = 13.0f * 3600.0f;
+    Heat::Want(false);
+    assert(g_lives[0].dead == cooled);
 
     const std::string file = argc > 2 ? argv[2] : "heat.png";
     CheckScene(D3DMULTISAMPLE_NONE, D3DFMT_A8R8G8B8, nullptr);
@@ -1272,7 +1331,7 @@ int main(int argc, char** argv) {
     Field<void*>(g_corpse.proxy, 0x0C) = nullptr;
     Field<int32_t>(g_corpse.proxy, 0x08) -= 1;
     Heat::Want(false);
-    assert(g_dead.empty() && g_freed == 1);
+    assert(g_lives.empty() && g_freed == 1);
     assert(Field<int32_t>(g_gunThing.proxy, 0x08) == 1);
     std::printf("heat: all is well\n");
     return 0;

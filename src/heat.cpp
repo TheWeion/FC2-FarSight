@@ -43,6 +43,7 @@ namespace {
     struct Body {
         Vec place;
         float warmth; // 1 alive, 0 as cold as the ground
+        Spot trunk;   // which keeps its own longer, a share of what it had alive
     };
     struct World {
         Weather weather;
@@ -96,15 +97,20 @@ namespace {
             }
             return entity;
         }
+        // Not gone, though whoever moves it may be at that.
+        bool There() const { return m_proxy != nullptr && Field<uint8_t*>(m_proxy, kProxyEntity) != nullptr; }
         bool Is(const uint8_t* component) const { return m_proxy == Field<uint8_t*>(component, kComponentProxy); }
 
     private:
         uint8_t* m_proxy;
     };
 
-    struct Dead {
+    // One of flesh and blood.
+    struct Life {
         Entity entity;
-        float seconds = 0.0f;
+        const uint8_t* counters; // part of it, so there for as long as that is
+        bool known = false;      // to have lived; one dead when first seen has long been
+        float dead = -1.0f;      // for how many seconds by the game's clock, below nought while alive
     };
     struct Vehicle {
         Entity entity;
@@ -118,13 +124,14 @@ namespace {
         int32_t muzzle;
         float heat = 0.0f;
     };
-    std::vector<Dead> g_dead;
+    std::vector<Life> g_lives;
     std::vector<Vehicle> g_vehicles;
     std::vector<Gun> g_guns;
-    constexpr size_t kMostTracked = 64;
+    constexpr size_t kMostTracked = 256;
 
     // How long each takes, in seconds, to come within a third of where it is going.
-    constexpr float kBodyCools = 200.0f;
+    // A body's by the game's clock, some 14 times as fast by day: hands, feet and face first, the trunk last.
+    constexpr float kLimbsCool = 1800.0f, kTrunkCools = 7200.0f, kDay = 86400.0f, kLongDead = kDay;
     constexpr float kEngineWarms = 45.0f, kEngineCools = 300.0f;
     constexpr float kExhaustWarms = 5.0f, kExhaustCools = 45.0f;
     constexpr float kBarrelCools = 90.0f;
@@ -205,7 +212,8 @@ namespace {
         "explosions.objects.vehicle_land_explo",
         "weapons.cgustav.rocket_explosion", "weapons.cgustav.rocket_trail", "weapons.weapons.grenade", "weapons.weapons.molotov",
         "weapons.weapons.rpg_rocket_eject_loop", "weapons.weapons.rpg_rocket_impact", "weapons.weapons.mortar_shell_impact",
-        "weapons.weapons.flare_gun_loop", "weapons.malfunction.mounted_overheat_low", "weapons.malfunction.mounted_overheat_medium", "weapons.malfunction.mounted_overheat_high"});
+        "weapons.weapons.flare_gun_loop", "weapons.malfunction.mounted_overheat_low", "weapons.malfunction.mounted_overheat_medium",
+        "weapons.malfunction.mounted_overheat_high"});
     constexpr auto kSprays = Named({"environment.waterfall_gen.waterfall_crash_thin", "environment.waterfall_gen.waterfall_crash_mid",
                                     "environment.waterfall_gen.waterfall_crash_large"});
     // In a system's resource its parameters, which begin with its emitters and how many; and in each of those a pointer to the number
@@ -240,6 +248,14 @@ namespace {
     DamageFn g_originalAnimalDamage = nullptr;
     constexpr ptrdiff_t kHealthCounter = 0x44;
     constexpr ptrdiff_t kCounterValue = 0x10;
+    // A counters component's Activate, as its entity comes into the world, out of a save too: the base class's, which the others call.
+    // What names its class tells whose it is: a soldier's, a buddy's, an animal's.
+    using ActivateFn = void(__fastcall*)(uint8_t* counters);
+    FCSE::Relocation<ActivateFn> g_activate{FCSE::Uplay(0x00711110)};
+    ActivateFn g_originalActivate = nullptr;
+    FCSE::Relocation<const void*> g_flesh[] = {FCSE::Relocation<const void*>{FCSE::Uplay(0x00657D60)}, FCSE::Relocation<const void*>{FCSE::Uplay(0x00657D90)},
+                                               FCSE::Relocation<const void*>{FCSE::Uplay(0x00657DC0)}};
+    constexpr ptrdiff_t kClassSlot = 0x04;
 
     // CWeaponFireBulletStrategy::ApplyDelayBullet, for each round fired; its gun, and the muzzle's bone or below nought.
     using ShotFn = void(__fastcall*)(uint8_t* strategy, void* unused, const void* entry);
@@ -285,17 +301,37 @@ namespace {
         }
     }
 
+    bool Dead(const uint8_t* counters) {
+        const uint8_t* health = Field<const uint8_t*>(counters, kHealthCounter);
+        return health != nullptr && Field<float>(health, kCounterValue) <= 0.0f;
+    }
+
+    Life& Watch(const uint8_t* counters) {
+        const auto life = Find(g_lives, counters);
+        if (life != g_lives.end()) {
+            return *life;
+        }
+        MakeRoom(g_lives);
+        return g_lives.emplace_back(Entity(counters), counters);
+    }
+
+    void __fastcall ActivateDetour(uint8_t* counters) {
+        g_originalActivate(counters);
+        const void* type = Field<const void*>(Field<const uint8_t*>(counters, 0), kClassSlot);
+        if (std::any_of(std::begin(g_flesh), std::end(g_flesh), [&](const auto& kind) { return kind && kind.get() == type; }) &&
+            OnGameThread("a life")) {
+            Watch(counters);
+        }
+    }
+
     void Hurt(DamageFn original, uint8_t* counters, const void* stim, const char* who) {
         original(counters, nullptr, stim);
-        const uint8_t* health = Field<const uint8_t*>(counters, kHealthCounter);
-        if (health == nullptr || Field<float>(health, kCounterValue) > 0.0f || !OnGameThread("a death") ||
-            Find(g_dead, counters) != g_dead.end()) {
-            return;
+        if (Dead(counters) && OnGameThread("a death")) {
+            static bool said = false;
+            Once(said, "heat: the first death, of %s, whose body now cools", who);
+            // Seen alive, as he was hurt.
+            Watch(counters).known = true;
         }
-        static bool said = false;
-        Once(said, "heat: the first death, of %s, whose body now cools", who);
-        MakeRoom(g_dead);
-        g_dead.push_back({Entity(counters)});
     }
     void __fastcall SoldierDamageDetour(uint8_t* counters, void*, const void* stim) {
         Hurt(g_originalSoldierDamage, counters, stim, "a soldier");
@@ -354,10 +390,23 @@ namespace {
 
     void Ease(float& value, float to, float seconds, float time) { value += (to - value) * (1.0f - std::exp(-seconds / time)); }
 
-    // Off or on, as a body cools and an engine warms before the goggles come down.
-    void Age(float seconds) {
-        for (Dead& body : g_dead) {
-            body.seconds += seconds;
+    // Off or on, as a body cools and an engine warms before the goggles come down. By the game's clock `passed` of its own seconds.
+    void Age(float seconds, float passed) {
+        std::erase_if(g_lives, [](const Life& life) { return !life.entity.There(); });
+        for (Life& life : g_lives) {
+            if (!Dead(life.counters)) {
+                // Or alive again: the player is, whom a buddy has saved.
+                life.known = true;
+                life.dead = -1.0f;
+            } else if (life.dead < 0.0f) {
+                life.dead = life.known ? 0.0f : kLongDead;
+                static bool said = false;
+                if (!life.known) {
+                    Once(said, "heat: the first body that was dead when first seen, and is cold");
+                }
+            } else {
+                life.dead += passed;
+            }
         }
         for (Vehicle& vehicle : g_vehicles) {
             const bool hot = vehicle.Hot();
@@ -367,7 +416,6 @@ namespace {
         for (Gun& gun : g_guns) {
             Ease(gun.heat, 0.0f, seconds, kBarrelCools);
         }
-        std::erase_if(g_dead, [](const Dead& body) { return body.entity.Get() == nullptr; });
         std::erase_if(g_vehicles, [](const Vehicle& vehicle) {
             return (!vehicle.Hot() && vehicle.engine < 0.03f) || vehicle.entity.Get() == nullptr;
         });
@@ -424,6 +472,38 @@ namespace {
         g_bone(graphic, nullptr, bone, matrix);
         place = PlaceIn(matrix);
         return matrix[15] != 0.0f;
+    }
+
+    // The trunk's warmth lies along the spine from the root of the neck, which all of them have, less and less to past the hips, and
+    // draws in as it goes.
+    void AddBody(const Life& life, std::vector<Body>& bodies) {
+        uint8_t* entity = life.entity.Get();
+        uint8_t* graphic = entity != nullptr ? g_graphic(entity) : nullptr;
+        if (graphic == nullptr) {
+            return;
+        }
+        const Vec owner = Field<Vec>(entity, kEntityPlace);
+        bodies.push_back({owner, std::exp(-life.dead / kLimbsCool), {}});
+        const float left = std::exp(-life.dead / kTrunkCools);
+        const uint8_t* bones = Field<const uint8_t*>(graphic, kBones);
+        const int32_t count = bones != nullptr ? Field<int32_t>(graphic, kBoneCount) : 0;
+        Vec neck, hips;
+        bool found[2] = {};
+        for (int32_t i = 0; i < count; i++) {
+            const uint32_t bone = Field<uint32_t>(bones, i * kBoneSize);
+            if (bone == FCSE::Crc32("Neck")) {
+                found[0] = BonePlace(graphic, i, neck);
+            } else if (bone == FCSE::Crc32("Pelvis") || bone == FCSE::Crc32("Hips")) {
+                found[1] = BonePlace(graphic, i, hips);
+            }
+        }
+        static bool said = false;
+        Once(said, "heat: the first body's neck is %sfound and its hips %sfound, of %d bones", found[0] ? "" : "not ", found[1] ? "" : "not ",
+             static_cast<int>(count));
+        if (found[0] && found[1]) {
+            const Vec end = {std::lerp(neck.x, hips.x, 1.8f), std::lerp(neck.y, hips.y, 1.8f), std::lerp(neck.z, hips.z, 1.8f)};
+            bodies.back().trunk = {neck, end, Distance(neck, hips) * std::lerp(0.5f, 0.9f, left), left, owner, 0.0f};
+        }
     }
 
     void AddVehicle(const Vehicle& vehicle, std::vector<Spot>& spots) {
@@ -1259,8 +1339,8 @@ namespace {
         Once(said, "heat: the first hot spot is drawn, %.1f m ahead", static_cast<double>(from[2]));
     }
 
-    // How warm a body still is, by the nearest of the dead.
-    float WarmthOf(const Draw& draw) {
+    // The nearest of the dead, if this is of one.
+    const Body* BodyOf(const Draw& draw) {
         // An entity's own place and its body's are the same, but for a frame's fall.
         constexpr float kSame = 0.25f;
         const Body* nearest = nullptr;
@@ -1269,12 +1349,12 @@ namespace {
                 nearest = &body;
             }
         }
-        if (nearest == nullptr) {
-            return 1.0f;
-        }
         static bool said = false;
-        Once(said, "heat: the first of the dead is drawn, %.0f%% as warm as alive", static_cast<double>(100.0f * nearest->warmth));
-        return nearest->warmth;
+        if (nearest != nullptr) {
+            Once(said, "heat: the first of the dead is drawn, %.0f%% as warm as alive and his trunk %.0f%%",
+                 static_cast<double>(100.0f * nearest->warmth), static_cast<double>(100.0f * nearest->trunk.heat));
+        }
+        return nearest;
     }
 
     // Skinned, but with a shader that anything may have: worn by someone when it stands exactly where a body does, else
@@ -1299,14 +1379,17 @@ namespace {
         return draw.placed ? Through(Distance(draw.place, {camera[0] + part[0], camera[1] + part[1], camera[2] + part[2]}), g_seen.weather) : 1.0f;
     }
 
+    // How much warmer than the ground the living are.
+    float Alive(Kind kind) { return (kind == Kind::Skin ? 0.94f : 0.45f + 0.7f * g_seen.levels.ground) - g_seen.levels.ground; }
+
     // How warm a thing is, and how much of that is over the ground's.
     std::pair<float, float> LevelOf(const Draw& draw, Kind kind) {
         const Levels& levels = g_seen.levels;
         switch (kind) {
         case Kind::Skin:
         case Kind::Clothes: {
-            const float alive = kind == Kind::Skin ? 0.94f : 0.45f + 0.7f * levels.ground;
-            const float over = (alive - levels.ground) * WarmthOf(draw) * Reaching(draw);
+            const Body* body = BodyOf(draw);
+            const float over = Alive(kind) * (body != nullptr ? body->warmth : 1.0f) * Reaching(draw);
             return {levels.ground + over, over};
         }
         case Kind::Plant: return {levels.plant, 0.0f};
@@ -1407,12 +1490,20 @@ namespace {
         });
     }
 
-    // The heat of what is on a hot spot, over that of what it is made of.
+    // The heat of what is on a hot spot, over that of what it is made of; and of the dead's trunks, over that of their limbs.
     void DrawSpots(IDirect3DDevice9* device, const Canvas& canvas) {
         std::vector<const Draw*> hot;
+        std::vector<Spot> trunks; // of each of those, no heat for what is not a body
         for (const Draw& draw : g_draws) {
-            if (draw.depth == canvas.depth && !draw.first && draw.placed && NearSpot(draw.place) && Resolved(draw) == Kind::Thing) {
+            if (draw.depth != canvas.depth || draw.first || !draw.placed) {
+                continue;
+            }
+            const Kind kind = Resolved(draw);
+            const Body* body = kind == Kind::Skin || kind == Kind::Clothes ? BodyOf(draw) : nullptr;
+            if (body != nullptr ? body->trunk.heat > 0.01f : kind == Kind::Thing && NearSpot(draw.place)) {
                 hot.push_back(&draw);
+                trunks.push_back(body != nullptr ? body->trunk : Spot{});
+                trunks.back().heat *= Alive(kind) / (1.0f - g_seen.levels.ground);
             }
         }
         const bool laid = !hot.empty() && Aside(device, [&] {
@@ -1434,11 +1525,15 @@ namespace {
         device->SetPixelShader(g_spotShader);
         device->SetRenderState(D3DRS_COLORWRITEENABLE, 0x7);
         device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
-        for (const Draw* draw : hot) {
-            SetDraw(device, *draw);
+        for (size_t i = 0; i < hot.size(); i++) {
+            SetDraw(device, *hot[i]);
+            if (trunks[i].heat > 0.0f) {
+                DrawSpot(device, *hot[i], trunks[i]);
+                continue;
+            }
             for (const Spot& spot : g_seen.spots) {
-                if (OnSpot(*draw, spot)) {
-                    DrawSpot(device, *draw, spot);
+                if (OnSpot(*hot[i], spot)) {
+                    DrawSpot(device, *hot[i], spot);
                 }
             }
         }
@@ -1480,7 +1575,7 @@ namespace {
         const auto lay = [&](auto&& wanted) {
             const Draw* last = nullptr;
             for (const Draw& draw : g_draws) {
-                if (draw.depth != canvas.depth || !wanted(draw.kind)) {
+                if (draw.depth != canvas.depth || !wanted(draw)) {
                     continue;
                 }
                 const Kind kind = Resolved(draw);
@@ -1502,7 +1597,7 @@ namespace {
             SetWhole(device, canvas);
             DrawQuad(device, canvas, D3DCMP_ALWAYS, g_seen.levels.ground, 0.06f);
         }
-        const Draw* plant = lay([](Kind kind) { return kind == Kind::Plant; });
+        const Draw* plant = lay([](const Draw& draw) { return draw.kind == Kind::Plant; });
         if (whole) {
             SetWhole(device, canvas);
             if (plant != nullptr) {
@@ -1510,14 +1605,16 @@ namespace {
             }
             DrawQuad(device, canvas, D3DCMP_EQUAL, g_seen.levels.sky, 0.02f);
         }
+        const auto rest = [](const Draw& draw) { return draw.kind != Kind::Plant && draw.kind != Kind::Water; };
+        lay([&](const Draw& draw) { return rest(draw) && !draw.first; });
         if (!g_held) {
             DrawSpots(device, canvas);
         }
         if (&canvas == &g_main) {
             LayNear(device);
         }
-        lay([](Kind kind) { return kind != Kind::Plant && kind != Kind::Water; });
-        lay([](Kind kind) { return kind == Kind::Water; }); // covers what is under it
+        lay([&](const Draw& draw) { return rest(draw) && draw.first; });
+        lay([](const Draw& draw) { return draw.kind == Kind::Water; }); // covers what is under it
         std::erase_if(g_draws, [&](const Draw& draw) { return draw.depth == canvas.depth; });
         if (g_draws.empty()) {
             g_constants.clear();
@@ -1654,6 +1751,9 @@ bool NightVision::Heat::Install() {
         !Hook(g_animalDamage, &AnimalDamageDetour, &g_originalAnimalDamage)) {
         FCSE::Logf("heat: deaths cannot be hooked, so the dead stay warm");
     }
+    if (!Hook(g_activate, &ActivateDetour, &g_originalActivate)) {
+        FCSE::Logf("heat: who comes into the world cannot be hooked, so whoever damage did not kill stays warm");
+    }
     if (!Hook(g_move, &MoveDetour, &g_originalMove)) {
         FCSE::Logf("heat: vehicles cannot be hooked, so engines stay cold");
     }
@@ -1675,12 +1775,17 @@ void NightVision::Heat::Want(bool on) {
     if (!g_lock || !g_unlist || !g_free || !g_graphic || !g_bone) {
         return;
     }
-    Age(seconds);
+    const uint8_t* environment = g_environment ? *g_environment.get() : nullptr;
+    static float clock = 0.0f;
+    const float time = environment != nullptr ? Field<float>(environment, kSecondsFromMidnight) : clock;
+    const float passed = std::fmod(time - std::exchange(clock, time) + kDay, kDay);
+    // Set back by a little, it has not gone nearly round. Nights slept through count.
+    Age(seconds, passed < 0.97f * kDay ? passed : 0.0f);
     if (on) {
         World world;
-        if (const uint8_t* environment = g_environment ? *g_environment.get() : nullptr) {
+        if (environment != nullptr) {
             world.weather = WeatherNow(environment);
-            world.levels = LevelsAt(Field<float>(environment, kSecondsFromMidnight) / 3600.0f, world.weather);
+            world.levels = LevelsAt(time / 3600.0f, world.weather);
         }
         uint8_t* resources = g_resources && g_loaded ? *g_resources.get() : nullptr;
         for (size_t i = 0; i < std::size(kFalls); i++) {
@@ -1694,9 +1799,9 @@ void NightVision::Heat::Want(bool on) {
             world.smokes = EmittersOf(resources, kSmokes);
             world.sprays = EmittersOf(resources, kSprays);
         }
-        for (const Dead& body : g_dead) {
-            if (const uint8_t* entity = body.entity.Get()) {
-                world.dead.push_back({Field<Vec>(entity, kEntityPlace), std::exp(-body.seconds / kBodyCools)});
+        for (const Life& life : g_lives) {
+            if (life.dead >= 0.0f) {
+                AddBody(life, world.dead);
             }
         }
         for (const Vehicle& vehicle : g_vehicles) {
