@@ -61,8 +61,10 @@ it once more, from the vertices Bullet Time draws them with (`Heat::Ripple`), bu
 Time's also lets the crests catch the light, up to 44% brighter or darker, which stood as bright and dark strips in a thermal picture. Nor
 do the rings write alpha, by which smoke and water know what they cover, or bend the gun's outline into view.
 
-Flashes, smoke and water are drawn after the gun's colour, with which the scene has the gun's depth again. That cut the front sight's shape
-out of a muzzle flash seen through a thermal sight, so each is drawn a second time where only the gun is nearer (`PastGun`).
+The gun's own flash is drawn after the gun's colour, with which the scene has the gun's depth again. That pass is not squeezed as its depth
+pass is: it goes through an ordinary viewport, and only its projection, at `c8`, begins 1 cm from the eye where the world's begins at 10. That
+cut the front sight's shape out of a flash seen through a thermal sight, so there a flash with that projection is drawn over everything (`PastGun`).
+The world's own flames, smoke and water come before the gun's colour.
 
 ## The gun in hand
 

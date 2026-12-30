@@ -167,7 +167,10 @@ namespace {
         };
         D3DVIEWPORT9 viewport;
         device->GetViewport(&viewport);
-        if (viewport.MaxZ >= 0.5f || (g_raised == 0.0f && g_zoom == 1.0f)) {
+        // The gun's depth is told by its viewport, and its colour by how near its projection begins.
+        float projection[4][4];
+        device->GetVertexShaderConstantF(8, projection[0], 4);
+        if ((viewport.MaxZ >= 0.5f && projection[2][3] < -0.05f) || (g_raised == 0.0f && g_zoom == 1.0f)) {
             return draw();
         }
         float rows[4][4], wider[4][4];
@@ -503,7 +506,7 @@ namespace {
         g_device->EndScene();
     }
 
-    void Begin(const View& view, float nearest, float farthest, bool clear) {
+    void Begin(const View& view, float nearest, float farthest, bool clear, float from = kNear) {
         const float kLens = ::kLens * (view.width == kWidth ? g_zoom : 1.0f);
         g_device->SetRenderTarget(0, view.colour);
         g_device->SetDepthStencilSurface(view.depth);
@@ -513,11 +516,13 @@ namespace {
         const D3DVIEWPORT9 viewport = {0, 0, view.width, view.height, nearest, farthest};
         g_device->SetViewport(&viewport);
         g_device->BeginScene();
-        const float a = kFar / (kFar - kNear), b = -kNear * a;
+        const float a = kFar / (kFar - from), b = -from * a;
         const float wide = kLens * static_cast<float>(view.height) / static_cast<float>(view.width);
         // By rows, as the engine has them.
         const float rows[4][4] = {{wide, 0, 0, 0}, {0, 0, kLens, 0}, {0, a, 0, b}, {0, 1, 0, 0}};
         g_device->SetVertexShaderConstantF(0, rows[0], 4);
+        const float projection[4][4] = {{wide, 0, 0, 0}, {0, kLens, 0, 0}, {0, 0, -a, b}, {0, 0, -1, 0}};
+        g_device->SetVertexShaderConstantF(8, projection[0], 4);
         const float eye[4] = {kEye.x, kEye.y, kEye.z, 0}, part[4] = {kEyePart.x, kEyePart.y, kEyePart.z, 0};
         g_device->SetVertexShaderConstantF(45, eye, 1);
         g_device->SetVertexShaderConstantF(59, part, 1);
@@ -714,13 +719,6 @@ namespace {
             EndPass();
             Begin(*view, 0.999f, 1.0f, false);
             EndPass(view == &main ? &Rings : nullptr);
-            if (view == &main && g_sight != Module::None) {
-                // The gun's colour, and its depth again with it.
-                Begin(main, 0.0f, 0.001f, false);
-                Box(1, SightPlace(), {-0.03f, -0.07f, -0.03f}, {0.03f, 0.01f, 0.03f}, {0.1f, 0.1f, 0.1f, 1}, g_flat, SightOf(g_sight).body);
-                Box(56, OverWater(), {-0.02f, 0.0f, -0.02f}, {0.02f, 0.01f, 0.02f}, {0.1f, 0.1f, 0.1f, 1}, g_flat);
-                EndPass();
-            }
             Begin(*view, 0.0f, 1.0f, false);
             g_device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
             g_device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
@@ -768,19 +766,29 @@ namespace {
             g_device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
             // A flame behind the wall's edge, and one that only bends the light.
             Box(57 | Bit(32), FromEye(kFlameX, 8.5f, -0.6f), {-0.5f, 0.0f, -0.6f}, {0.5f, 0.001f, 0.6f}, {2.0f, 0.9f, 0.2f, 1}, g_flame);
-            if (g_sight != Module::None) {
-                Box(57 | Bit(32), Beside(g_alive, 0.27f, -0.5f, 1.75f), {-0.07f, 0.0f, -0.07f}, {0.07f, 0.001f, 0.07f}, {2.0f, 0.9f, 0.2f, 1}, g_flame);
-                // And one drawn as near as the gun.
-                D3DVIEWPORT9 whole, squeezed;
-                g_device->GetViewport(&whole);
-                squeezed = whole;
-                squeezed.MaxZ = 0.001f;
-                g_device->SetViewport(&squeezed);
-                Box(57 | Bit(32), Beside(g_alive, -0.27f, -0.5f, 1.75f - g_raised), {-0.07f, 0.0f, -0.07f}, {0.07f, 0.001f, 0.07f}, {2.0f, 0.9f, 0.2f, 1}, g_flame);
-                g_device->SetViewport(&whole);
-            }
             Box(57 | Bit(32) | Bit(40), FromEye(-2.0f, 20.0f, 3.0f), {-1, 0, -1}, {1, 0.001f, 1}, {2.0f, 0.9f, 0.2f, 1}, g_flame);
             EndPass();
+            if (view == &main && g_sight != Module::None) {
+                // The gun's colour, and its depth again with it: not squeezed any more, but from nearer the eye than the world's. Its stencil
+                // is its own as well.
+                Begin(main, 0.0f, 1.0f, false, 0.01f);
+                g_device->Clear(0, nullptr, D3DCLEAR_STENCIL, 0, 1.0f, 0);
+                g_device->SetRenderState(D3DRS_STENCILENABLE, TRUE);
+                g_device->SetRenderState(D3DRS_STENCILREF, 0x80);
+                g_device->SetRenderState(D3DRS_STENCILFUNC, D3DCMP_ALWAYS);
+                g_device->SetRenderState(D3DRS_STENCILPASS, D3DSTENCILOP_REPLACE);
+                Box(1, SightPlace(), {-0.03f, -0.07f, -0.03f}, {0.03f, 0.01f, 0.03f}, {0.1f, 0.1f, 0.1f, 1}, g_flat, SightOf(g_sight).body);
+                Box(56, OverWater(), {-0.02f, 0.0f, -0.02f}, {0.02f, 0.01f, 0.02f}, {0.1f, 0.1f, 0.1f, 1}, g_flat);
+                // Its flash, beyond it, and where the gun is not.
+                g_device->SetRenderState(D3DRS_STENCILFUNC, D3DCMP_NOTEQUAL);
+                g_device->SetRenderState(D3DRS_STENCILPASS, D3DSTENCILOP_KEEP);
+                g_device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+                g_device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+                Box(57 | Bit(32), Beside(g_alive, 0.27f, -0.5f, 1.75f - g_raised), {-0.07f, 0.0f, -0.07f}, {0.07f, 0.001f, 0.07f}, {2.0f, 0.9f, 0.2f, 1}, g_flame);
+                g_device->SetRenderState(D3DRS_STENCILENABLE, FALSE);
+                Box(57 | Bit(32), Beside(g_alive, -0.27f, -0.5f, 1.75f - g_raised), {-0.07f, 0.0f, -0.07f}, {0.07f, 0.001f, 0.07f}, {2.0f, 0.9f, 0.2f, 1}, g_flame);
+                EndPass();
+            }
         }
         // With water in sight the game ends another pass as far away and as wide, in another format, with little in it.
         Begin(late, 0.0f, 1.0f, true);
@@ -1057,9 +1065,9 @@ namespace {
         const Picture past = Read(file != nullptr ? (std::string(file) + ".past.png").c_str() : nullptr, {}, false);
         Expect("a face, behind the sight", past.At(Beside(g_alive, 0, 0, 1.6f)), 0.85f, 1.0f);
         Expect("and the sky over it", past.At(Beside(g_alive, 0, 0, 1.95f)), 0.0f, 0.12f);
-        // The gun has its depth back with its colour, before flashes and water are drawn.
+        // The gun has its depth back with its colour, before its own flash is drawn: one kept off it by the stencil, one by that depth.
         Expect("a flash behind the sight", past.At(Beside(g_alive, 0.27f, -0.5f, 1.75f)), 0.6f, 1.0f);
-        Expect("and one of the gun's own", past.At(Beside(g_alive, -0.27f, -0.5f, 1.75f)), 0.6f, 1.0f);
+        Expect("and one by its depth alone", past.At(Beside(g_alive, -0.27f, -0.5f, 1.75f)), 0.6f, 1.0f);
         Expect("water behind the gun", past.At(Up(OverWater())) - past.At(FromEye(-7.0f, 18.0f, -1.2f)), -0.03f, 0.03f);
         const Picture before = Read(nullptr);
         Expect("the sight itself, over both", before.At(Beside(g_alive, 0, 0, 1.6f)), 0.1f, 0.6f);

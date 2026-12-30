@@ -673,11 +673,13 @@ namespace {
     constexpr ptrdiff_t kEmitterTable = 0x0C, kMaterials = 0x04, kMaterialProvider = 0x10;
     std::vector<const uint8_t*> g_smokes, g_sprays; // that, of this frame's
 
-    // Registers every vertex shader has: the view and projection from the camera, by rows, and the camera's place in two parts.
-    constexpr size_t kViewProjection = 0, kCamera = 45, kCameraFraction = 59;
+    // Registers every vertex shader has: the view and projection from the camera, by rows, the projection by itself, and the camera's
+    // place in two parts.
+    constexpr size_t kViewProjection = 0, kProjection = 8, kCamera = 45, kCameraFraction = 59;
 
-    // The first person's arms and gun are drawn in the nearest thousandth of the depth.
-    constexpr float kSqueezed = 0.5f;
+    // The depth of the first person's arms and gun is laid in the nearest thousandth. Their colour is not, but is projected from 1 cm on,
+    // where the world is from 10.
+    constexpr float kSqueezed = 0.5f, kGunNearest = 0.05f;
     // The sky's pass is the one drawn at the far end, once all that is solid has its depth.
     constexpr float kSkyNearest = 0.9f;
 
@@ -819,29 +821,28 @@ namespace {
 
     void Render(IDirect3DDevice9* device, Canvas& canvas, IDirect3DSurface9* scene, bool whole);
 
-    // What comes after the gun's colour, with which the scene has the gun's depth again: a thermal sight sees none of the gun, so
-    // through one that hides nothing, and it is drawn once more where only the gun is nearer.
+    // Whether what is drawn is the first person's, whose projection begins nearer the eye than the world's. Every particle's shader is given it.
+    bool FirstPersons(IDirect3DDevice9* device) {
+        float rows[2][4] = {};
+        device->GetVertexShaderConstantF(kProjection + 2, rows[0], 2);
+        const float nearest = -rows[0][3] / (rows[0][2] * rows[1][2]);
+        return std::fabs(rows[1][2]) == 1.0f && nearest > 0.0f && nearest < kGunNearest;
+    }
+
+    // The gun's own flash comes after its colour, with which the scene has the gun's depth again, and that cut the front sight's shape out
+    // of it. A thermal sight sees none of the gun, so through one the flash is over all there is.
     template <class Again>
     void PastGun(IDirect3DDevice9* device, Again again) {
-        D3DVIEWPORT9 viewport;
-        device->GetViewport(&viewport);
-        const DWORD compare = State(device, D3DRS_ZFUNC);
-        if (!IsSight(Scope::FittedNow()) || State(device, D3DRS_ZENABLE) == FALSE) {
+        if (!IsSight(Scope::FittedNow()) || !FirstPersons(device)) {
             again();
-        } else if (viewport.MaxZ < kSqueezed) {
-            device->SetRenderState(D3DRS_ZFUNC, D3DCMP_ALWAYS);
-            again();
-        } else {
-            again();
-            D3DVIEWPORT9 past = viewport;
-            // Farther than the gun's, or Aiming Overhaul takes it for the gun and moves it along.
-            past.MinZ = past.MaxZ = kSqueezed;
-            device->SetViewport(&past);
-            device->SetRenderState(D3DRS_ZFUNC, D3DCMP_GREATER);
-            again();
-            device->SetViewport(&viewport);
+            return;
         }
+        const DWORD compare = State(device, D3DRS_ZFUNC), stencil = State(device, D3DRS_STENCILENABLE);
+        device->SetRenderState(D3DRS_ZFUNC, D3DCMP_ALWAYS);
+        device->SetRenderState(D3DRS_STENCILENABLE, FALSE);
+        again();
         device->SetRenderState(D3DRS_ZFUNC, compare);
+        device->SetRenderState(D3DRS_STENCILENABLE, stencil);
     }
 
     // Draws a flame, flash or spark again as it is, into the heat: its light adds up there as in the picture. Of water and smoke
@@ -1450,11 +1451,7 @@ namespace {
                 const auto [level, over] = LevelOf(draw, kind);
                 SetDraw(device, draw);
                 SetHeat(device, canvas, level, kind == Kind::Water ? 0.02f : 0.05f, over);
-                if (water) {
-                    PastGun(device, [&] { Issue(device, draw); });
-                } else {
-                    Issue(device, draw);
-                }
+                Issue(device, draw);
             }
         }
         std::erase_if(g_draws, [&](const Draw& draw) { return draw.depth == canvas.depth; });
