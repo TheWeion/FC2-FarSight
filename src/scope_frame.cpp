@@ -35,11 +35,11 @@ namespace {
 
     HRESULT STDMETHODCALLTYPE DrawDetour(IDirect3DDevice9* device, D3DPRIMITIVETYPE type, UINT count,
                                          const void* vertices, UINT stride) {
-        if (g_fitted != Module::None && type == D3DPT_TRIANGLESTRIP && count == 2 && stride == sizeof(Scope::Corner) &&
+        if (type == D3DPT_TRIANGLESTRIP && count == 2 && stride == sizeof(Scope::Corner) &&
             vertices != nullptr) {
-            float constants[8];
+            float constants[16];
             Scope::Circle lens;
-            if (SUCCEEDED(device->GetPixelShaderConstantF(0, constants, 2)) &&
+            if (SUCCEEDED(device->GetPixelShaderConstantF(0, constants, 4)) &&
                 Scope::ReadLens(*static_cast<const Scope::Corner(*)[4]>(vertices), constants, lens)) {
                 g_drawn = lens;
             }
@@ -49,12 +49,12 @@ namespace {
 
     void __fastcall PresentDetour(void* self, void* unused, void* window) {
         auto* device = Field<IDirect3DDevice9*>(self, kDevice);
-        if (!g_drawTried && device != nullptr && g_fitted != Module::None) {
+        if (!g_drawTried && device != nullptr) {
             g_drawTried = true;
             void* draw = Field<void**>(device, 0)[kDrawPrimitiveUPSlot];
             if (!FCSE::ApiPointer()->Hook(draw, reinterpret_cast<void*>(&DrawDetour),
                                           reinterpret_cast<void**>(&g_originalDraw))) {
-                FCSE::Logf("scope: Aiming Overhaul's lens cannot be watched, so the modules show no picture");
+                FCSE::Logf("scope: Aiming Overhaul's lens cannot be watched, so no thermal or module picture fits it");
             }
         }
         {
@@ -66,9 +66,8 @@ namespace {
     }
 
     Screen::Lens With(const Scope::Circle& circle) {
-        const Module module = g_fitted;
-        return module != Module::None && circle.radius > 0.0f ? Screen::Lens{module, circle.x, circle.y, circle.radius}
-                                                              : Screen::Lens{};
+        return circle.radius > 0.0f ? Screen::Lens{g_fitted, circle.x, circle.y, circle.radius, circle.lookX, circle.lookY}
+                                    : Screen::Lens{};
     }
 }
 

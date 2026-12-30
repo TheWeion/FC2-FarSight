@@ -1,6 +1,8 @@
 // The heat picture: how warm each pixel of the world is, which the finished picture does not say.
 #pragma once
 
+#include "screen.h"
+
 struct IDirect3DDevice9;
 struct IDirect3DSurface9;
 struct IDirect3DTexture9;
@@ -13,7 +15,8 @@ void Want(bool on);
 // The render thread's, called by Screen: at the end of each pass, and as the device resets.
 void PassEnded(IDirect3DDevice9* device);
 void Reset();
-// This frame's heat, red 0 cold to 1 body-hot or above, the picture's own shape; null when there is none.
-IDirect3DTexture9* Texture();
+// This frame's heat, red 0 cold to 1 body-hot or above, the picture's own shape; null when there is none. `lens` is the
+// scope's, whose own view of the world is in it. The device's states are Screen's; its target and shaders are left changed.
+IDirect3DTexture9* Texture(IDirect3DDevice9* device, const Screen::Lens& lens);
 
 }

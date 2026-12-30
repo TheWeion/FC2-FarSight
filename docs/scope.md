@@ -22,15 +22,22 @@ What is fitted is `NightVision.ScopeModule` on the gun's entity: 0 none, 1 night
 it. The engine makes a new object of a gun dropped and picked up, so `DropWeapon` and `CPickupWeapon::Pick` hand it on.
 Changing to irons, or losing the module, hides it; the value stays and shows again.
 
+## With goggles on
+
+The module's picture is seen through the goggles, as it would be: green through night vision, and through a thermal pair's display in its
+own palette. A real thermal pair would see only the warmth of the scope's glass; here it shows what the module does, as it would be
+no use otherwise. Night vision does not gain the lens up again, nor turn itself down for it.
+
 ## The lens
 
 Aiming Overhaul works out the lens on the render thread, with its own inertia, lag and eye relief. Rather than work it
 out again, the plugin reads it off the draw: the glass is one `DrawPrimitiveUP`, a square round the lens, with the
 lens's centre and radius (in screen heights off the middle) in pixel shader register 1. The square's corners say the
 same and give the back buffer's size, and both have to agree before it is believed. It is drawn only while the zoomed
-view shows, so raising, lowering and inspecting give no lens.
+view shows, so raising, lowering and inspecting give no lens. Register 3 says where in the picture the lens looks, which the heat
+picture needs. A lens without a module is known too, as thermal goggles look through it.
 
-The draw is found through `IDirect3DDevice9`'s slot 83, hooked the first time a module is fitted; the engine device's
+The draw is found through `IDirect3DDevice9`'s slot 83, hooked at the first frame; the engine device's
 `Present` ends the frame. `Scope::FrameLens()` is this frame's, for the render thread; `Scope::Lens()` is the last
 finished frame's, for the game thread.
 

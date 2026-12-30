@@ -7,10 +7,12 @@ struct IDirect3DDevice9;
 
 namespace NightVision::Screen {
 
-// A scope's lens on the screen, in pixels of the back buffer; radius 0 for none.
+// A scope's lens on the screen, in pixels of the back buffer, and where in the magnified picture its middle looks; radius 0
+// for none.
 struct Lens {
     Module module = Module::None;
     float x = 0, y = 0, radius = 0;
+    float lookX = 0, lookY = 0;
 };
 
 struct Look {
@@ -26,11 +28,11 @@ struct Look {
     float on = 0; // seconds since the worn pair was switched on, 0 while off
 };
 
-// How far down the housing's tilt switch turns the pair on, and off again on the way up.
-inline constexpr float kSwitch = 0.5f;
+// How far down the housing's tilt switch turns the pair on, and off again on the way up: as it comes into view.
+inline constexpr float kSwitch = 0.2f;
 
-// Whether a thermal core's shutter is down, `on` seconds after it was switched on: the picture freezes and the
-// shutter is heard. Twice as it settles, then every 45 s.
+// Whether a thermal core's shutter is down, `on` seconds after it was switched on: it is heard, and evens out the picture's
+// columns. Twice as it settles, then every 45 s. A real one freezes the picture too, which in play is taken for a fault.
 constexpr bool ShutterClosed(float on) {
     const float at = on < 10.0f ? on - (on < 5.0f ? 1.5f : 6.0f)
                                 : on - 45.0f * static_cast<float>(static_cast<int>(on / 45.0f));

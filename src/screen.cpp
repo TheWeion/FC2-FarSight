@@ -81,6 +81,7 @@ namespace {
         Float4 adapt;    // the meter's shares up and down, 1 to start afresh, the brightest light counted
         Float4 stage;    // each shader's own
         Float4 middle;   // the picture's middle in heights from the screen's, and its radius
+        Float4 lens;     // a scope's with a module's picture in it, seen through the goggles: its middle likewise, its radius
     } g_constants;
 
     // The render thread's, made on first use and let go as the device resets.
@@ -95,24 +96,31 @@ namespace {
         IDirect3DTexture9* texture = nullptr;
         UINT width = 0, height = 0;
     };
-    // The game's picture; its light at a quarter and that blurred; what the device shows, now and last frame; the
-    // thermal core's frame; and one pixel each of light and of heat, now and before.
-    Target g_scene, g_light, g_blurs[2], g_halo, g_pictures[2], g_core, g_lightMeters[2], g_heatMeters[2];
+    // The game's picture, its light at a quarter, and that blurred.
+    Target g_scene, g_light, g_blurs[2], g_halo;
     // Set when the device refuses one of them, so it is not asked every frame.
     bool g_refused = false;
 
     // The render thread's too: what carries over from frame to frame.
     struct Carried {
         bool fresh = true; // nothing yet to ease from
-        float seconds = 0.0f;
-        float on = 0.0f;
+        bool known = false; // whether the core's last frame was the world's heat, and no guess
         float glow = 0.0f;   // the picture's brightness
         float lens = 0.0f;   // seconds through the scope's module
         float coreAt = -1.0f; // when the thermal core gave its last frame
         float light = 0.0f;  // the scene's
         uint32_t frame = 0;
         int picture = 0, lightMeter = 0, heatMeter = 0; // which of the two is the newest
-    } g_carried;
+    };
+    // One device's own, as the goggles are looked through at a scope whose module has a picture too: what it shows, now and
+    // last frame; its thermal core's frame; and one pixel each of light and of heat, now and before.
+    struct Eye {
+        Target pictures[2], core, lightMeters[2], heatMeters[2];
+        Carried carried;
+    } g_goggles, g_module;
+    Eye* g_eye = &g_goggles; // the one being drawn
+    float g_seconds = 0.0f;
+    Screen::Lens g_lens; // this frame's
     float g_picker = 0.0f; // its opacity
 
     template <class T>
@@ -132,12 +140,17 @@ namespace {
         Release(g_pattern);
         Release(g_atlas);
         Release(g_read);
-        for (Target* target : {&g_scene, &g_light, &g_blurs[0], &g_blurs[1], &g_halo, &g_pictures[0], &g_pictures[1],
-                               &g_core, &g_lightMeters[0], &g_lightMeters[1], &g_heatMeters[0], &g_heatMeters[1]}) {
+        for (Target* target : {&g_scene, &g_light, &g_blurs[0], &g_blurs[1], &g_halo}) {
             Release(target->texture);
             *target = {};
         }
-        g_carried = {};
+        for (Eye* eye : {&g_goggles, &g_module}) {
+            for (Target* target : {&eye->pictures[0], &eye->pictures[1], &eye->core, &eye->lightMeters[0], &eye->lightMeters[1],
+                                   &eye->heatMeters[0], &eye->heatMeters[1]}) {
+                Release(target->texture);
+            }
+            *eye = {};
+        }
         g_refused = false;
     }
 
@@ -271,8 +284,8 @@ namespace {
         }
         Release(target.texture);
         target = {nullptr, width, height};
-        g_carried.fresh = true;
-        g_carried.coreAt = -1.0f;
+        g_eye->carried.fresh = true;
+        g_eye->carried.coreAt = -1.0f;
         return SUCCEEDED(device->CreateTexture(width, height, 1, D3DUSAGE_RENDERTARGET, format, D3DPOOL_DEFAULT,
                                                &target.texture, nullptr));
     }
@@ -364,15 +377,15 @@ namespace {
 
     // The meter's pixel, asked for in one frame and read some frames later, so the card is never waited for.
     void ReadLight(IDirect3DDevice9* device) {
-        if (g_carried.frame % 8 == 0) {
+        if (g_eye->carried.frame % 8 == 0) {
             IDirect3DSurface9* meter = nullptr;
-            if (SUCCEEDED(g_lightMeters[g_carried.lightMeter].texture->GetSurfaceLevel(0, &meter))) {
+            if (SUCCEEDED(g_eye->lightMeters[g_eye->carried.lightMeter].texture->GetSurfaceLevel(0, &meter))) {
                 device->GetRenderTargetData(meter, g_read);
                 Release(meter);
             }
-        } else if (D3DLOCKED_RECT row = {}; g_carried.frame % 8 == 6 && SUCCEEDED(g_read->LockRect(&row, nullptr, D3DLOCK_READONLY))) {
+        } else if (D3DLOCKED_RECT row = {}; g_eye->carried.frame % 8 == 6 && SUCCEEDED(g_read->LockRect(&row, nullptr, D3DLOCK_READONLY))) {
             // As the eye takes it, not as the tube does.
-            g_carried.light = std::sqrt((std::min)(HalfToFloat(*static_cast<const uint16_t*>(row.pBits)), 1.0f));
+            g_eye->carried.light = std::sqrt((std::min)(HalfToFloat(*static_cast<const uint16_t*>(row.pBits)), 1.0f));
             g_read->UnlockRect();
         }
     }
@@ -384,33 +397,36 @@ namespace {
 
     // One pixel of the meter: from `source`, eased at these seconds up and down.
     void Meter(IDirect3DDevice9* device, Target (&meters)[2], int& newest, IDirect3DTexture9* source, float seconds, float up,
-               float down, float brightest) {
-        g_constants.adapt = {1.0f - std::exp(-seconds / up), 1.0f - std::exp(-seconds / down), g_carried.fresh ? 1.0f : 0.0f, brightest};
+               float down, float brightest, bool fresh) {
+        g_constants.adapt = {1.0f - std::exp(-seconds / up), 1.0f - std::exp(-seconds / down), fresh ? 1.0f : 0.0f, brightest};
         Render(device, meters[1 - newest], kMeter, {source, meters[newest].texture});
         newest = 1 - newest;
     }
 
-    // The thermal core's frame, at its own rate, and held while the shutter is down.
+    // The thermal core's frame, at its own rate.
     void RenderCore(IDirect3DDevice9* device, const Spec& spec, float on, float seconds) {
-        IDirect3DTexture9* heat = Heat::Texture();
-        const bool due = g_carried.coreAt < 0.0f || std::floor(on * spec.thermalRate) != std::floor(g_carried.coreAt * spec.thermalRate);
-        if (!due || (g_carried.coreAt >= 0.0f && Screen::ShutterClosed(on))) {
+        const bool due = g_eye->carried.coreAt < 0.0f || std::floor(on * spec.thermalRate) != std::floor(g_eye->carried.coreAt * spec.thermalRate);
+        if (!due) {
             return;
         }
-        const float since = g_carried.coreAt < 0.0f ? 1.0f : (std::max)(on - g_carried.coreAt, seconds);
-        g_carried.coreAt = on;
+        IDirect3DTexture9* heat = Heat::Texture(device, g_lens);
+        const bool known = heat != nullptr;
+        // A guess is no measure of the world's heat.
+        const bool fresh = g_eye->carried.fresh || std::exchange(g_eye->carried.known, known) != known;
+        const float since = g_eye->carried.coreAt < 0.0f ? 1.0f : (std::max)(on - g_eye->carried.coreAt, seconds);
+        g_eye->carried.coreAt = on;
         // Untouched by the shutter the columns stray for good, and a little again as time goes by.
         const float closed = on < 1.5f ? -40.0f : on < 6.0f ? 1.5f : on < 45.0f ? 6.0f : std::floor(on / 45.0f) * 45.0f;
         g_constants.core = {spec.thermalWidth, spec.thermalHeight, spec.thermalNoise, (std::min)(0.25f + (on - closed) / 45.0f, 1.0f)};
         g_constants.stage = {heat != nullptr ? 1.0f : 0.0f};
-        Render(device, g_core, kCore, {heat != nullptr ? heat : g_scene.texture, g_noise});
+        Render(device, g_eye->core, kCore, {heat != nullptr ? heat : g_scene.texture, g_noise});
         // Read whole, not where the picture is on the screen.
         const Float4 area = std::exchange(g_constants.area, {0, 0, 1, 1});
-        Meter(device, g_heatMeters, g_carried.heatMeter, g_core.texture, since, 0.35f, 0.35f, 4.0f);
+        Meter(device, g_eye->heatMeters, g_eye->carried.heatMeter, g_eye->core.texture, since, 0.35f, 0.35f, 4.0f, fresh);
         g_constants.area = area;
     }
 
-    // The picture a device shows, into the newest of g_pictures, and the eyepiece over the frame. `to` is where on the
+    // The picture a device shows, into the newest of g_eye->pictures, and the eyepiece over the frame. `to` is where on the
     // screen it is, in pixels; `blend` leaves what is round it.
     bool DrawPicture(IDirect3DDevice9* device, IDirect3DSurface9* frame, const D3DSURFACE_DESC& desc, const Spec& spec,
                      Mode mode, float on, float seconds, const Float4& to, bool blend) {
@@ -422,11 +438,11 @@ namespace {
                     Ensure(device, g_halo, quarterWidth, quarterHeight, D3DFMT_A16B16G16R16F);
         for (int i = 0; i < 2 && made; i++) {
             made = Ensure(device, g_blurs[i], smallWidth, smallHeight, D3DFMT_A16B16G16R16F) &&
-                   Ensure(device, g_pictures[i], desc.Width, desc.Height, D3DFMT_A8R8G8B8) &&
-                   Ensure(device, g_lightMeters[i], 1, 1, D3DFMT_A16B16G16R16F) &&
-                   (!thermal || Ensure(device, g_heatMeters[i], 1, 1, D3DFMT_A16B16G16R16F));
+                   Ensure(device, g_eye->pictures[i], desc.Width, desc.Height, D3DFMT_A8R8G8B8) &&
+                   Ensure(device, g_eye->lightMeters[i], 1, 1, D3DFMT_A16B16G16R16F) &&
+                   (!thermal || Ensure(device, g_eye->heatMeters[i], 1, 1, D3DFMT_A16B16G16R16F));
         }
-        made = made && (!thermal || Ensure(device, g_core, static_cast<UINT>(spec.thermalWidth),
+        made = made && (!thermal || Ensure(device, g_eye->core, static_cast<UINT>(spec.thermalWidth),
                                            static_cast<UINT>(spec.thermalHeight), D3DFMT_A16B16G16R16F));
         IDirect3DSurface9* copy = nullptr;
         if (!made || FAILED(g_scene.texture->GetSurfaceLevel(0, &copy))) {
@@ -443,7 +459,7 @@ namespace {
             return false;
         }
 
-        std::minstd_rand random(++g_carried.frame);
+        std::minstd_rand random(++g_eye->carried.frame);
         random.discard(3);
         std::uniform_real_distribution<float> any(0.0f, 1.0f);
         g_constants.random = {any(random), any(random), any(random), any(random)};
@@ -456,42 +472,44 @@ namespace {
         g_constants.stage = {0.0f, 1.1f / static_cast<float>(smallHeight)};
         Render(device, g_blurs[1], kBlur, {g_blurs[0].texture});
         const float slow = 0.12f + 0.5f * spec.bloom;
-        Meter(device, g_lightMeters, g_carried.lightMeter, g_blurs[1].texture, seconds, slow, 3.0f * slow, 0.35f);
-        ReadLight(device);
+        Meter(device, g_eye->lightMeters, g_eye->carried.lightMeter, g_blurs[1].texture, seconds, slow, 3.0f * slow, 0.35f, g_eye->carried.fresh);
+        if (g_eye == &g_goggles) {
+            ReadLight(device);
+        }
 
-        const int newest = 1 - g_carried.picture;
+        const int newest = 1 - g_eye->carried.picture;
         if (mode == Mode::Thermal) {
             RenderCore(device, spec, on, seconds);
-            Render(device, g_pictures[newest], kThermal, {g_core.texture, g_heatMeters[g_carried.heatMeter].texture});
+            Render(device, g_eye->pictures[newest], kThermal, {g_eye->core.texture, g_eye->heatMeters[g_eye->carried.heatMeter].texture, g_scene.texture});
         } else {
             g_constants.stage = {g_constants.middle[3] / g_constants.screen[0], g_constants.middle[3]};
-            Render(device, g_halo, kHalo, {g_light.texture, g_lightMeters[g_carried.lightMeter].texture});
-            Render(device, g_pictures[newest], kTube,
-                   {g_scene.texture, g_lightMeters[g_carried.lightMeter].texture, g_halo.texture, g_blurs[1].texture, g_noise,
-                    g_pictures[g_carried.picture].texture});
+            Render(device, g_halo, kHalo, {g_light.texture, g_eye->lightMeters[g_eye->carried.lightMeter].texture});
+            Render(device, g_eye->pictures[newest], kTube,
+                   {g_scene.texture, g_eye->lightMeters[g_eye->carried.lightMeter].texture, g_halo.texture, g_blurs[1].texture, g_noise,
+                    g_eye->pictures[g_eye->carried.picture].texture});
             if (thermal) {
                 RenderCore(device, spec, on, seconds);
                 IDirect3DSurface9* picture = nullptr;
-                if (SUCCEEDED(g_pictures[newest].texture->GetSurfaceLevel(0, &picture))) {
+                if (SUCCEEDED(g_eye->pictures[newest].texture->GetSurfaceLevel(0, &picture))) {
                     device->SetRenderTarget(0, picture);
                     Release(picture);
                     // The tube's own light, in alpha, is left for its afterglow.
                     device->SetRenderState(D3DRS_COLORWRITEENABLE, 0x7);
                     device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
-                    Bind(device, {g_core.texture});
+                    Bind(device, {g_eye->core.texture});
                     DrawQuad(device, kFusion, {0, 0, static_cast<float>(desc.Width), static_cast<float>(desc.Height)}, {0, 0, 1, 1});
                     device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
                     device->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
                 }
             }
         }
-        g_carried.picture = newest;
-        g_carried.fresh = false;
+        g_eye->carried.picture = newest;
+        g_eye->carried.fresh = false;
 
         device->SetRenderTarget(0, frame);
         device->SetRenderState(D3DRS_COLORWRITEENABLE, 0x7);
         device->SetRenderState(D3DRS_ALPHABLENDENABLE, blend);
-        Bind(device, {g_scene.texture, g_pictures[newest].texture, g_light.texture, g_pattern});
+        Bind(device, {g_scene.texture, g_eye->pictures[newest].texture, g_light.texture, g_pattern});
         const float width = static_cast<float>(desc.Width), height = static_cast<float>(desc.Height);
         DrawQuad(device, kEyepiece, to, {to[0] / width, to[1] / height, to[2] / width, to[3] / height});
         return true;
@@ -512,8 +530,8 @@ namespace {
         Constants& c = g_constants;
         c.screen = {aspect, pixel};
         c.tube = {15.0f + 150.0f * spec.gain * spec.gain, spec.noise, spec.bloom, thermal ? 0.0f : spec.blemish};
-        c.optics = {0.9f * line, 0.18f * spec.distortion, 0.12f + 0.5f * spec.blemish, g_carried.fresh ? 0.0f : afterglow};
-        c.power = {glow, thermal ? settled : 0.02f * unsettled, 1.0f + (thermal ? 0.0f : 0.5f * spec.blemish * unsettled),
+        c.optics = {0.9f * line, 0.18f * spec.distortion, 0.12f + 0.5f * spec.blemish, g_eye->carried.fresh ? 0.0f : afterglow};
+        c.power = {glow, thermal ? 0.0f : 0.02f * unsettled, 1.0f + (thermal ? 0.0f : 0.5f * spec.blemish * unsettled),
                    256.0f * (std::max)(1.1f * line, pixel)};
         // With no automatic gain to speak of, an early tube is swamped by day.
         c.phosphor = {spec.phosphor[0], spec.phosphor[1], spec.phosphor[2], 0.35f + 2.5f * spec.bloom * spec.bloom};
@@ -528,7 +546,11 @@ namespace {
                   2.0f * tall * radius};
         c.box = {thermal && !fused ? wide * 0.93f : 9.0f, thermal && !fused ? tall * 0.93f : 9.0f};
         c.middle = {middleX, middleY, radius, 2.0f * radius * (0.014f + 0.022f * spec.bloom)};
+        c.lens = {9.0f, 9.0f, 0.0f};
     }
+
+    // Whether a scope's lens shows its module's picture.
+    bool Through() { return g_lens.radius > 1.0f && g_lens.module != Module::None; }
 
     void DrawGoggles(IDirect3DDevice9* device, IDirect3DSurface9* frame, const D3DSURFACE_DESC& desc, const Look& look,
                      float seconds) {
@@ -537,30 +559,37 @@ namespace {
         const bool thermal = look.mode == Mode::Thermal;
         float settled = 1.0f;
         if (look.on <= 0.0f) {
-            g_carried.glow *= std::exp(-seconds / wear.fade);
-            settled = thermal ? 1.0f : g_carried.glow;
+            g_eye->carried.glow *= std::exp(-seconds / wear.fade);
+            settled = thermal ? 1.0f : g_eye->carried.glow;
+            if (g_eye->carried.glow < 0.01f) {
+                // Still dark: the core's first frame is taken as it is switched on, with the exposure right at once.
+                g_eye->carried.coreAt = -1.0f;
+            }
         } else if (thermal) {
-            g_carried.glow = look.on > 0.12f ? 1.0f : 0.0f;
-            settled = look.on > 0.7f ? 1.0f : 0.0f;
+            g_eye->carried.glow = 1.0f;
         } else {
             settled = Smooth(look.on / wear.warm);
             // It overshoots as the voltage comes, and an early one's supply wavers until it is up.
             const float flash = 0.5f * settled * (1.0f - settled) * 4.0f;
             const float waver = 1.0f - 0.35f * wear.warm * (1.0f - settled) * std::pow(std::sin(look.on * 41.0f), 2.0f);
-            g_carried.glow = settled * (1.0f + flash) * waver;
+            g_eye->carried.glow = settled * (1.0f + flash) * waver;
         }
 
         const float radius = (std::min)(0.48f * spec.fieldOfView / 40.0f, 0.49f);
-        Describe(desc, spec, look.mode, look.palette, radius, 0.0f, 0.0f, g_carried.glow, settled, seconds);
+        Describe(desc, spec, look.mode, look.palette, radius, 0.0f, 0.0f, g_eye->carried.glow, settled, seconds);
         // Down from the forehead on a hinge: it comes in from above, seen from below its edge.
         const float down = Smooth(look.lowered);
         g_constants.centre = {0.0f, -1.05f * (1.0f - down), spec.tubes == 2 ? 0.36f * radius : 0.0f, radius};
         g_constants.eye = {1.0f - 0.55f * (1.0f - down), 0.018f + 0.025f * spec.blemish, std::lerp(1.0f, wear.past, down), 1.0f};
         g_constants.box[2] = down;
         g_constants.box[3] = wear.reach;
+        if (Through()) {
+            const float height = static_cast<float>(desc.Height);
+            g_constants.lens = {(g_lens.x - 0.5f * static_cast<float>(desc.Width)) / height, g_lens.y / height - 0.5f, g_lens.radius / height};
+        }
         DrawPicture(device, frame, desc, spec, look.mode, (std::max)(look.on, 0.001f), seconds,
                     {0, 0, static_cast<float>(desc.Width), static_cast<float>(desc.Height)}, false);
-        Goggles::Draw(device, desc.Width, desc.Height, look.device, look.lowered, g_carried.light);
+        Goggles::Draw(device, desc.Width, desc.Height, look.device, look.lowered, g_eye->carried.light);
     }
 
     // The module's picture in the scope's lens and nowhere else.
@@ -572,9 +601,9 @@ namespace {
         const float x = (lens.x - 0.5f * static_cast<float>(desc.Width)) / height;
         const float y = lens.y / height - 0.5f;
         const float radius = lens.radius / height;
-        g_carried.lens += seconds;
-        g_carried.glow = Smooth(g_carried.lens / 0.2f);
-        Describe(desc, spec, thermal ? Mode::Thermal : Mode::NightVision, palette, radius, x, y, g_carried.glow, 1.0f, seconds);
+        g_eye->carried.lens += seconds;
+        g_eye->carried.glow = Smooth(g_eye->carried.lens / 0.2f);
+        Describe(desc, spec, thermal ? Mode::Thermal : Mode::NightVision, palette, radius, x, y, g_eye->carried.glow, 1.0f, seconds);
         g_constants.centre = {x, y, 0.0f, radius};
         g_constants.eye = {1.0f, 0.015f, 1.0f, 0.0f};
         // The scope's own glass bows the picture and is round: the core's picture fills it.
@@ -584,7 +613,7 @@ namespace {
                             2.68f * radius / g_constants.screen[0], 2.01f * radius};
         const float reach = lens.radius * 1.03f;
         // The shutter's schedule starts past its first two, as the module has been on all along.
-        DrawPicture(device, frame, desc, spec, thermal ? Mode::Thermal : Mode::NightVision, 10.0f + g_carried.lens, seconds,
+        DrawPicture(device, frame, desc, spec, thermal ? Mode::Thermal : Mode::NightVision, 10.0f + g_eye->carried.lens, seconds,
                     {lens.x - reach, lens.y - reach, lens.x + reach, lens.y + reach}, true);
     }
 
@@ -684,9 +713,10 @@ namespace {
         DrawLetters(device, letters, std::clamp(0.09f / unit, 0.03f, 0.2f), 0.0f);
     }
 
-    // The scope module's line, in the middle below the game's own hints.
-    void DrawPrompt(IDirect3DDevice9* device, const D3DSURFACE_DESC& desc, const char* text) {
-        constexpr float kTop = 132.0f, kScale = 0.62f, kTall = 32.0f;
+    // A line in the middle, its top in the HUD's units: the scope module's below the game's own hint.
+    constexpr float kBelowHint = 132.0f;
+    void DrawPrompt(IDirect3DDevice9* device, const D3DSURFACE_DESC& desc, const char* text, float top) {
+        constexpr float kScale = 0.62f, kTall = 32.0f;
         const float unit = static_cast<float>(desc.Height) / 720.0f;
         static std::vector<Letter> letters;
         letters.clear();
@@ -694,8 +724,8 @@ namespace {
         letters.clear();
         const float left = 0.5f * (static_cast<float>(desc.Width) - wide * unit);
         g_constants.stage = {wide, kTall, 1.0f, 0.0f};
-        DrawQuad(device, kPlate, {left, kTop * unit, left + wide * unit, (kTop + kTall) * unit}, {0, 0, wide, kTall});
-        AddText(letters, text, left + 18.0f * unit, (kTop + 0.5f * (kTall - kGlyphHeight * kScale)) * unit, kScale * unit,
+        DrawQuad(device, kPlate, {left, top * unit, left + wide * unit, (top + kTall) * unit}, {0, 0, wide, kTall});
+        AddText(letters, text, left + 18.0f * unit, (top + 0.5f * (kTall - kGlyphHeight * kScale)) * unit, kScale * unit,
                 D3DCOLOR_XRGB(222, 214, 184));
         Bind(device, {g_atlas, g_noise});
         DrawLetters(device, letters, std::clamp(0.09f / unit, 0.03f, 0.2f), 0.0f);
@@ -704,10 +734,9 @@ namespace {
     // What this frame shows, settled once before any of it is drawn.
     struct Shown {
         Look look;
-        Screen::Lens lens;
         const char* prompt = nullptr;
         float seconds = 0.0f;
-        bool worn = false, through = false;
+        bool worn = false;
     };
     Shown Settle() {
         Shown shown;
@@ -716,20 +745,22 @@ namespace {
             shown.look = g_look;
         }
         const Look& look = shown.look;
-        shown.seconds = std::clamp(look.seconds - g_carried.seconds, 0.0f, 0.1f);
-        g_carried.seconds = look.seconds;
+        shown.seconds = std::clamp(look.seconds - std::exchange(g_seconds, look.seconds), 0.0f, 0.1f);
         g_picker = look.carried == 0 ? 0.0f : std::clamp(g_picker + (look.picking ? shown.seconds : -shown.seconds) / 0.12f, 0.0f, 1.0f);
         shown.prompt = Scope::Prompt();
-        shown.lens = Scope::FrameLens();
         shown.worn = look.device < Device::Count && look.lowered > 0.0f;
-        // Goggles before a fitted scope hide its picture, as the two would share one memory of the light.
-        shown.through = !shown.worn && shown.lens.radius > 1.0f && shown.lens.module != Module::None;
-        if (!shown.worn && !shown.through) {
-            // The next picture starts afresh, not from what this one last saw.
-            g_carried.fresh = true;
-            g_carried.coreAt = -1.0f;
-            g_carried.glow = 0.0f;
-            g_carried.lens = 0.0f;
+        g_lens = Scope::FrameLens();
+        // The next picture starts afresh, not from what the last one saw.
+        const auto restart = [](Carried& carried) {
+            carried.fresh = true;
+            carried.coreAt = -1.0f;
+            carried.glow = carried.lens = 0.0f;
+        };
+        if (!shown.worn) {
+            restart(g_goggles.carried);
+        }
+        if (!Through()) {
+            restart(g_module.carried);
         }
         return shown;
     }
@@ -752,10 +783,13 @@ namespace {
     }
 
     void DrawUnder(IDirect3DDevice9* device, IDirect3DSurface9* frame, const Shown& shown) {
-        if (shown.through) {
+        if (Through()) {
+            g_eye = &g_module;
             Apart(device, frame, [&](const D3DSURFACE_DESC& desc) {
-                DrawLens(device, frame, desc, shown.lens, shown.look.palette, shown.seconds);
+                // Through goggles it is white hot, and their own palette goes over it.
+                DrawLens(device, frame, desc, g_lens, shown.worn ? Palette::WhiteHot : shown.look.palette, shown.seconds);
             });
+            g_eye = &g_goggles;
         }
     }
 
@@ -775,7 +809,7 @@ namespace {
                 DrawPicker(device, desc, shown.look, g_picker);
             }
             if (shown.prompt != nullptr) {
-                DrawPrompt(device, desc, shown.prompt);
+                DrawPrompt(device, desc, shown.prompt, kBelowHint);
             }
         });
     }

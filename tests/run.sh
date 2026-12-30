@@ -41,8 +41,7 @@ start detect native detect tests/detect.cpp
 start scope native scope tests/scope.cpp
 start gear native gear tests/gear.cpp
 start shaders native shaders tests/screen.cpp
-finish
-[ -n "${FC2_DUNIA:-}" ] || { echo "FC2_DUNIA is not set to the game's Dunia.dll, so the plugin itself was not run"; exit 0; }
+[ -n "${FC2_DUNIA:-}" ] || { finish; echo "FC2_DUNIA is not set to the game's Dunia.dll, so the plugin itself was not run"; exit 0; }
 [ -f "$FC2_DUNIA" ] || { echo "FC2_DUNIA: no such file: $FC2_DUNIA" >&2; exit 1; }
 # Without the second, a new Wine prefix rewrites the desktop's own file associations.
 export WINEDEBUG=-all WINEDLLOVERRIDES="winemenubuilder.exe="
@@ -53,7 +52,9 @@ mkdir -p build-tests/pictures
 i686-w64-mingw32-g++ -std=c++20 -O2 -Wall -Wextra -mstackrealign -static -Isrc -Iexternal/fcse \
   tests/screen.cpp src/screen.cpp -o build-tests/screen.exe -ld3d9
 start screen-1920 wine build-tests/screen.exe build-tests/pictures 1920
-start screen-3840 wine build-tests/screen.exe build-tests/pictures 3840
+for part in 1 2 3; do
+  start screen-3840-$part wine build-tests/screen.exe build-tests/pictures 3840:$part
+done
 start detect-game host detect tests/detect.cpp\ src/detect.cpp "" overhaul
 start scope-game host scope "tests/scope.cpp src/scope.cpp src/scope_frame.cpp src/scope_model.cpp src/attachment.cpp" ""
 start gear-game host gear "tests/gear.cpp src/gear.cpp" ""

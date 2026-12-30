@@ -10,7 +10,7 @@ bool Install();
 // Once a frame on the game thread. `pressed` is the module key while Weapon Customization's selector is open.
 void Tick();
 void Unload();
-// The lens to draw through, radius 0 unless a fitted gun is aimed.
+// The lens to look through, radius 0 unless a scope is aimed; its module is None where none is fitted.
 Screen::Lens Lens();
 
 }

@@ -10,7 +10,7 @@ using namespace NightVision;
 
 namespace {
     // The draw Aiming Overhaul makes for a lens `x`, `y` off the middle and `radius` across, in screen heights.
-    void Glass(float width, float height, float x, float y, float radius, Scope::Corner (&quad)[4], float (&constants)[8]) {
+    void Glass(float width, float height, float x, float y, float radius, Scope::Corner (&quad)[4], float (&constants)[16]) {
         const float half = radius * height + 2.0f;
         const float at[2] = {0.5f * width + x * height, 0.5f * height + y * height};
         for (int i = 0; i < 4; i++) {
@@ -18,8 +18,9 @@ namespace {
             const float py = at[1] + (i & 2 ? half : -half);
             quad[i] = {px - 0.5f, py - 0.5f, 0, 1, px / width, py / height};
         }
-        const float told[8] = {0.12f, 0.016f, 0.5f, 0, width / height, x, y, radius};
-        for (int i = 0; i < 8; i++) {
+        // It looks a tenth of the width right of the middle and a twentieth of the height above.
+        const float told[16] = {0.12f, 0.016f, 0.5f, 0, width / height, x, y, radius, 1, 1, 1, 0, 0.1f, -0.05f, 0, 0};
+        for (int i = 0; i < 16; i++) {
             constants[i] = told[i];
         }
     }
@@ -40,12 +41,13 @@ namespace {
 
         for (const auto& [width, height] : {std::pair{1920.0f, 1080.0f}, std::pair{3840.0f, 1600.0f}}) {
             Scope::Corner quad[4];
-            float constants[8];
+            float constants[16];
             Scope::Circle lens;
             // At rest: 35% of the height, in the middle.
             Glass(width, height, 0, 0, 0.175f, quad, constants);
             assert(Scope::ReadLens(quad, constants, lens));
             assert(Near(lens.x, width / 2) && Near(lens.y, height / 2) && Near(lens.radius, 0.175f * height));
+            assert(Near(lens.lookX, 0.6f * width) && Near(lens.lookY, 0.45f * height));
             // Trailing a turn, partly off the screen.
             Glass(width, height, -0.6f, 0.4f, 0.2f, quad, constants);
             assert(Scope::ReadLens(quad, constants, lens));
@@ -59,7 +61,7 @@ namespace {
             // The whole screen, as every other mod's pass draws it.
             const Scope::Corner whole[4] = {{-0.5f, -0.5f, 0, 1, 0, 0}, {width - 0.5f, -0.5f, 0, 1, 1, 0},
                                             {-0.5f, height - 0.5f, 0, 1, 0, 1}, {width - 0.5f, height - 0.5f, 0, 1, 1, 1}};
-            const float none[8] = {};
+            const float none[16] = {};
             assert(!Scope::ReadLens(whole, none, lens));
         }
         assert(Scope::Length(0.0121f) > 0 && Scope::Length(0.0184f) > Scope::Length(0.0156f) && Scope::Length(0.03f) == 0);
@@ -277,9 +279,9 @@ namespace {
     }
 
     // The device: the constants bound, and its draw, the slot of which the plugin hooks.
-    float g_constants[8];
+    float g_constants[16];
     HRESULT STDMETHODCALLTYPE FakeGetConstants(IDirect3DDevice9*, UINT from, float* to, UINT count) {
-        assert(from == 0 && count == 2);
+        assert(from == 0 && count == 4);
         std::memcpy(to, g_constants, sizeof(g_constants));
         return D3D_OK;
     }
@@ -481,7 +483,7 @@ int main(int argc, char** argv) {
     direct3D->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(quad[0]));
     assert(g_draws == 1);
     const Screen::Lens lens = Scope::FrameLens();
-    assert(lens.module == Module::Thermal && Near(lens.x, 2000) && Near(lens.y, 768) && Near(lens.radius, 280));
+    assert(lens.module == Module::Thermal && Near(lens.x, 2000) && Near(lens.y, 768) && Near(lens.radius, 280) && Near(lens.lookX, 2304));
     assert(Scope::Lens().radius == 0);
     Present();
     assert(Scope::FrameLens().radius == 0 && Near(Scope::Lens().radius, 280));
@@ -493,7 +495,9 @@ int main(int argc, char** argv) {
     // On its irons or a holographic sight the gun has no module's picture, and the scope back brings it back.
     g_rifle.component[0x85] = 0;
     Scope::Tick();
-    assert(Scope::FrameLens().radius == 0 && Scope::Prompt() == nullptr && g_removed == 2);
+    assert(Scope::FrameLens().module == Module::None && Scope::Prompt() == nullptr && g_removed == 2);
+    // Thermal goggles have to know of a lens that has no module, too.
+    assert(Near(Scope::FrameLens().radius, 280));
     Press();
     assert(SavedOn(g_rifle) == 2);
     g_rifle.component[0x85] = 1;
@@ -502,7 +506,7 @@ int main(int argc, char** argv) {
     // Sold or locked again: nothing, though the gun remembers.
     g_owned = 0b010;
     Scope::Tick();
-    assert(Scope::FrameLens().radius == 0 && SavedOn(g_rifle) == 2);
+    assert(Scope::FrameLens().module == Module::None && SavedOn(g_rifle) == 2);
     g_owned = 0b110;
     Scope::Tick();
     std::puts("scope lens: ok");
@@ -520,7 +524,7 @@ int main(int argc, char** argv) {
     g_inHand = g_other.component;
     Scope::Tick();
     Scope::Unload();
-    assert(Scope::FrameLens().radius == 0 && Scope::Prompt() == nullptr);
+    assert(Scope::FrameLens().module == Module::None && Scope::Prompt() == nullptr);
     std::puts("scope drop: ok");
 
     // Set down in the world, as the armoury's crate is: bound to nothing, moved only when it is to be, taken away by its id.

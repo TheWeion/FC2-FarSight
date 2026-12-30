@@ -2,10 +2,10 @@
 #include "heat.h"
 
 #include "engine.h"
-#include "shaders/heat_near_ps.h"
 #include "shaders/heat_ps.h"
 #include "shaders/heat_quad_vs.h"
 #include "shaders/heat_spot_ps.h"
+#include "shaders/heat_view_ps.h"
 
 #include <windows.h>
 #include <d3d9.h>
@@ -418,13 +418,21 @@ namespace {
     constexpr size_t kMostDraws = 6000;
 
     World g_seen; // the render thread's copy
-    // This frame's: whether its heat is drawn and against which depth, how wide its view, and whether it is not yet
-    // copied to the texture. The frame has ended once the back buffer was drawn to.
-    bool g_fresh = false;
-    bool g_ended = false;
-    bool g_changed = false;
+    // A view's heat, and what it is drawn with that has the view's shape.
+    struct Canvas {
+        D3DSURFACE_DESC shape = {};
+        Ref<IDirect3DSurface9> target;
+        Ref<IDirect3DTexture9> heat;
+        Ref<IDirect3DTexture9> picture;
+        // This frame's: against which depth it is drawn, null before it is, and whether it is not yet copied to the texture.
+        const IDirect3DSurface9* depth = nullptr;
+        bool changed = false;
+    };
+    // The world's; and what Aiming Overhaul shows past a scope, half as wide, drawn before the world and not magnified.
+    Canvas g_main, g_around;
+    bool g_scoped = false; // whether a scope was up when the heat was last asked for, so that the second is of use
+    bool g_ended = false; // the frame, once the back buffer was drawn to
     bool g_seenOld = true; // whether g_seen is an earlier frame's
-    const IDirect3DSurface9* g_depth = nullptr;
     // The widest view so far, and the last frame's: a scope's narrower one is not the picture's.
     UINT g_width = 0;
     UINT g_lastWidth = 0;
@@ -433,15 +441,19 @@ namespace {
     bool g_isWorld = false;
     bool g_broken = false; // until the device's next reset
 
-    D3DSURFACE_DESC g_shape = {};
-    Ref<IDirect3DSurface9> g_target;
-    Ref<IDirect3DTexture9> g_heat;
-    Ref<IDirect3DTexture9> g_picture;
     Ref<IDirect3DVertexShader9> g_quadShader;
     Ref<IDirect3DPixelShader9> g_heatShader;
     Ref<IDirect3DPixelShader9> g_spotShader;
-    Ref<IDirect3DPixelShader9> g_nearShader;
-    Ref<IDirect3DTexture9> g_near; // the first person's own depth, which shaders can read; null where the card has none
+    Ref<IDirect3DPixelShader9> g_viewShader;
+    // The first person's things: their own depth, which shaders can read, null where the card has none; what heat each
+    // has; and, once this frame has any, what the shader is told of them. They go over the world last, as nothing is nearer
+    // and the scene does not always have their depth.
+    Ref<IDirect3DTexture9> g_near, g_mask;
+    bool g_held = false;
+    float g_heldView[6][4] = {};
+    // All of it together, made when it is first asked for.
+    Ref<IDirect3DTexture9> g_shown;
+    bool g_composed = false;
     Ref<IDirect3DStateBlock9> g_state;
 
     // The engine's device, and its two draw calls. A primitive's type is the engine's own number for it.
@@ -453,6 +465,16 @@ namespace {
     DrawIndexedFn g_originalDrawIndexed = nullptr;
     DrawFn g_originalDraw = nullptr;
     constexpr ptrdiff_t kDevice = 0x38;
+    // Direct3D's own, below every hook on the engine's: Aiming Overhaul moves and widens the gun in its hook and puts the
+    // engine's view back after, so only here is the view seen that the gun is drawn with.
+    using PlacedFn = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9* device, D3DPRIMITIVETYPE type, INT base, UINT least,
+                                                 UINT vertices, UINT start, UINT count);
+    constexpr size_t kDrawIndexedSlot = 82;
+    PlacedFn g_originalPlaced = nullptr;
+    bool g_placedTried = false;
+    bool g_drawing = false; // whether the engine is in a draw
+    bool g_viewKnown = false;
+    float g_view[4][4] = {}; // the last draw's kViewProjection
     constexpr D3DPRIMITIVETYPE kTypes[] = {D3DPT_TRIANGLELIST, D3DPT_TRIANGLESTRIP, D3DPT_TRIANGLESTRIP, D3DPT_LINELIST,
                                            D3DPT_LINESTRIP, D3DPT_TRIANGLEFAN, D3DPT_TRIANGLELIST};
 
@@ -465,6 +487,9 @@ namespace {
     constexpr uint64_t kShadowPass = Bit(8), kDepthPass = Bit(15), kSkinning = Bit(20);
     constexpr uint64_t kEyes = Bit(40);
     constexpr uint64_t kAdditive = Bit(32) | Bit(35), kDistortion = Bit(40); // a particle's
+    // shortcut: a frame's flames past these are left out, as so many are white hot already; raise it if a big fire looks thin.
+    constexpr int kMostGlows = 128;
+    int g_glows = 0;
 
     // A D3D9 shader's SetParameters, once before each draw, with the draw's parameter providers. The one whose type is
     // the transform's holds the world matrix by columns, and what is left of the place past the whole metres.
@@ -556,10 +581,15 @@ namespace {
         }
     }
 
+    // The one this frame draws against that depth, or null.
+    Canvas* CanvasOf(const IDirect3DSurface9* depth) {
+        return depth == nullptr ? nullptr : depth == g_main.depth ? &g_main : depth == g_around.depth ? &g_around : nullptr;
+    }
+
     // Draws a flame, flash or spark again as it is, into the heat: its light adds up there as in the picture. At once,
     // as it needs all of its own state; the depth is complete by now.
     template <class Again>
-    void AddGlow(IDirect3DDevice9* device, Again again) {
+    void AddGlow(IDirect3DDevice9* device, Canvas& canvas, Again again) {
         Ref<IDirect3DSurface9> targets[4];
         for (DWORD i = 0; i < 4; i++) {
             device->GetRenderTarget(i, targets[i].Out());
@@ -574,13 +604,13 @@ namespace {
                 device->SetRenderTarget(i, nullptr);
             }
         }
-        if (SUCCEEDED(device->SetRenderTarget(0, g_target))) {
+        if (SUCCEEDED(device->SetRenderTarget(0, canvas.target))) {
             device->SetViewport(&viewport);
             device->SetScissorRect(&scissor);
             device->SetRenderState(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_RED);
             again();
             device->SetRenderState(D3DRS_COLORWRITEENABLE, writes);
-            g_changed = true;
+            canvas.changed = true;
             static bool said = false;
             Once(said, "heat: the first flame or flash is drawn");
         }
@@ -608,9 +638,11 @@ namespace {
             return;
         }
         if (shader == kParticle) {
-            if (g_fresh && !g_ended && (permutation & kAdditive) != 0 && (permutation & kDistortion) == 0 &&
-                State(device, D3DRS_ALPHABLENDENABLE) != FALSE && WorldDepth(device) == g_depth) {
-                AddGlow(device, again);
+            if ((g_main.depth != nullptr || g_around.depth != nullptr) && !g_ended && (permutation & kAdditive) != 0 &&
+                (permutation & kDistortion) == 0 && State(device, D3DRS_ALPHABLENDENABLE) != FALSE) {
+                if (Canvas* canvas = CanvasOf(WorldDepth(device)); canvas != nullptr && g_glows++ < kMostGlows) {
+                    AddGlow(device, *canvas, again);
+                }
             }
             return;
         }
@@ -619,7 +651,7 @@ namespace {
             g_seen = g_world;
         }
         Kind kind;
-        if (!KindOf(permutation, kind) || (g_fresh && !g_ended && kind != Kind::Water) || g_draws.size() >= kMostDraws) {
+        if (!KindOf(permutation, kind) || (g_main.depth != nullptr && !g_ended && kind != Kind::Water) || g_draws.size() >= kMostDraws) {
             return;
         }
         D3DVIEWPORT9 viewport;
@@ -674,17 +706,32 @@ namespace {
             g_constants.resize(draw.constants);
             return;
         }
+        if (first && g_viewKnown) {
+            std::copy_n(g_view[0], 16, &g_constants[draw.constants + kViewProjection * 4]);
+        }
         g_draws.push_back(std::move(draw));
     }
 
     HRESULT __fastcall DrawIndexedDetour(uint8_t* self, void* unused, uint32_t type, int32_t base, uint32_t least,
                                          uint32_t vertices, uint32_t start, uint32_t count) {
+        const bool wanted = g_wanted.load(std::memory_order_relaxed);
+        g_viewKnown = false;
+        g_drawing = wanted;
         const HRESULT result = g_originalDrawIndexed(self, unused, type, base, least, vertices, start, count);
-        if (g_wanted.load(std::memory_order_relaxed)) {
+        g_drawing = false;
+        if (wanted) {
             Look(self, true, type, base, least, vertices, start, count,
                  [&] { g_originalDrawIndexed(self, unused, type, base, least, vertices, start, count); });
         }
         return result;
+    }
+
+    HRESULT STDMETHODCALLTYPE PlacedDetour(IDirect3DDevice9* device, D3DPRIMITIVETYPE type, INT base, UINT least, UINT vertices,
+                                           UINT start, UINT count) {
+        if (g_drawing) {
+            g_viewKnown = SUCCEEDED(device->GetVertexShaderConstantF(kViewProjection, g_view[0], 4));
+        }
+        return g_originalPlaced(device, type, base, least, vertices, start, count);
     }
 
     HRESULT __fastcall DrawDetour(uint8_t* self, void* unused, uint32_t type, uint32_t start, uint32_t count) {
@@ -695,34 +742,40 @@ namespace {
         return result;
     }
 
+    HRESULT MakeTarget(IDirect3DDevice9* device, const D3DSURFACE_DESC& shape, D3DFORMAT format, Ref<IDirect3DTexture9>& texture,
+                       DWORD usage = D3DUSAGE_RENDERTARGET) {
+        return device->CreateTexture(shape.Width, shape.Height, 1, usage, format, D3DPOOL_DEFAULT, texture.Out(), nullptr);
+    }
+
     // The heat's own surface has the scene's samples, so that the scene's depth goes with it.
-    bool Make(IDirect3DDevice9* device, const D3DSURFACE_DESC& shape) {
-        if (g_target != nullptr && shape.Width == g_shape.Width && shape.Height == g_shape.Height &&
-            shape.Format == g_shape.Format && shape.MultiSampleType == g_shape.MultiSampleType &&
-            shape.MultiSampleQuality == g_shape.MultiSampleQuality) {
+    bool Make(IDirect3DDevice9* device, Canvas& canvas, const D3DSURFACE_DESC& shape) {
+        const D3DSURFACE_DESC& had = canvas.shape;
+        if (canvas.target != nullptr && shape.Width == had.Width && shape.Height == had.Height && shape.Format == had.Format &&
+            shape.MultiSampleType == had.MultiSampleType && shape.MultiSampleQuality == had.MultiSampleQuality) {
             return true;
         }
-        g_shape = shape;
+        canvas.shape = shape;
         const auto create = [](const uint32_t* code) { return reinterpret_cast<const DWORD*>(code); };
+        const bool main = &canvas == &g_main;
         const bool made =
+            (g_viewShader != nullptr ||
+             (SUCCEEDED(device->CreateVertexShader(create(kHeatQuadVsShader), g_quadShader.Out())) &&
+              SUCCEEDED(device->CreatePixelShader(create(kHeatPsShader), g_heatShader.Out())) &&
+              SUCCEEDED(device->CreatePixelShader(create(kHeatSpotPsShader), g_spotShader.Out())) &&
+              SUCCEEDED(device->CreatePixelShader(create(kHeatViewPsShader), g_viewShader.Out())))) &&
             SUCCEEDED(device->CreateRenderTarget(shape.Width, shape.Height, D3DFMT_A8R8G8B8, shape.MultiSampleType,
-                                                 shape.MultiSampleQuality, FALSE, g_target.Out(), nullptr)) &&
-            SUCCEEDED(device->CreateTexture(shape.Width, shape.Height, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8,
-                                            D3DPOOL_DEFAULT, g_heat.Out(), nullptr)) &&
-            SUCCEEDED(device->CreateTexture(shape.Width, shape.Height, 1, D3DUSAGE_RENDERTARGET, shape.Format, D3DPOOL_DEFAULT,
-                                            g_picture.Out(), nullptr)) &&
-            SUCCEEDED(device->CreateVertexShader(create(kHeatQuadVsShader), g_quadShader.Out())) &&
-            SUCCEEDED(device->CreatePixelShader(create(kHeatPsShader), g_heatShader.Out())) &&
-            SUCCEEDED(device->CreatePixelShader(create(kHeatSpotPsShader), g_spotShader.Out())) &&
-            SUCCEEDED(device->CreatePixelShader(create(kHeatNearPsShader), g_nearShader.Out()));
-        // Without it the first person's things are flat.
-        if (made && FAILED(device->CreateTexture(shape.Width, shape.Height, 1, D3DUSAGE_DEPTHSTENCIL,
-                                                 static_cast<D3DFORMAT>(MAKEFOURCC('I', 'N', 'T', 'Z')), D3DPOOL_DEFAULT,
-                                                 g_near.Out(), nullptr))) {
+                                                 shape.MultiSampleQuality, FALSE, canvas.target.Out(), nullptr)) &&
+            SUCCEEDED(MakeTarget(device, shape, D3DFMT_A8R8G8B8, canvas.heat)) &&
+            SUCCEEDED(MakeTarget(device, shape, shape.Format, canvas.picture)) &&
+            (!main || (SUCCEEDED(MakeTarget(device, shape, D3DFMT_A8R8G8B8, g_mask)) &&
+                       SUCCEEDED(MakeTarget(device, shape, D3DFMT_A8R8G8B8, g_shown))));
+        // Without it the first person's things are flat, and drawn only where the scene has their depth.
+        if (made && main && FAILED(MakeTarget(device, shape, static_cast<D3DFORMAT>(MAKEFOURCC('I', 'N', 'T', 'Z')), g_near, D3DUSAGE_DEPTHSTENCIL))) {
             FCSE::Logf("heat: the card has no depth that shaders can read, so the gun in hand shows no detail");
         }
-        FCSE::Logf("heat: %s for a %ux%u picture, format %u, multisampling %u", made ? "ready" : "its surfaces cannot be made",
-                   shape.Width, shape.Height, static_cast<unsigned>(shape.Format), static_cast<unsigned>(shape.MultiSampleType));
+        FCSE::Logf("heat: %s for %s %ux%u picture, format %u, multisampling %u", made ? "ready" : "its surfaces cannot be made",
+                   main ? "a" : "what is past a scope, a", shape.Width, shape.Height, static_cast<unsigned>(shape.Format),
+                   static_cast<unsigned>(shape.MultiSampleType));
         g_broken = !made;
         return made;
     }
@@ -733,19 +786,19 @@ namespace {
                SUCCEEDED(device->StretchRect(from, nullptr, surface, nullptr, D3DTEXF_NONE));
     }
 
-    // `over` is how much warmer than the ground.
-    void SetHeat(IDirect3DDevice9* device, float level, float relief, float over = 0.0f) {
-        const float width = static_cast<float>(g_shape.Width), height = static_cast<float>(g_shape.Height);
-        const float constants[2][4] = {{1.0f / width, 1.0f / height, height / 90.0f, 0.0f}, {level, relief, over, 0.0f}};
+    // `over` is how much warmer than the ground; `hot` marks the gun whose barrel is.
+    void SetHeat(IDirect3DDevice9* device, const Canvas& canvas, float level, float relief, float over = 0.0f, bool hot = false) {
+        const float width = static_cast<float>(canvas.shape.Width), height = static_cast<float>(canvas.shape.Height);
+        const float constants[2][4] = {{1.0f / width, 1.0f / height, height / 90.0f, 0.0f}, {level, relief, over, hot ? 1.0f : 0.0f}};
         device->SetPixelShader(g_heatShader);
         device->SetPixelShaderConstantF(0, constants[0], 2);
     }
 
-    void DrawQuad(IDirect3DDevice9* device, D3DCMPFUNC depth, float level, float relief) {
+    void DrawQuad(IDirect3DDevice9* device, const Canvas& canvas, D3DCMPFUNC depth, float level, float relief) {
         // Past the edges, which a pixel's half that Direct3D 9 is off by would leave bare.
         const float corners[] = {-2.0f, 2.0f, 0.0f, 1.0f, 2.0f, 2.0f, 0.0f, 1.0f, -2.0f, -2.0f, 0.0f, 1.0f, 2.0f, -2.0f, 0.0f, 1.0f};
         device->SetRenderState(D3DRS_ZFUNC, depth);
-        SetHeat(device, level, relief);
+        SetHeat(device, canvas, level, relief);
         device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, corners, 4 * sizeof(float));
     }
 
@@ -822,87 +875,6 @@ namespace {
         Once(said, "heat: the first hot spot is drawn, %.1f m ahead", static_cast<double>(w[0]));
     }
 
-    // Lays the depth of all that is in the first person's hands, by itself and at the depth's full reach.
-    void LayNear(IDirect3DDevice9* device, const IDirect3DSurface9* depth) {
-        Ref<IDirect3DSurface9> target, scene, own, unused;
-        if (g_near == nullptr || FAILED(device->GetRenderTarget(0, target.Out())) || FAILED(device->GetDepthStencilSurface(scene.Out())) ||
-            FAILED(g_near->GetSurfaceLevel(0, own.Out())) || FAILED(g_heat->GetSurfaceLevel(0, unused.Out()))) {
-            return;
-        }
-        // A target has to be there, though nothing is written to it.
-        device->SetDepthStencilSurface(nullptr);
-        device->SetRenderTarget(0, unused);
-        device->SetDepthStencilSurface(own);
-        device->Clear(0, nullptr, D3DCLEAR_ZBUFFER, 0, 1.0f, 0);
-        device->SetRenderState(D3DRS_COLORWRITEENABLE, 0);
-        device->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
-        device->SetPixelShader(g_spotShader);
-        for (const Draw& draw : g_draws) {
-            if (draw.first && draw.depth == depth) {
-                SetDraw(device, draw);
-                D3DVIEWPORT9 whole = draw.viewport;
-                whole.MinZ = 0.0f;
-                whole.MaxZ = 1.0f;
-                device->SetViewport(&whole);
-                device->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
-                Issue(device, draw);
-            }
-        }
-        device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
-        device->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
-        device->SetDepthStencilSurface(nullptr);
-        device->SetRenderTarget(0, target);
-        device->SetDepthStencilSurface(scene);
-    }
-
-    // One of the first person's things, its relief from that depth and its barrel's heat where it is, not where it is seen.
-    void DrawNear(IDirect3DDevice9* device, const Draw& draw, float level, float over) {
-        const float* registers = &g_constants[draw.constants];
-        const auto row = [&](size_t i) { return registers + 4 * i; };
-        const float* rows[] = {row(kViewProjection), row(kViewProjection + 1), row(kViewProjection + 3)};
-        const float* depth = row(kViewProjection + 2);
-        float size[3];
-        for (int i = 0; i < 3; i++) {
-            size[i] = std::hypot(rows[i][0], rows[i][1], rows[i][2]);
-        }
-        // Clip space's z is a * w + b.
-        const float a = (depth[0] * rows[2][0] + depth[1] * rows[2][1] + depth[2] * rows[2][2]) / (size[2] * size[2]);
-        const float width = static_cast<float>(draw.viewport.Width), height = static_cast<float>(draw.viewport.Height);
-        float constants[6][4] = {
-            {2.0f / width, -2.0f / height, -1.0f - 2.0f * static_cast<float>(draw.viewport.X) / width,
-             1.0f + 2.0f * static_cast<float>(draw.viewport.Y) / height},
-            {a, depth[3], 1.0f / size[0], 1.0f / size[1]},
-            {rows[0][2] / size[0], rows[1][2] / size[1], rows[2][2] / size[2], level},
-            {0.0f, 0.0f, 0.0f, 1.0f},
-            {0.0f, 0.0f, 1.0f, 0.0f},
-            {1.0f / static_cast<float>(g_shape.Width), 1.0f / static_cast<float>(g_shape.Height), (std::max)(1.0f, std::round(height / 700.0f)), over}};
-        const Spot* hottest = nullptr;
-        for (const Spot& spot : g_seen.spots) {
-            if (over <= 0.0f && draw.placed && Distance(draw.place, spot.owner) < spot.reach &&
-                (hottest == nullptr || spot.heat > hottest->heat)) {
-                hottest = &spot;
-            }
-        }
-        if (hottest != nullptr) {
-            const Vec* ends[] = {&hottest->from, &hottest->to};
-            for (int i = 0; i < 2; i++) {
-                const float* camera = row(kCamera);
-                const float* part = row(kCameraFraction);
-                const Vec at = {ends[i]->x - camera[0] - part[0], ends[i]->y - camera[1] - part[1], ends[i]->z - camera[2] - part[2]};
-                for (int k = 0; k < 3; k++) {
-                    constants[3 + i][k] = (rows[k][0] * at.x + rows[k][1] * at.y + rows[k][2] * at.z + rows[k][3]) / size[k];
-                }
-            }
-            constants[3][3] = 0.6f * hottest->radius;
-            constants[4][3] = hottest->heat;
-        }
-        device->SetTexture(0, g_near);
-        device->SetPixelShader(g_nearShader);
-        device->SetPixelShaderConstantF(0, constants[0], std::size(constants));
-        Issue(device, draw);
-        device->SetTexture(0, g_picture);
-    }
-
     // How warm a body still is, by the nearest of the dead.
     float WarmthOf(const Draw& draw) {
         // An entity's own place and its body's are the same, but for a frame's fall.
@@ -936,45 +908,136 @@ namespace {
         return draw.first || !draw.placed || NearSpot(draw.place) ? Kind::Thing : Kind::Clothes;
     }
 
-    // Draws what was kept of the view with this depth over the heat, and lets go of it.
-    void Replay(IDirect3DDevice9* device, const IDirect3DSurface9* depth, int (&drawn)[kKinds], int& placed, int& first) {
+    // How warm a thing is, and how much of that is over the ground's.
+    std::pair<float, float> LevelOf(const Draw& draw, Kind kind) {
         const Levels& levels = g_seen.levels;
-        const bool shaped = g_near != nullptr && std::any_of(g_draws.begin(), g_draws.end(), [&](const Draw& draw) { return draw.first && draw.depth == depth; });
-        if (shaped) {
-            LayNear(device, depth);
+        switch (kind) {
+        case Kind::Skin:
+        case Kind::Clothes: {
+            const float alive = kind == Kind::Skin ? 0.94f : 0.45f + 0.7f * levels.ground;
+            const float over = (alive - levels.ground) * WarmthOf(draw);
+            return {levels.ground + over, over};
+        }
+        case Kind::Plant: return {levels.plant, 0.0f};
+        case Kind::Water: return {levels.water, 0.0f};
+        case Kind::Thing:
+        case Kind::Skinned: break;
+        }
+        // What is carried is a little warmer than what lies about.
+        return {levels.ground + 0.05f, 0.0f};
+    }
+
+    bool OnSpot(const Draw& draw, const Spot& spot) { return draw.placed && Distance(draw.place, spot.owner) < spot.reach; }
+
+    // What the shader is told of the first person's view, by one of its draws: its shape, and where the barrel's heat is.
+    void DescribeNear(const Draw& draw, const Spot* hottest) {
+        const float* registers = &g_constants[draw.constants];
+        const auto row = [&](size_t i) { return registers + 4 * i; };
+        const float* rows[] = {row(kViewProjection), row(kViewProjection + 1), row(kViewProjection + 3)};
+        const float* depth = row(kViewProjection + 2);
+        float size[3];
+        for (int i = 0; i < 3; i++) {
+            size[i] = std::hypot(rows[i][0], rows[i][1], rows[i][2]);
+        }
+        // Clip space's z is a * w + b.
+        const float a = (depth[0] * rows[2][0] + depth[1] * rows[2][1] + depth[2] * rows[2][2]) / (size[2] * size[2]);
+        const float b = depth[3] - a * rows[2][3];
+        const float width = static_cast<float>(draw.viewport.Width), height = static_cast<float>(draw.viewport.Height);
+        float constants[6][4] = {
+            {2.0f / width, -2.0f / height, -1.0f - 2.0f * static_cast<float>(draw.viewport.X) / width,
+             1.0f + 2.0f * static_cast<float>(draw.viewport.Y) / height},
+            {a, b, 1.0f / size[0], 1.0f / size[1]},
+            {rows[0][2] / size[0], rows[1][2] / size[1], rows[2][2] / size[2], 0.0f},
+            {0.0f, 0.0f, 0.0f, 1.0f},
+            {0.0f, 0.0f, 1.0f, 0.0f},
+            {static_cast<float>(g_main.shape.Width), static_cast<float>(g_main.shape.Height), (std::max)(1.0f, std::round(height / 700.0f)), 1.0f}};
+        if (hottest != nullptr) {
+            const Vec* ends[] = {&hottest->from, &hottest->to};
+            for (int i = 0; i < 2; i++) {
+                const float* camera = row(kCamera);
+                const float* part = row(kCameraFraction);
+                const Vec at = {ends[i]->x - camera[0] - part[0], ends[i]->y - camera[1] - part[1], ends[i]->z - camera[2] - part[2]};
+                for (int k = 0; k < 3; k++) {
+                    constants[3 + i][k] = (rows[k][0] * at.x + rows[k][1] * at.y + rows[k][2] * at.z + rows[k][3]) / size[k];
+                }
+            }
+            constants[3][3] = 0.6f * hottest->radius;
+            constants[4][3] = hottest->heat;
+        }
+        std::copy_n(constants[0], std::size(constants) * 4, g_heldView[0]);
+    }
+
+    // Lays all that is in the first person's hands by itself: its depth at the depth's full reach, and what heat each thing has.
+    void LayNear(IDirect3DDevice9* device) {
+        const Draw* told = nullptr;
+        const Spot* hottest = nullptr;
+        for (const Draw& draw : g_draws) {
+            if (!draw.first || draw.depth != g_main.depth) {
+                continue;
+            }
+            told = told != nullptr ? told : &draw;
+            for (const Spot& spot : g_seen.spots) {
+                if (OnSpot(draw, spot) && Resolved(draw) == Kind::Thing && (hottest == nullptr || spot.heat > hottest->heat)) {
+                    hottest = &spot;
+                    told = &draw;
+                }
+            }
+        }
+        Ref<IDirect3DSurface9> target, scene, own, mask;
+        if (told == nullptr || g_near == nullptr || FAILED(device->GetRenderTarget(0, target.Out())) ||
+            FAILED(device->GetDepthStencilSurface(scene.Out())) || FAILED(g_near->GetSurfaceLevel(0, own.Out())) ||
+            FAILED(g_mask->GetSurfaceLevel(0, mask.Out()))) {
+            return;
+        }
+        DescribeNear(*told, hottest);
+        device->SetDepthStencilSurface(nullptr);
+        device->SetRenderTarget(0, mask);
+        device->SetDepthStencilSurface(own);
+        device->Clear(0, nullptr, D3DCLEAR_ZBUFFER, 0, 1.0f, 0);
+        device->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
+        for (const Draw& draw : g_draws) {
+            if (draw.first && draw.depth == g_main.depth) {
+                const Kind kind = Resolved(draw);
+                const auto [level, over] = LevelOf(draw, kind);
+                SetDraw(device, draw);
+                D3DVIEWPORT9 whole = draw.viewport;
+                whole.MinZ = 0.0f;
+                whole.MaxZ = 1.0f;
+                device->SetViewport(&whole);
+                device->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+                SetHeat(device, g_main, level, 0.0f, over, kind == Kind::Thing && hottest != nullptr && OnSpot(draw, *hottest));
+                Issue(device, draw);
+            }
+        }
+        device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+        device->SetDepthStencilSurface(nullptr);
+        device->SetRenderTarget(0, target);
+        device->SetDepthStencilSurface(scene);
+        g_held = true;
+    }
+
+    // Draws what was kept of the view over its heat, and lets go of it.
+    void Replay(IDirect3DDevice9* device, const Canvas& canvas, int (&drawn)[kKinds], int& placed, int& first) {
+        if (&canvas == &g_main) {
+            LayNear(device);
         }
         // Water last: it covers what is under it.
         for (const bool water : {false, true}) {
             for (const Draw& draw : g_draws) {
-                if (draw.depth != depth || (draw.kind == Kind::Water) != water) {
+                if (draw.depth != canvas.depth || (draw.kind == Kind::Water) != water) {
                     continue;
                 }
                 const Kind kind = Resolved(draw);
                 drawn[static_cast<int>(kind)]++;
                 placed += draw.placed;
                 first += draw.first;
-                SetDraw(device, draw);
-                float level = 0.0f, relief = 0.05f, over = 0.0f;
-                switch (kind) {
-                case Kind::Skin:
-                case Kind::Clothes: {
-                    const float alive = kind == Kind::Skin ? 0.94f : 0.45f + 0.7f * levels.ground;
-                    over = (alive - levels.ground) * WarmthOf(draw);
-                    level = levels.ground + over;
-                    break;
-                }
-                case Kind::Plant: level = levels.plant; break;
-                case Kind::Water: level = levels.water; relief = 0.02f; break;
-                case Kind::Thing:
-                case Kind::Skinned: break;
-                }
-                if (draw.first && shaped) {
-                    // What is carried is a little warmer than what lies about.
-                    DrawNear(device, draw, kind == Kind::Thing ? levels.ground + 0.05f : level, over);
+                if (draw.first && g_held) {
                     continue;
                 }
+                SetDraw(device, draw);
                 if (kind != Kind::Thing) {
-                    SetHeat(device, level, relief, over);
+                    const auto [level, over] = LevelOf(draw, kind);
+                    SetHeat(device, canvas, level, kind == Kind::Water ? 0.02f : 0.05f, over);
                     Issue(device, draw);
                     continue;
                 }
@@ -982,7 +1045,7 @@ namespace {
                 device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
                 device->SetRenderState(D3DRS_CLIPPLANEENABLE, D3DCLIPPLANE0 | D3DCLIPPLANE1);
                 for (const Spot& spot : g_seen.spots) {
-                    if (draw.placed && Distance(draw.place, spot.owner) < spot.reach) {
+                    if (OnSpot(draw, spot)) {
                         DrawSpot(device, draw, spot);
                     }
                 }
@@ -990,7 +1053,7 @@ namespace {
                 device->SetRenderState(D3DRS_CLIPPLANEENABLE, 0);
             }
         }
-        std::erase_if(g_draws, [&](const Draw& draw) { return draw.depth == depth; });
+        std::erase_if(g_draws, [&](const Draw& draw) { return draw.depth == canvas.depth; });
         if (g_draws.empty()) {
             g_constants.clear();
         }
@@ -1014,7 +1077,7 @@ namespace {
     }
 
     // Draws the heat of what was kept, over a new sky and ground when `whole`. All of the device's state is as it was after.
-    void Render(IDirect3DDevice9* device, IDirect3DSurface9* scene, const IDirect3DSurface9* depth, bool whole) {
+    void Render(IDirect3DDevice9* device, Canvas& canvas, IDirect3DSurface9* scene, bool whole) {
         if (g_state != nullptr ? FAILED(g_state->Capture()) : FAILED(device->CreateStateBlock(D3DSBT_ALL, g_state.Out()))) {
             return;
         }
@@ -1024,7 +1087,7 @@ namespace {
         }
         // Without it there is no relief, and nothing else is missing.
         if (whole) {
-            Resolve(device, scene, g_picture);
+            Resolve(device, scene, canvas.picture);
         }
         for (DWORD i = 0; i < std::size(others); i++) {
             if (others[i] != nullptr) {
@@ -1041,11 +1104,11 @@ namespace {
             {D3DRS_MULTISAMPLEANTIALIAS, TRUE}, {D3DRS_MULTISAMPLEMASK, 0xFFFFFFFF},
             // Nvidia's alpha to coverage is switched on here.
             {D3DRS_ADAPTIVETESS_Y, 0}};
-        if (SUCCEEDED(device->SetRenderTarget(0, g_target))) {
+        if (SUCCEEDED(device->SetRenderTarget(0, canvas.target))) {
             for (const auto& [name, value] : states) {
                 device->SetRenderState(name, value);
             }
-            device->SetTexture(0, g_picture);
+            device->SetTexture(0, canvas.picture);
             const std::pair<D3DSAMPLERSTATETYPE, DWORD> samplers[] = {
                 {D3DSAMP_MINFILTER, D3DTEXF_POINT}, {D3DSAMP_MAGFILTER, D3DTEXF_POINT}, {D3DSAMP_MIPFILTER, D3DTEXF_NONE},
                 {D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP}, {D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP}, {D3DSAMP_SRGBTEXTURE, FALSE}};
@@ -1058,13 +1121,13 @@ namespace {
                     device->SetStreamSourceFreq(i, 1);
                 }
                 device->SetFVF(D3DFVF_XYZW);
-                DrawQuad(device, D3DCMP_ALWAYS, g_seen.levels.sky, 0.02f);
-                DrawQuad(device, D3DCMP_GREATER, g_seen.levels.ground, 0.06f);
+                DrawQuad(device, canvas, D3DCMP_ALWAYS, g_seen.levels.sky, 0.02f);
+                DrawQuad(device, canvas, D3DCMP_GREATER, g_seen.levels.ground, 0.06f);
             }
             int drawn[kKinds] = {}, placed = 0, first = 0;
-            Replay(device, depth, drawn, placed, first);
+            Replay(device, canvas, drawn, placed, first);
             Report(drawn, placed, first);
-            g_changed = true;
+            canvas.changed = true;
         }
         device->SetRenderTarget(0, scene);
         for (DWORD i = 0; i < std::size(others); i++) {
@@ -1076,12 +1139,30 @@ namespace {
         g_state->Apply();
     }
 
+    // A hitch cannot be seen from a test, so the log tells what its frame had to draw. A load is one too.
+    void ReportSlow() {
+        static ULONGLONG last = 0;
+        static int said = 0;
+        const ULONGLONG now = GetTickCount64(), took = now - std::exchange(last, now);
+        if (took > 250 && took < 10000 && said < 40) {
+            said++;
+            FCSE::Logf("heat: a frame took %u ms, with %d flames and flashes", static_cast<unsigned>(took), g_glows);
+        }
+    }
+
+    void NewFrame() {
+        for (Canvas* canvas : {&g_main, &g_around}) {
+            canvas->depth = nullptr;
+            canvas->changed = false;
+        }
+        g_held = g_composed = false;
+        g_glows = 0;
+    }
+
     void Forget() {
         g_draws.clear();
         g_constants.clear();
-        g_fresh = false;
-        g_changed = false;
-        g_depth = nullptr;
+        NewFrame();
         g_seenOld = true;
     }
 }
@@ -1139,7 +1220,7 @@ void NightVision::Heat::Want(bool on) {
 
 void NightVision::Heat::PassEnded(IDirect3DDevice9* device) {
     if (g_broken || !g_wanted) {
-        if (g_fresh || !g_draws.empty()) {
+        if (g_main.depth != nullptr || !g_draws.empty()) {
             Forget();
         }
         return;
@@ -1150,9 +1231,15 @@ void NightVision::Heat::PassEnded(IDirect3DDevice9* device) {
     if (scene == nullptr || back == nullptr) {
         return;
     }
+    if (!std::exchange(g_placedTried, true) &&
+        !FCSE::ApiPointer()->Hook(Field<void**>(device, 0)[kDrawIndexedSlot], reinterpret_cast<void*>(&PlacedDetour),
+                                  reinterpret_cast<void**>(&g_originalPlaced))) {
+        FCSE::Logf("heat: Direct3D's draws cannot be watched, so a gun that Aiming Overhaul moves is seen where it was");
+    }
     if (scene != back) {
         if (std::exchange(g_ended, false)) {
-            g_fresh = false;
+            ReportSlow();
+            NewFrame();
             g_lastWidth = std::exchange(g_width, 0);
         }
         const IDirect3DSurface9* depth = WorldDepth(device);
@@ -1162,21 +1249,23 @@ void NightVision::Heat::PassEnded(IDirect3DDevice9* device) {
         scene->GetDesc(&shape);
         if (depth != nullptr && viewport.MinZ >= kSkyNearest) {
             // The world's comes first. With water in sight one as wide follows it, which has none of the world in it.
-            const bool widest = viewport.Width >= g_lastWidth && (!g_fresh || viewport.Width > g_width);
+            const bool widest = viewport.Width >= g_lastWidth && (g_main.depth == nullptr || viewport.Width > g_width);
             g_width = (std::max)(g_width, static_cast<UINT>(viewport.Width));
-            if (widest && Make(device, shape)) {
-                g_depth = depth;
-                Render(device, scene, depth, true);
-                g_fresh = true;
-            } else if (depth != g_depth) {
+            Canvas* canvas = widest ? &g_main : g_scoped && g_main.depth == nullptr && 2 * viewport.Width + 2 >= g_lastWidth ? &g_around : nullptr;
+            if (canvas != nullptr && Make(device, *canvas, shape)) {
+                canvas->depth = depth;
+                Render(device, *canvas, scene, true);
+            } else if (depth != g_main.depth) {
                 std::erase_if(g_draws, [&](const Draw& draw) { return draw.depth == depth; });
             }
-        } else if (g_fresh && depth == g_depth && !g_draws.empty()) {
-            Render(device, scene, depth, false);
+        } else if (Canvas* canvas = CanvasOf(depth); canvas != nullptr && !g_draws.empty()) {
+            Render(device, *canvas, scene, false);
         }
     }
-    if (g_fresh && std::exchange(g_changed, false)) {
-        Resolve(device, g_target, g_heat);
+    for (Canvas* canvas : {&g_main, &g_around}) {
+        if (canvas->depth != nullptr && std::exchange(canvas->changed, false)) {
+            Resolve(device, canvas->target, canvas->heat);
+        }
     }
     if (scene == back) {
         g_ended = g_seenOld = true;
@@ -1191,15 +1280,60 @@ void NightVision::Heat::Reset() {
     g_lookedAt = nullptr;
     g_width = g_lastWidth = 0;
     g_broken = !g_originalDraw;
-    g_target.Clear();
-    g_heat.Clear();
-    g_picture.Clear();
+    for (Canvas* canvas : {&g_main, &g_around}) {
+        *canvas = {};
+    }
     g_quadShader.Clear();
     g_heatShader.Clear();
     g_spotShader.Clear();
-    g_nearShader.Clear();
+    g_viewShader.Clear();
     g_near.Clear();
+    g_mask.Clear();
+    g_shown.Clear();
     g_state.Clear();
 }
 
-IDirect3DTexture9* NightVision::Heat::Texture() { return g_fresh && g_wanted ? static_cast<IDirect3DTexture9*>(g_heat) : nullptr; }
+IDirect3DTexture9* NightVision::Heat::Texture(IDirect3DDevice9* device, const Screen::Lens& lens) {
+    g_scoped = lens.radius > 0.0f;
+    if (g_main.depth == nullptr || !g_wanted) {
+        return nullptr;
+    }
+    if (!g_held && !(lens.radius > 0.0f)) {
+        return g_main.heat;
+    }
+    Ref<IDirect3DSurface9> shown;
+    if (std::exchange(g_composed, true) || FAILED(g_shown->GetSurfaceLevel(0, shown.Out()))) {
+        return g_shown;
+    }
+    const float width = static_cast<float>(g_main.shape.Width), height = static_cast<float>(g_main.shape.Height);
+    float constants[8][4] = {};
+    std::copy_n(g_heldView[0], std::size(g_heldView) * 4, constants[0]);
+    const float grain[4] = {width, height, g_heldView[5][2], g_held ? 1.0f : 0.0f};
+    std::copy_n(grain, 4, constants[5]);
+    // Aiming Overhaul's pincushion. With no lens the circle is too small to have a pixel in it.
+    constexpr float kPincushion = 0.12f;
+    const float glass[2][4] = {{lens.x / width, lens.y / height, (std::max)(lens.radius / height, 1e-5f), width / height},
+                               {lens.lookX / width, lens.lookY / height, kPincushion, g_around.depth != nullptr && lens.radius > 0.0f ? 1.0f : 0.0f}};
+    std::copy_n(glass[0], 8, constants[6]);
+    IDirect3DTexture9* const textures[] = {g_main.heat, g_near, g_mask, g_around.heat};
+    for (DWORD i = 0; i < std::size(textures); i++) {
+        device->SetTexture(i, textures[i]);
+        // The gun's depth and what is on it are read pixel by pixel.
+        const DWORD filter = i == 1 || i == 2 ? D3DTEXF_POINT : D3DTEXF_LINEAR;
+        device->SetSamplerState(i, D3DSAMP_MINFILTER, filter);
+        device->SetSamplerState(i, D3DSAMP_MAGFILTER, filter);
+    }
+    device->SetRenderTarget(0, shown);
+    device->SetPixelShader(g_viewShader);
+    device->SetPixelShaderConstantF(0, constants[0], std::size(constants));
+    device->SetFVF(D3DFVF_XYZRHW | D3DFVF_TEX1);
+    const float quad[4][6] = {{-0.5f, -0.5f, 0, 1, 0, 0}, {width - 0.5f, -0.5f, 0, 1, 1, 0},
+                              {-0.5f, height - 0.5f, 0, 1, 0, 1}, {width - 0.5f, height - 0.5f, 0, 1, 1, 1}};
+    device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(quad[0]));
+    for (DWORD i = 0; i < std::size(textures); i++) {
+        device->SetTexture(i, nullptr);
+        device->SetSamplerState(i, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+        device->SetSamplerState(i, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+    }
+    return g_shown;
+}

@@ -75,7 +75,6 @@ namespace {
         g_shutter = false;
     }
 
-    // Heard as the picture freezes.
     void TickShutter(float seconds) {
         if (g_powered == kNone) {
             return;
@@ -111,7 +110,9 @@ namespace {
         // A purely thermal picture has its night vision tube, lamp and all, switched off.
         const bool tube = on && g_controls.mode != Mode::Thermal;
         Detect::Update(tube && g_detection ? SpecOf(g_controls.wearing).emission : Emission{});
-        Heat::Want((on && g_controls.mode != Mode::NightVision) || (lens.radius > 0.0f && lens.module == Module::Thermal));
+        // From the moment the hand goes up, so that the picture is there as they are switched on.
+        const bool soon = g_controls.wearing != kNone && (g_controls.reach > 0.0f || g_controls.lowered > 0.0f);
+        Heat::Want((soon && g_controls.mode != Mode::NightVision) || (lens.radius > 0.0f && lens.module == Module::Thermal));
         Screen::Set({g_controls.wearing, g_controls.lowered, g_controls.mode, g_controls.palette, g_controls.picking,
                      g_controls.pick, carried, g_seconds, kKeyNames[g_dropKey], g_on});
     }

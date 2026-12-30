@@ -136,7 +136,7 @@ scale, set from the real ratios beside them.
 | Palettes in life | [white hot only](https://www.opticsplanet.com/raytheon-thermal-eye-x100xp-thermal-imaging-infrared-camera.html) | white and black hot (e) | [white hot, black hot, outline](https://www.thefirearmblog.com/blog/2020/10/30/envg-psq-20/) |
 
 - 9 Hz is real for this class: [cores were slowed to about 9 Hz so they could be exported without a US licence](https://support.flir.com/answers/A6003/Photon_User_manual_v111.pdf).
-- The shutter [freezes the picture for about half a second](https://oem.flir.com/support/support-center/knowledge-base/what-is-the-occasional-clicking-sound-made-by-the-tau2-camera-what-is-ffc/); a later small core does so [every 3 minutes or 3 C of drift](https://groups.google.com/g/flir-lepton/c/vdJ8K3qBdsw). Before it, fixed grain builds up; after it, the picture is clean.
+- The shutter [freezes the picture for about half a second](https://oem.flir.com/support/support-center/knowledge-base/what-is-the-occasional-clicking-sound-made-by-the-tau2-camera-what-is-ffc/); a later small core does so [every 3 minutes or 3 C of drift](https://groups.google.com/g/flir-lepton/c/vdJ8K3qBdsw). Before it, fixed grain builds up; after it, the picture is clean. In play the freeze was taken for a fault, so only the click and the clean picture are kept.
 - Red hot and ironbow on ] are a liberty for all of these.
 - The display is a small lit rectangle in black, seen by one eye, pixel edges just visible on the 160 (e).
 

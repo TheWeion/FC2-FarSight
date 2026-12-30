@@ -1,11 +1,14 @@
 // ps_2_a
 // The thermal imager's little screen: level and gain set by the view, detail kept in what is far hotter, and a palette.
+float4 screen : register(c0);
 float4 power : register(c4);
 float4 core : register(c9);
 float4 palette : register(c10); // 1 for white hot, black hot, red hot, ironbow
 float4 area : register(c11);
 sampler2D heat : register(s0);
+float4 lens : register(c15);    // a scope's with a picture of its own
 sampler2D meter : register(s1);
+sampler2D scene : register(s2);
 
 // Each pixel of the core stays a square with softened edges.
 float Read(float2 at)
@@ -31,8 +34,10 @@ float4 main(float2 uv : TEXCOORD0) : COLOR
     // be a flat patch, and would flatten all the rest.
     t = t > 0.6 ? 0.92 - 0.32 * exp((0.6 - t) / 0.32) : t;
     t = saturate(t + 0.8 * detail / (4.2 * clamp(level.y, 0.035, 0.07)));
-    // Starting up, the screen is lit before there is a picture.
-    t = lerp(0.3, t, power.y);
+    // In that lens it shows what the module does, as fine as it can.
+    float3 module = tex2D(scene, area.xy + (floor(at * core.xy) + 0.5) / core.xy * area.zw).rgb;
+    float2 off = (uv - 0.5) * float2(screen.x, 1.0) - lens.xy;
+    t = dot(off, off) < lens.z * lens.z ? max(module.r, max(module.g, module.b)) : t;
 
     float3 white = t;
     float3 black = 1.0 - t;

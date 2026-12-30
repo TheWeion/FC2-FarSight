@@ -3,7 +3,7 @@
 // is round it is taken for a little warmer, whatever the exposure. Green has how much warmer than the ground it is,
 // without relief, for what must not take a bright edge for a warm one.
 float4 picture : register(c0); // one over its size, how far round to look in pixels
-float4 warmth : register(c1);  // level, relief, warmth over the ground's
+float4 warmth : register(c1);  // level, relief, warmth over the ground's, 1 for the gun with the hot barrel
 sampler2D scene : register(s0);
 
 static const float2 kRound[8] = {{1.0, 0.0}, {-1.0, 0.0}, {0.0, 1.0}, {0.0, -1.0},
@@ -22,5 +22,5 @@ float4 main(float2 pixel : VPOS) : COLOR
         mean += (beside > 0.0 ? beside : here) / 8.0;
     }
     float relief = here > 0.0 ? clamp(log2((here + 0.004) / (mean + 0.004)), -1.5, 1.5) : 0.0;
-    return float4(saturate(warmth.x + warmth.y * relief), warmth.z, 0.0, 1.0);
+    return float4(saturate(warmth.x + warmth.y * relief), warmth.zw, 1.0);
 }

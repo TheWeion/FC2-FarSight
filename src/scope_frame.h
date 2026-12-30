@@ -6,10 +6,10 @@
 namespace NightVision::Scope {
 
 bool InstallFrame();
-// The module on the gun in hand's scope; the frame is watched while there is one. From the game thread.
+// The module on the gun in hand's scope. From the game thread.
 void SetFitted(Module module);
 
-// The render thread's, as the picture is finished: the lens as this very frame drew it. Scope::Lens() is the
+// The render thread's, as the picture is finished: the lens as this very frame drew it, with a module or without. Scope::Lens() is the
 // last finished frame's, for the game thread.
 Screen::Lens FrameLens();
 Screen::Lens LastLens();

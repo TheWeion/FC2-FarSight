@@ -15,8 +15,9 @@ Only while a thermal picture is wanted:
 3. **Replay.** At the end of the sky's pass the world's depth is complete. The kept draws are issued again with a flat pixel
    shader into a surface of our own that has the scene's multisampling and uses **the scene's own depth buffer**, only
    tested, never written. So whatever hides a man in the picture hides him here, at each sample.
-4. **Flames.** Additive particles come after the sky. Each is drawn a second time at once, red only, into the heat.
-5. The result is resolved into the texture that `Heat::Texture()` returns.
+4. **Flames.** Additive particles come after the sky. Each is drawn a second time at once, red only, into the heat; at most 128
+   in a frame, which an explosion near by would pass.
+5. **Put together.** `Heat::Texture()` lays the first person's arms and gun over the world's heat, and fits a scope's lens to it.
 
 | Kind | Known by | Level, night to day |
 |---|---|---|
@@ -37,13 +38,26 @@ a bright edge is not a warm one.
 ## The gun in hand
 
 Its colour is not drawn yet when the heat is, and one hot spot over the whole of it made it a white patch. So the first person's
-draws are first laid into a depth texture of our own (`INTZ`), which `heat_near_ps.hlsl` reads back as a shape:
+draws are first laid into a depth texture of our own (`INTZ`), which `heat_view_ps.hlsl` reads back as a shape:
 
 - A gun is 0.05 warmer than the ground, brighter where it faces the eye, darker where it looks up at the cold sky and along each edge.
 - The barrel's heat is worked out where the surface is, not where it is seen, so down the sights only the barrel glows. A shot
   adds 4% of what is left to the full heat.
 - The display bends what is far hotter than the rest over short of white and adds the fine detail on top, as thermal cameras do
   with their detail enhancement. So hot things keep their detail and cold ones are still seen beside them.
+
+They go over the world last, whatever the scene's depth says: nothing is nearer, and Aiming Overhaul leaves the gun out of that
+depth while it is brought to the eye, when grass showed through it.
+
+Aiming Overhaul also moves and widens the gun as it is drawn, below the engine, and puts the engine's view back after. So the view
+is read from Direct3D's own `DrawIndexedPrimitive` (slot 82) at the moment of the draw. Read any later, the gun's heat lies beside the
+gun, which showed as slanted lines.
+
+## Through a scope
+
+The world is drawn magnified over the whole screen, and Aiming Overhaul covers all but the lens with a second view, half as wide, that
+is drawn before it. Its heat is drawn too while a scope is up. Inside the lens the magnified heat is shown as the glass shows its
+picture, moved and pulled in at the rim alike, and without the gun; outside it the second view's, and the gun over that.
 
 That real barrels show a gradient, and a single shot, is from [SSUSA](https://www.ssusa.org/articles/2017/2/13/using-thermography-to-see-your-gun-in-a-different-light)
 and [Photonics Online](https://www.photonicsonline.com/doc/effects-of-heat-on-firearm-barrels-0001); that plain gain flattens a scene with something hot in it, and
@@ -81,7 +95,7 @@ the widest is used. All device state is put back.
 
 `tests/heat.cpp` loads the game's real `Dunia.dll`, checks that a pattern at each address used matches once and there, then feeds
 the module a frame in the engine's order through a real Direct3D 9 device, without and with 4x multisampling, and checks
-the heat at 27 places by day and 5 by night. It compares the device's state before and after every call, and resets the
+the heat at 27 places by day and 5 by night, then with the gun moved as Aiming Overhaul moves it, and through a scope's lens and past it. It compares the device's state before and after every call, and resets the
 device to show that nothing is left over.
 
 ## What only the game can show
@@ -98,6 +112,8 @@ Each has a line in `bin\fcse.log`, written once:
 | `the first running vehicle has N of its engine and exhaust bones` | the skeleton is read right |
 | `the first fired gun's muzzle is N m from its origin` | the muzzle is read right: 0.2 to 1.2 |
 | `the first hot spot is drawn, N m ahead` | vehicles' and guns' draws are found by place |
+| `ready for what is past a scope, a WxH picture, ...` | the second view was found: half the screen's width |
+| `a frame took N ms, with N flames and flashes` | a hitch while a thermal picture was up, and whether fire was in it. A load is one too |
 | `... came from another thread and is left out` | the game thread was assumed wrongly |
 
 The levels themselves, and how bright fire looks at each time of day, need an eye on the game too.

@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 // Pixel shader 2.a: 512 instructions, 22 temporaries, 32 constants, 16 samplers, 8 texture coordinates, and no
 // flow control but predicates. What it does not know it refuses.
@@ -86,11 +87,14 @@ int main() { CheckShaders(); }
 #include "screen.h"
 
 #include <d3d9.h>
+#include <float.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <functional>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace NightVision;
@@ -289,7 +293,7 @@ namespace {
         assert(SUCCEEDED(g_device->CreateTexture(width, height, 1, 0, D3DFMT_X8R8G8B8, D3DPOOL_MANAGED, &images.heat, nullptr)));
         images.picture->LockRect(0, &colour, nullptr, 0);
         images.heat->LockRect(0, &warmth, nullptr, 0);
-        for (UINT row = 0; row < height; row++) {
+        const auto paint = [&](UINT row) {
             auto* out = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(colour.pBits) + row * colour.Pitch);
             auto* hot = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(warmth.pBits) + row * warmth.Pitch);
             for (UINT column = 0; column < width; column++) {
@@ -299,6 +303,20 @@ namespace {
                 out[column] = D3DCOLOR_XRGB(byte(p.r), byte(p.g), byte(p.b));
                 hot[column] = D3DCOLOR_XRGB(byte(p.heat), byte(p.heat > 0.45f ? p.heat - 0.27f : 0.0f), 0);
             }
+        };
+        // Most of the test's time goes here, so every core paints.
+        std::atomic<UINT> next = 0;
+        std::vector<std::thread> painters;
+        for (unsigned i = 0; i < (std::max)(std::thread::hardware_concurrency(), 1u); i++) {
+            painters.emplace_back([&] {
+                _controlfp(_PC_24, _MCW_PC); // as Direct3D has set the main thread's
+                for (UINT row = next++; row < height; row = next++) {
+                    paint(row);
+                }
+            });
+        }
+        for (std::thread& painter : painters) {
+            painter.join();
         }
         images.heat->UnlockRect(0);
         images.picture->UnlockRect(0);
@@ -440,7 +458,7 @@ namespace {
 // The other modules, as far as the screen calls them.
 void Heat::PassEnded(IDirect3DDevice9* device) { g_passes += device == g_device; }
 void Heat::Reset() { g_resets++; }
-IDirect3DTexture9* Heat::Texture() { return g_heat; }
+IDirect3DTexture9* Heat::Texture(IDirect3DDevice9* device, const Screen::Lens&) { return device == g_device ? g_heat : nullptr; }
 Screen::Lens Scope::FrameLens() { return g_lens; }
 const char* Scope::Prompt() { return g_prompt; }
 #ifndef REAL_GOGGLES
@@ -456,6 +474,9 @@ int main(int argc, char** argv) {
     assert(argc >= 2);
     const std::string to = std::string(argv[1]) + "/";
     const unsigned only = argc == 3 ? static_cast<unsigned>(std::atoi(argv[2])) : 0;
+    // "3840:2" is the second of the three parts of that size, which run side by side; without it all of them.
+    const char* const colon = argc == 3 ? std::strchr(argv[2], ':') : nullptr;
+    const auto part = [&](int which) { return colon == nullptr || std::atoi(colon + 1) == which; };
     const int pictures = only != 0 ? 0 : argc - 2;
 
     static FCSE_PluginAPI api = {};
@@ -523,63 +544,119 @@ int main(int argc, char** argv) {
         std::vector<Images> images;
         for (int scene = kLandscape; scene <= (width == 1920 ? kDay : kLamp); scene++) {
             images.push_back(Paint(static_cast<Scene>(scene), width, height));
-            Run(to + "eye-" + scenes[scene] + size + ".png", images.back(), 0.02f, {});
-            for (size_t i = 0; i < kDevices; i++) {
+            for (size_t i = 0; part(1) && i < kDevices; i++) {
                 Run(to + names[i] + "-" + scenes[scene] + size + ".png", images.back(), 2.5f, wear(static_cast<Device>(i)));
             }
         }
+        for (int i = kLandscape; part(1) && i < static_cast<int>(images.size()); i++) {
+            Run(to + "eye-" + scenes[i] + size + ".png", images[i], 0.02f, {});
+        }
         const Images& scene = images[kLamp];
-        for (const Device device : {Device::Gen1, Device::Gen3Dual, Device::ThermalHigh}) {
-            const std::string name = to + "swing-" + names[static_cast<size_t>(device)];
-            const auto swing = [&](Screen::Look& look, float at) {
-                look.lowered = (std::min)(at / Controls::kFlip, 1.0f);
-                look.on = (std::max)(at - 0.5f * Controls::kFlip, 0.0f);
-            };
-            for (const auto& [part, seconds] : {std::pair{"-25", 0.25f}, std::pair{"-50", 0.5f}, std::pair{"-75", 0.75f}}) {
-                Run(name + part + size + ".png", scene, seconds * Controls::kFlip + 0.001f, wear(device), swing);
+        if (part(2)) {
+            for (const Device device : {Device::Gen1, Device::Gen3Dual, Device::ThermalHigh}) {
+                const std::string name = to + "swing-" + names[static_cast<size_t>(device)];
+                const auto swing = [&](Screen::Look& look, float at) {
+                    look.lowered = (std::min)(at / Controls::kFlip, 1.0f);
+                    look.on = (std::max)(at - Screen::kSwitch * Controls::kFlip, 0.0f);
+                };
+                for (const auto& [part, seconds] : {std::pair{"-25", 0.25f}, std::pair{"-50", 0.5f}, std::pair{"-75", 0.75f}}) {
+                    Run(name + part + size + ".png", scene, seconds * Controls::kFlip + 0.001f, wear(device), swing);
+                }
+                Run(name + "-up50" + size + ".png", scene, 1.0f + 0.5f * Controls::kFlip, wear(device), [&](Screen::Look& look, float at) {
+                    look.lowered = (std::min)(1.0f - (at - 1.0f) / Controls::kFlip, 1.0f);
+                    look.on = look.lowered >= Screen::kSwitch ? look.on : 0.0f;
+                });
             }
-            Run(name + "-up50" + size + ".png", scene, 1.0f + 0.5f * Controls::kFlip, wear(device), [&](Screen::Look& look, float at) {
-                look.lowered = (std::min)(1.0f - (at - 1.0f) / Controls::kFlip, 1.0f);
-                look.on = look.lowered >= Screen::kSwitch ? look.on : 0.0f;
-            });
+            const char* const palettes[] = {"whitehot", "blackhot", "redhot", "ironbow"};
+            for (int i = 0; i < 4; i++) {
+                Run(to + "palette-" + palettes[i] + size + ".png", images[width == 1920 ? kFire : kLamp], 2.0f,
+                    wear(Device::ThermalHigh, Mode::Thermal, static_cast<Palette>(i)));
+            }
+            Run(to + "fused" + size + ".png", images[width == 1920 ? kPerson : kLamp], 2.0f, wear(Device::Fusion, Mode::Fusion));
+            for (const Module module : {Module::NightVision, Module::Thermal}) {
+                g_lens = {module, 0.5f * static_cast<float>(width), 0.5f * static_cast<float>(height), 0.175f * static_cast<float>(height)};
+                Run(to + (module == Module::Thermal ? "lens-thermal" : "lens-nvg") + size + ".png", scene, 1.5f, {});
+            }
+            // Round the lens the picture is untouched.
+            Frame(scene.picture);
+            const uint32_t inside = PixelAt(width / 2, height / 2), outside = PixelAt(width / 2, height / 4);
+            g_lens = {};
+            Frame(scene.picture);
+            assert(inside != PixelAt(width / 2, height / 2) && outside == PixelAt(width / 2, height / 4));
         }
-        const char* const palettes[] = {"whitehot", "blackhot", "redhot", "ironbow"};
-        for (int i = 0; i < 4; i++) {
-            Run(to + "palette-" + palettes[i] + size + ".png", images[width == 1920 ? kFire : kLamp], 2.0f,
-                wear(Device::ThermalHigh, Mode::Thermal, static_cast<Palette>(i)));
+        if (part(3)) {
+            // Through the goggles the module's picture is still there, in the goggles' own colours, and only in the lens.
+            const struct {
+                const char* name;
+                Device device;
+                Mode mode;
+                Module module;
+            } both[] = {{"gen1-thermal", Device::Gen1, Mode::NightVision, Module::Thermal},
+                        {"gen3dual-thermal", Device::Gen3Dual, Mode::NightVision, Module::Thermal},
+                        {"gen3dual-nvg", Device::Gen3Dual, Mode::NightVision, Module::NightVision},
+                        {"thermalhigh-nvg", Device::ThermalHigh, Mode::Thermal, Module::NightVision},
+                        {"thermalhigh-thermal", Device::ThermalHigh, Mode::Thermal, Module::Thermal},
+                        {"fusion-thermal", Device::Fusion, Mode::Fusion, Module::Thermal}};
+            for (const auto& [name, device, mode, module] : both) {
+                const Screen::Look look = wear(device, mode, device == Device::ThermalHigh ? Palette::Ironbow : Palette::WhiteHot);
+                Run(to + "through-none" + size + ".png", scene, 1.5f, look);
+                const uint32_t plain = PixelAt(width / 2, height / 2), round = PixelAt(width / 2, height / 4);
+                g_lens = {module, 0.5f * static_cast<float>(width), 0.5f * static_cast<float>(height), 0.175f * static_cast<float>(height)};
+                Run(to + "through-" + name + size + ".png", scene, 1.5f, look);
+                const uint32_t lens = PixelAt(width / 2, height / 2), still = PixelAt(width / 2, height / 4);
+                g_lens = {};
+                std::printf("  %s: %06x becomes %06x in the lens, %06x is %06x beside it\n", name, plain, lens, round, still);
+                assert(plain != lens);
+                for (int shift = 0; shift < 24; shift += 8) {
+                    assert(std::abs(static_cast<int>(round >> shift & 0xFF) - static_cast<int>(still >> shift & 0xFF)) < 40);
+                }
+            }
+            // A thermal pair has its picture as it is switched on, as bright as it will be.
+            const auto row = [&] {
+                std::vector<int> greens;
+                for (UINT i = 1; i < 12; i++) {
+                    greens.push_back(static_cast<int>(PixelAt(width * (12 + i) / 36, height / 2) >> 8 & 0xFF));
+                }
+                return greens;
+            };
+            Screen::Look dark = wear(Device::ThermalHigh);
+            Run(to + "start" + size + ".png", scene, 0.5f, dark, [](Screen::Look& look, float at) { look.on = (std::max)(at - 0.44f, 0.0f); });
+            const std::vector<int> started = row();
+            Run(to + "started" + size + ".png", scene, 2.5f, wear(Device::ThermalHigh));
+            const std::vector<int> settled = row();
+            int apart = 0;
+            for (size_t i = 0; i < settled.size(); i++) {
+                apart += std::abs(started[i] - settled[i]);
+            }
+            std::printf("  thermal, just switched on: %d apart from settled\n", apart / static_cast<int>(settled.size()));
+            assert(apart / static_cast<int>(settled.size()) < 24);
         }
-        Run(to + "fused" + size + ".png", images[width == 1920 ? kPerson : kLamp], 2.0f, wear(Device::Fusion, Mode::Fusion));
-        for (const Module module : {Module::NightVision, Module::Thermal}) {
-            g_lens = {module, 0.5f * static_cast<float>(width), 0.5f * static_cast<float>(height), 0.175f * static_cast<float>(height)};
-            Run(to + (module == Module::Thermal ? "lens-thermal" : "lens-nvg") + size + ".png", scene, 1.5f, {});
+        if (part(2)) {
+            Run(to + "bare" + size + ".png", scene, 0.1f, {});
+            const uint32_t bare = PixelAt(width / 2, height * 148 / 720);
+            g_prompt = "[4] Night vision module: fitted";
+            Run(to + "prompt" + size + ".png", scene, 0.1f, {});
+            assert(bare != PixelAt(width / 2, height * 148 / 720));
+            g_prompt = nullptr;
+            for (const uint32_t carried : {0x7Fu, 0x44u}) {
+                Screen::Look look;
+                look.picking = true;
+                look.carried = carried;
+                look.pick = Device::Fusion;
+                Run(to + (carried == 0x7Fu ? "picker-all" : "picker-two") + size + ".png", scene, 0.5f, look);
+            }
+            g_heatKnown = false;
+            Run(to + "guess" + size + ".png", images[width == 1920 ? kFire : kLamp], 2.0f, wear(Device::ThermalHigh));
+            g_heatKnown = true;
         }
-        // Round the lens the picture is untouched.
-        Frame(scene.picture);
-        const uint32_t inside = PixelAt(width / 2, height / 2), outside = PixelAt(width / 2, height / 4);
-        g_lens = {};
-        Frame(scene.picture);
-        assert(inside != PixelAt(width / 2, height / 2) && outside == PixelAt(width / 2, height / 4));
-        const uint32_t bare = PixelAt(width / 2, height * 148 / 720);
-        g_prompt = "[4] Night vision module: fitted";
-        Run(to + "prompt" + size + ".png", scene, 0.1f, {});
-        assert(bare != PixelAt(width / 2, height * 148 / 720));
-        g_prompt = nullptr;
-        for (const uint32_t carried : {0x7Fu, 0x44u}) {
-            Screen::Look look;
-            look.picking = true;
-            look.carried = carried;
-            look.pick = Device::Fusion;
-            Run(to + (carried == 0x7Fu ? "picker-all" : "picker-two") + size + ".png", scene, 0.5f, look);
+        if (part(1)) {
+            g_heat = scene.heat;
+            std::printf("at %u x %u\n", width, height);
+            Time("night vision, one tube", scene, wear(Device::Gen3));
+            Time("night vision, two tubes", scene, wear(Device::Gen3Dual));
+            Time("thermal", scene, wear(Device::ThermalHigh));
+            Time("fused", scene, wear(Device::Fusion, Mode::Fusion));
         }
-        g_heatKnown = false;
-        Run(to + "guess" + size + ".png", images[width == 1920 ? kFire : kLamp], 2.0f, wear(Device::ThermalHigh));
-        g_heatKnown = true;
-        g_heat = scene.heat;
-        std::printf("at %u x %u\n", width, height);
-        Time("night vision, one tube", scene, wear(Device::Gen3));
-        Time("night vision, two tubes", scene, wear(Device::Gen3Dual));
-        Time("thermal", scene, wear(Device::ThermalHigh));
-        Time("fused", scene, wear(Device::Fusion, Mode::Fusion));
         for (Images& each : images) {
             Release(each.picture);
             Release(each.heat);

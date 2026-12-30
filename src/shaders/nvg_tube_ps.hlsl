@@ -7,6 +7,7 @@ float4 power : register(c4);    // brightness, blur while it focuses, magnificat
 float4 phosphor : register(c5); // w the lowest gain
 float4 random : register(c6);   // two places in the noise
 float4 middle : register(c14);  // the picture's middle in heights from the screen's, its radius, the inside of a halo
+float4 lens : register(c15);    // a scope's with a picture of its own: its middle in heights from the screen's, its radius
 sampler2D scene : register(s0);
 sampler2D meter : register(s1);
 sampler2D halo : register(s2);
@@ -39,7 +40,9 @@ float4 main(float2 uv : TEXCOORD0) : COLOR
     float gain = clamp(0.26 / (tex2D(meter, 0.5).r + 0.0004), phosphor.w, tube.x);
     float strained = sqrt(gain / 60.0); // the harder it works, the fewer photons make each point
 
-    float light = min(seen * gain, 3.0);
+    // A module's picture in a scope is lit for the eye already.
+    float2 off = place - lens.xy;
+    float light = dot(off, off) < lens.z * lens.z ? 1.6 * seen : min(seen * gain, 3.0);
     light += tube.z * (0.55 * tex2D(halo, uv).r + 0.75 * tube.z * min(tex2D(veil, uv).a * gain, 4.0));
     // The tube's own electrons, which show in the dark.
     light += 0.012 * strained;

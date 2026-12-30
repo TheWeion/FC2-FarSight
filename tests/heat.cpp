@@ -63,8 +63,18 @@ namespace {
         return matches;
     }
 
+    IDirect3DDevice9* g_device = nullptr;
     bool HookFn(void* target, void* detour, void** original) {
         const uint32_t rva = static_cast<uint32_t>(static_cast<uint8_t*>(target) - g_base);
+        if (!g_fakes.contains(rva)) {
+            // Direct3D's own, which the device's table is turned from.
+            void** entry = Field<void**>(g_device, 0) + 82;
+            DWORD was;
+            assert(*entry == target && VirtualProtect(entry, sizeof(*entry), PAGE_READWRITE, &was));
+            *original = target;
+            *entry = detour;
+            return true;
+        }
         g_detours[rva] = detour;
         *original = g_fakes.at(rva);
         return true;
@@ -128,17 +138,55 @@ namespace {
 
     // ---- A small engine ----
 
-    IDirect3DDevice9* g_device = nullptr;
     alignas(16) uint8_t g_wrapper[0x40], g_manager[0x40], g_weather[0x500];
     alignas(16) uint8_t g_provider[0x90], g_other[0x10];
     constexpr UINT kWidth = 1280, kHeight = 720;
     constexpr uint32_t kTransform = 0x1234;
 
     int g_engineDraws = 0;
+    // What Aiming Overhaul does to the gun as it is aimed: how far it is moved up, how much the world is magnified past it,
+    // and whether a lens shows that world, when the gun's depth goes to a surface of its own and not to the scene's.
+    float g_raised = 0.0f, g_zoom = 1.0f;
+    bool g_lensUp = false;
+    IDirect3DSurface9 *g_ownTarget = nullptr, *g_ownDepth = nullptr;
     HRESULT __fastcall FakeDrawIndexed(uint8_t* self, void*, uint32_t type, int32_t base, uint32_t least, uint32_t vertices, uint32_t start,
                                        uint32_t count) {
         g_engineDraws++;
-        return Field<IDirect3DDevice9*>(self, 0x38)->DrawIndexedPrimitive(type == 0 ? D3DPT_TRIANGLELIST : D3DPT_TRIANGLESTRIP, base, least, vertices, start, count);
+        IDirect3DDevice9* device = Field<IDirect3DDevice9*>(self, 0x38);
+        const auto draw = [&] {
+            return device->DrawIndexedPrimitive(type == 0 ? D3DPT_TRIANGLELIST : D3DPT_TRIANGLESTRIP, base, least, vertices, start, count);
+        };
+        D3DVIEWPORT9 viewport;
+        device->GetViewport(&viewport);
+        if (viewport.MaxZ >= 0.5f || (g_raised == 0.0f && g_zoom == 1.0f)) {
+            return draw();
+        }
+        float rows[4][4], wider[4][4];
+        device->GetVertexShaderConstantF(0, rows[0], 4);
+        for (int i = 0; i < 4; i++) {
+            const float scale = i < 2 ? 1.0f / g_zoom : 1.0f;
+            for (int k = 0; k < 4; k++) {
+                wider[i][k] = scale * (rows[i][k] + (k == 3 ? rows[i][2] * g_raised : 0.0f));
+            }
+        }
+        device->SetVertexShaderConstantF(0, wider[0], 4);
+        if (g_lensUp) {
+            IDirect3DSurface9 *target = nullptr, *depth = nullptr;
+            device->GetRenderTarget(0, &target);
+            device->GetDepthStencilSurface(&depth);
+            device->SetRenderTarget(0, g_ownTarget);
+            device->SetDepthStencilSurface(g_ownDepth);
+            draw();
+            device->SetRenderTarget(0, target);
+            device->SetDepthStencilSurface(depth);
+            device->SetViewport(&viewport);
+            target->Release();
+            depth->Release();
+        } else {
+            draw();
+        }
+        device->SetVertexShaderConstantF(0, rows[0], 4);
+        return D3D_OK;
     }
     HRESULT __fastcall FakeDraw(uint8_t* self, void*, uint32_t type, uint32_t start, uint32_t count) {
         g_engineDraws++;
@@ -196,7 +244,7 @@ namespace {
     const Vec kEye = {100.0f, 200.0f, 10.0f}, kEyePart = {0.25f, 0.5f, 0.1f};
     constexpr float kNear = 0.1f, kFar = 1000.0f, kLens = 1.3f;
     Vec FromEye(float x, float y, float z) { return {kEye.x + kEyePart.x + x, kEye.y + kEyePart.y + y, kEye.z + kEyePart.z + z}; }
-    POINT Pixel(const Vec& at) {
+    POINT Pixel(const Vec& at, float kLens = ::kLens) {
         const float x = at.x - kEye.x - kEyePart.x, y = at.y - kEye.y - kEyePart.y, z = at.z - kEye.z - kEyePart.z;
         return {static_cast<LONG>((0.5f + 0.5f * kLens * kHeight / kWidth * x / y) * kWidth),
                 static_cast<LONG>((0.5f - 0.5f * kLens * z / y) * kHeight)};
@@ -405,6 +453,7 @@ namespace {
     }
 
     void Begin(const View& view, float nearest, float farthest, bool clear) {
+        const float kLens = ::kLens * (view.width == kWidth ? g_zoom : 1.0f);
         g_device->SetRenderTarget(0, view.colour);
         g_device->SetDepthStencilSurface(view.depth);
         if (clear) {
@@ -499,6 +548,9 @@ namespace {
         g_device->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
     }
 
+    // A scope's lens, which looks a little beside itself: at the living man's face.
+    const Screen::Lens kGlass = {Module::None, 670.0f, 340.0f, 126.0f, 640.0f - 187.2f, 360.0f};
+
     constexpr float kFlameX = 2.0f;
     // The frame's passes in the engine's order.
     void Frame(const View& main, const View& reflection, const View& scope, const View& late) {
@@ -515,6 +567,13 @@ namespace {
                 // Its rear sight, well above the barrel.
                 Box(56 | Bit(15), g_gunThing.place, {-0.02f, -0.1f, 0.04f}, {0.02f, -0.08f, 0.07f}, {0.1f, 0.1f, 0.1f, 1}, g_flat);
                 Box(53 | kSkinning | Bit(15), FromEye(0.25f, 0.45f, -0.25f), {-0.05f, -0.08f, -0.05f}, {0.05f, 0.08f, 0.05f}, {0.4f, 0.25f, 0.2f, 1}, g_flat);
+                if (g_lensUp) {
+                    // Depth just behind the gun all round where the lens looks, which hides the magnified world there.
+                    const LONG half = static_cast<LONG>(1.1f * kGlass.radius) + 4;
+                    const LONG x = static_cast<LONG>(kGlass.lookX), y = static_cast<LONG>(kGlass.lookY), right = kWidth, bottom = kHeight;
+                    const D3DRECT round[] = {{0, 0, right, y - half}, {0, y + half, right, bottom}, {0, y - half, x - half, y + half}, {x + half, y - half, right, y + half}};
+                    g_device->Clear(4, round, D3DCLEAR_ZBUFFER, 0, 0.5f, 0);
+                }
                 EndPass();
             }
             Begin(*view, 0.0f, 1.0f, view == &scope);
@@ -573,8 +632,15 @@ namespace {
             return red[at.y * kWidth + at.x] / 255.0f;
         }
     };
-    Picture Read(const char* file) {
-        IDirect3DTexture9* heat = Heat::Texture();
+    Picture Read(const char* file, const Screen::Lens& lens = {}) {
+        // As screen.cpp leaves the device.
+        g_device->BeginScene();
+        for (const D3DRENDERSTATETYPE state : {D3DRS_ZENABLE, D3DRS_ZWRITEENABLE, D3DRS_ALPHABLENDENABLE, D3DRS_ALPHATESTENABLE}) {
+            g_device->SetRenderState(state, FALSE);
+        }
+        g_device->SetVertexShader(nullptr);
+        IDirect3DTexture9* heat = Heat::Texture(g_device, lens);
+        g_device->EndScene();
         assert(heat != nullptr);
         IDirect3DSurface9 *from = nullptr, *to = nullptr;
         heat->GetSurfaceLevel(0, &from);
@@ -629,6 +695,9 @@ namespace {
         const View reflection = MakeView(512, 512, D3DMULTISAMPLE_NONE, D3DFMT_A8R8G8B8);
         const View scope = MakeView(kWidth / 2, kHeight / 2, samples, format);
         const View late = MakeView(kWidth, kHeight, samples, D3DFMT_X8R8G8B8);
+        const View own = MakeView(kWidth / 2, kHeight / 2, D3DMULTISAMPLE_NONE, D3DFMT_A8R8G8B8);
+        g_ownTarget = own.colour;
+        g_ownDepth = own.depth;
         for (int i = 0; i < 30; i++) {
             Shoot();
         }
@@ -700,6 +769,40 @@ namespace {
             Expect("the barrel, cold again", night.At(Beside(g_gunThing, 0, 0.5f, 0.02f)), 0.1f, 0.32f);
         }
 
+        // As the gun comes up to the eye it is moved after the engine placed it, and it is seen where it was moved to.
+        g_raised = 0.08f;
+        Frame(main, reflection, scope, late);
+        const Picture raised = Read(file != nullptr ? (std::string(file) + ".raised.png").c_str() : nullptr);
+        const auto Up = [](Vec at) { return Vec{at.x, at.y, at.z + g_raised}; };
+        const float bare = raised.At(FromEye(0.25f, 0.4f, -0.29f));
+        Expect("the hand, raised", raised.At(Up(FromEye(0.25f, 0.4f, -0.25f))), 0.85f, 1.0f);
+        Expect("the receiver, raised", raised.At(Up(Beside(g_gunThing, 0.0f, 0.0f, 0.02f))), 0.1f, 0.52f);
+        Expect("where the hand was", bare, 0.1f, 0.52f);
+
+        // Through a scope the world is magnified, the gun and what is round the lens are not, and the lens shows no gun.
+        g_zoom = 4.0f;
+        g_lensUp = true;
+        // From the second frame on: what is round the lens is drawn once a scope is known to be up.
+        Frame(main, reflection, scope, late);
+        Read(nullptr, kGlass);
+        assert(g_around.depth == nullptr);
+        Frame(main, reflection, scope, late);
+        const Picture scoped = Read(file != nullptr ? (std::string(file) + ".scoped.png").c_str() : nullptr, kGlass);
+        const auto In = [&](const Vec& at) {
+            const POINT seen = Pixel(at, kLens * g_zoom);
+            const float x = kGlass.x + static_cast<float>(seen.x) - kGlass.lookX, y = kGlass.y + static_cast<float>(seen.y) - kGlass.lookY;
+            return scoped.red[static_cast<size_t>(y) * kWidth + static_cast<size_t>(x)] / 255.0f;
+        };
+        Expect("a face in the lens", In(Beside(g_alive, 0, 0, 1.6f)), 0.85f, 1.0f);
+        Expect("the sky beside it", In(Beside(g_alive, 0.2f, 0, 1.7f)), 0.0f, 0.52f);
+        Expect("the hand below it", scoped.At(Up(FromEye(0.25f, 0.4f, -0.25f))), 0.85f, 1.0f);
+        Expect("the dead, past the lens", scoped.At(Beside(g_corpse, 0.0f, 0, 0.15f)), 0.2f, 0.84f);
+        Expect("the car, past the lens", scoped.At(Beside(g_facing, 0, -2.0f, 0.9f)), 0.6f, 1.0f);
+        Expect("the sky, past the lens", scoped.At(FromEye(-4.0f, 10.0f, 4.0f)), 0.0f, 0.12f);
+        g_raised = 0.0f;
+        g_zoom = 1.0f;
+        g_lensUp = false;
+
         // Nothing is kept from one frame to the next.
         assert(g_draws.empty() && g_constants.empty());
 
@@ -709,11 +812,11 @@ namespace {
         Field<uint64_t>(g_manager, 0x30) = 53 | kSkinning;
         const int draws = g_engineDraws;
         reinterpret_cast<DrawFn>(g_detours.at(0x423A70))(g_wrapper, nullptr, 0, 0, 1);
-        assert(g_engineDraws == draws + 1 && Heat::Texture() == nullptr);
+        assert(g_engineDraws == draws + 1 && Heat::Texture(g_device, {}) == nullptr);
         Field<void*>(g_wrapper, 0x38) = g_device;
         assert(g_draws.empty());
 
-        for (const View& view : {main, reflection, scope, late}) {
+        for (const View& view : {main, reflection, scope, late, own}) {
             view.colour->Release();
             view.depth->Release();
         }
