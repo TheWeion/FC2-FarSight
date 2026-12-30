@@ -9,6 +9,7 @@ namespace NightVision {
 struct Keys {
     bool goggles = false; // held down now
     bool palette = false; // went down this frame
+    bool holding = false; // the palette key, held down now
     bool drop = false;    // went down this frame
     int step = 0;         // the wheel: -1, 0, 1
     bool sight = false;   // a thermal module or sight is on the gun
@@ -25,7 +26,6 @@ struct Controls {
     static constexpr float kMostWait = 10.0f; // seconds it lets the hands finish what they are at
     static constexpr float kAcross = 0.22f;   // seconds between the housing and the mode's button or knob
     static constexpr float kPress = 0.36f;    // seconds to press or turn it once
-    static constexpr int kMostPresses = 5;    // it keeps in mind, which is once round every picture
 
     Device chosen = kNone;   // what the goggle key flips
     Device wearing = kNone;  // on the head, up or down
@@ -42,8 +42,9 @@ struct Controls {
     Mode mode = Mode::NightVision;
     Palette palette = Palette::WhiteHot;
     float going = -1.0f;     // where the last swing went, below 0 before the hand has made one
-    int presses = 0;         // of the mode's button, or turns of its knob, still to be made
-    float press = 0.0f;      // how far the one being made has got
+    bool pressing = false;   // the mode's button is to be pressed, or its knob turned
+    bool again = false;      // not by a press of the key, but because that is still held
+    float press = 0.0f;      // how far it has got
     unsigned pressed = 0;    // how many have been, for where the knob has got to
     float across = 0.0f;     // 0 the hand is for the housing, 1 for the mode's button or knob
     float held = 0.0f;

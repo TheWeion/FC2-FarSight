@@ -158,20 +158,34 @@ int main() {
     for (int i = 2; i <= 4; i++) {
         assert(Run(c, two, 1.5f, {.palette = true}) == Event::Palette && static_cast<int>(c.palette) == i % 4 && c.reach == 0.0f);
     }
-    // Pressed while the hand is there, it presses again before it leaves; and it waits for a reload as for the goggles.
-    Run(c, two, 0.01f, {.palette = true});
-    Run(c, two, 0.3f, {.palette = true});
-    assert(c.presses == 2 && Run(c, two, 2.0f) == Event::Palette && c.palette == Palette::RedHot && c.reach == 0.0f);
-    assert(Run(c, two, 3.0f, {.palette = true, .busy = true}) == Event::None && c.reach == 0.0f && c.presses == 1);
+    // Hammered at for two seconds and let go of, it makes the press it is at and no other. However often: they do not add up.
+    const Keys tap{.palette = true, .holding = true};
+    Controls spam = c;
+    for (int i = 0; i < 20; i++) {
+        Run(spam, two, 0.05f, tap);
+        Run(spam, two, 0.05f);
+    }
+    const unsigned made = spam.pressed;
+    assert(made >= c.pressed + 2 && made <= c.pressed + 4);
+    Run(spam, two, 2.0f);
+    assert(spam.pressed <= made + 1 && !spam.pressing && spam.reach == 0.0f);
+    // Held it goes on, and let go of before the next has changed the picture it stops there, the button back out.
+    Controls on = c;
+    Run(on, two, 1.3f, tap);
+    assert(on.pressed == c.pressed + 2 && on.again && on.press > 0.0f && on.press < 0.5f && on.palette == Palette::RedHot);
+    assert(Run(on, two, 2.0f) == Event::None && on.pressed == c.pressed + 2 && on.palette == Palette::RedHot && on.press == 0.0f && on.reach == 0.0f);
+    // It waits for a reload as for the goggles.
+    Run(c, two, 1.5f, {.palette = true});
+    Run(c, two, 1.5f, {.palette = true});
+    assert(Run(c, two, 3.0f, {.palette = true, .busy = true}) == Event::None && c.reach == 0.0f && c.pressing);
     assert(Run(c, two, 2.0f) == Event::Palette && c.palette == Palette::Ironbow);
     assert(Run(c, two, 1.5f, {.palette = true}) == Event::Palette && c.palette == Palette::WhiteHot);
     // Taken off meanwhile: the press begun is made, no other, and they swing up once the hand is back at the housing.
     Controls off = c;
-    Run(off, two, 0.01f, {.palette = true});
-    Run(off, two, 0.6f, {.palette = true});
-    assert(off.press > 0.0f && off.presses == 2);
+    Run(off, two, 0.8f, tap);
+    assert(off.press > 0.0f && off.pressing);
     Run(off, two, 0.02f, hold);
-    assert(Run(off, two, 3.0f) == Event::FlipUp && off.lowered == 0.0f && off.palette == Palette::BlackHot && off.presses == 0);
+    assert(Run(off, two, 3.0f) == Event::FlipUp && off.lowered == 0.0f && off.palette == Palette::BlackHot && !off.pressing);
     // And if they are up it is no use pressing.
     assert(Run(off, two, 1.0f, {.palette = true}) == Event::None && off.reach == 0.0f);
 

@@ -158,6 +158,7 @@ NightVision::Keys NightVision::Input::Read(bool picking, bool reaching) {
     }
     keys.goggles = g_goggles.down;
     keys.palette = palette;
+    keys.holding = g_palette.down;
     keys.drop = drop;
     // The palette key moves the picker too, for hands that have no wheel.
     const int steps = g_steps;

@@ -65,7 +65,7 @@ Controls::Event Controls::Tick(float seconds, const Keys& keys, uint32_t carried
         Wear(kNone, 0.0f);
         down = false;
         press = 0.0f;
-        presses = 0;
+        pressing = false;
     }
     if (played < kSettled) {
         // A save does not tell which pair was on, so it is the best one, without a word.
@@ -126,16 +126,18 @@ Controls::Event Controls::Tick(float seconds, const Keys& keys, uint32_t carried
     const float goal = down && !swap ? 1.0f : 0.0f;
     const bool moving = lowered != goal || swap || (stow > 0.0f && !left);
     if (moving) {
-        presses = press > 0.0f ? 1 : 0;
+        pressing = press > 0.0f;
     } else if (keys.palette && !picking && lowered >= 1.0f && (SpecOf(wearing).modes & Has(Mode::Thermal)) != 0) {
-        presses = std::min(presses + 1, kMostPresses);
+        // Never more than the one: presses kept for later would go on once the key is let go of.
+        pressing = true;
+        again = false;
     }
-    const bool wanted = moving || presses > 0 || seated < 1.0f;
+    const bool wanted = moving || pressing || seated < 1.0f;
     const auto bagged = [](Device device) { return 1.0f + kRummage / HandlingOf(device).stow; };
     if (reach <= 0.0f) {
         going = -1.0f;
         latched = 0.0f;
-        across = presses > 0 ? 1.0f : 0.0f;
+        across = pressing ? 1.0f : 0.0f;
     }
     // Not for ever, should the game call something busy that never ends.
     waited = wanted && reach <= 0.0f && keys.busy ? waited + moved : 0.0f;
@@ -146,9 +148,13 @@ Controls::Event Controls::Tick(float seconds, const Keys& keys, uint32_t carried
         reach = std::clamp(reach + (wanted ? moved : -moved) / kReach, 0.0f, 1.0f);
     }
     if (reach >= 1.0f && wanted) {
-        across = std::clamp(across + (presses > 0 ? moved : -moved) / kAcross, 0.0f, 1.0f);
+        across = std::clamp(across + (pressing ? moved : -moved) / kAcross, 0.0f, 1.0f);
     }
-    if (reach >= 1.0f && presses > 0 && across >= 1.0f) {
+    if (reach >= 1.0f && pressing && across >= 1.0f && again && !keys.holding && press < 0.5f) {
+        // Let go of before this one changed anything: back out.
+        press = std::max(press - moved / kPress, 0.0f);
+        pressing = press > 0.0f;
+    } else if (reach >= 1.0f && pressing && across >= 1.0f) {
         const bool half = press >= 0.5f;
         press += moved / kPress;
         if (!half && press >= 0.5f) {
@@ -157,7 +163,7 @@ Controls::Event Controls::Tick(float seconds, const Keys& keys, uint32_t carried
         }
         if (press >= 1.0f) {
             press = 0.0f;
-            presses--;
+            pressing = again = keys.holding;
             pressed++;
         }
     } else if (reach >= 1.0f && across <= 0.0f && wanted) {

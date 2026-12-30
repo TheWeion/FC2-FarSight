@@ -33,7 +33,7 @@ The better ones go on sale later in the story. Where the figures come from is in
 |---|---|
 | N | flips the goggles down or up |
 | N, held | chooses between those carried with the mouse wheel, which does nothing else meanwhile; Backspace drops the one chosen |
-| ] | next thermal mode: white hot, black hot, red hot, ironbow; on the AN/PSQ-20 night vision and both at once too. With no goggles down, white hot or black hot on the gun's thermal module or sight |
+| ] | next thermal mode, and on through them while held: white hot, black hot, red hot, ironbow; on the AN/PSQ-20 night vision and both at once too. With no goggles down, white hot or black hot on the gun's thermal module or sight |
 
 They count while playing, not in the pause menu, the main menu, a message or the shop's computer.
 
