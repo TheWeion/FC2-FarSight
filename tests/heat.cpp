@@ -543,8 +543,11 @@ namespace {
         // A hat, by the shader anything may have.
         Box(1 | kSkinning | pass, at, {-0.17f, -0.17f, 1.7f}, {0.17f, 0.17f, 1.8f}, {0.2f, 0.2f, 0.1f, 1}, g_flat);
     }
-    // Two metres high, the engine at the end nearer or farther along y.
-    void Car(const Thing& car) { Box(55, car.place, {-0.9f, -2.0f, 0.3f}, {0.9f, 2.0f, 1.5f}, {0.4f, 0.4f, 0.45f, 1}, g_flat); }
+    // A bonnet and the cabin after it, the bonnet at the end nearer or farther along y.
+    void Car(const Thing& car, float front) {
+        Box(55, car.place, {-0.9f, front < 0 ? -1.7f : 1.0f, 0.3f}, {0.9f, front < 0 ? -1.0f : 1.7f, 1.2f}, {0.4f, 0.4f, 0.45f, 1}, g_flat);
+        Box(55, car.place, {-0.9f, front < 0 ? -1.0f : -2.0f, 0.3f}, {0.9f, front < 0 ? 2.0f : 1.0f, 1.7f}, {0.4f, 0.4f, 0.45f, 1}, g_flat);
+    }
 
     const Vec kTuft = {-6.2f, 9.0f, -1.6f};
     void World(uint64_t pass) {
@@ -559,8 +562,8 @@ namespace {
         Box(53 | kSkinning | pass, g_corpse.place, {0.7f, -0.15f, 0.0f}, {1.0f, 0.15f, 0.3f}, {0.4f, 0.25f, 0.2f, 1}, g_flat);
         Box(53 | kSkinning | pass, g_beast.place, {-1.0f, -0.4f, 0.6f}, {1.0f, 0.4f, 1.6f}, {0.4f, 0.3f, 0.2f, 1}, g_flat);
         Box(1 | kSkinning | pass, g_bird.place, {-0.15f, -0.15f, 0.0f}, {0.15f, 0.15f, 0.3f}, {0.6f, 0.6f, 0.6f, 1}, g_flat);
-        Car(g_facing);
-        Car(g_leaving);
+        Car(g_facing, -1.0f);
+        Car(g_leaving, 1.0f);
         g_device->SetRenderState(D3DRS_ALPHATESTENABLE, TRUE);
         g_device->SetRenderState(D3DRS_ZFUNC, pass != 0 ? D3DCMP_LESSEQUAL : D3DCMP_EQUAL);
         Box(49 | Bit(29) | pass, FromEye(kTuft.x, kTuft.y, kTuft.z), {-0.8f, 0.0f, 0.0f}, {0.8f, 0.001f, 1.6f}, {0.2f, 0.4f, 0.1f, 1}, g_leaf);
@@ -766,8 +769,10 @@ namespace {
         Expect("below the water", picture.At(Beside(g_wading, 0, -0.15f, 0.1f)), 0.2f, 0.35f);
         Expect("water", picture.At(FromEye(-5.0f, 18.0f, -1.2f)), 0.2f, 0.35f);
         Expect("a leaf", picture.At(FromEye(kTuft.x - 0.8f + 1.6f / 12.0f * 5, kTuft.y, kTuft.z + 1.6f / 12.0f * 7)), 0.27f, 0.42f);
-        Expect("an engine facing", picture.At(Beside(g_facing, 0, -2.0f, 0.9f)), 0.6f, 1.0f);
-        Expect("the same car's far end", picture.At(Beside(g_facing, 0.6f, 1.9f, 1.5f)), 0.28f, 0.52f);
+        Expect("an engine facing", picture.At(Beside(g_facing, 0, -1.7f, 1.0f)), 0.6f, 1.0f);
+        Expect("the bonnet's corner", picture.At(Beside(g_facing, 0.8f, -1.7f, 0.5f)), 0.28f, 0.52f);
+        // Nearer to where it smokes than the bonnet, and cold: the heat goes by what lies between and not by the picture.
+        Expect("the cabin behind the bonnet", picture.At(Beside(g_facing, 0, -1.0f, 1.35f)), 0.28f, 0.52f);
         Expect("an engine behind its car", picture.At(Beside(g_leaving, 0, -2.0f, 0.9f)), 0.28f, 0.52f);
         Expect("its exhaust", picture.At(Beside(g_leaving, 0.6f, -2.0f, 0.4f)), 0.8f, 1.0f);
         Expect("a barrel after 30 rounds", picture.At(Beside(g_gunThing, 0, 0.5f, 0.02f)), 0.6f, 1.0f);
@@ -817,7 +822,7 @@ namespace {
             const auto engine = [&](const char* what, float least, float most) {
                 Wait(0.1f, true);
                 Frame(main, reflection, scope, late);
-                Expect(what, Read(nullptr).At(Beside(g_facing, 0, -2.0f, 0.9f)), least, most);
+                Expect(what, Read(nullptr).At(Beside(g_facing, 0, -1.7f, 1.0f)), least, most);
             };
             Field<uint8_t>(g_facing.component, 0x100) = 0;
             Wait(1500.0f, false);
@@ -958,9 +963,9 @@ int main(int argc, char** argv) {
     g_bird.Put(FromEye(0.15f, 8.0f, -1.6f));
     g_facing.Put(FromEye(6.0f, 14.0f, -1.6f));
     g_facing.Bone(0, "Chassis", {});
-    g_facing.Bone(1, "EngineSmoke", {0.0f, -1.7f, 1.0f});
+    g_facing.Bone(1, "EngineSmoke", {0.0f, -1.1f, 1.2f});
     g_leaving.Put(FromEye(9.5f, 16.0f, -1.6f));
-    g_leaving.Bone(0, "EngineSmoke", {0.0f, 1.7f, 1.0f});
+    g_leaving.Bone(0, "EngineSmoke", {0.0f, 1.1f, 1.2f});
     g_leaving.Bone(1, "Exhaust", {0.6f, -2.0f, 0.4f});
     g_gunThing.Put(FromEye(0.25f, 0.7f, -0.2f));
     g_gunThing.Bone(0, "FX_CASING", {});

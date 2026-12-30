@@ -37,6 +37,7 @@ namespace {
         float radius, heat;
         Vec owner;
         float reach;
+        Vec inward = {}; // the way in which it reaches less far: 1 + its length squared times
     };
     struct Body {
         Vec place;
@@ -374,14 +375,29 @@ namespace {
                        {FCSE::Crc32("Exhaust01"), false}, {FCSE::Crc32("Exhaust02"), false}};
         const uint8_t* bones = Field<const uint8_t*>(graphic, kBones);
         const int32_t count = bones != nullptr ? Field<int32_t>(graphic, kBoneCount) : 0;
+        const float* matrix = &Field<float>(graphic, kGraphicMatrix);
+        const Vec middle = PlaceIn(matrix);
         int found = 0;
         for (int32_t i = 0; i < count; i++) {
             for (const auto& [bone, engine] : kPlaces) {
                 Vec place;
                 if (Field<uint32_t>(bones, i * kBoneSize) == bone && BonePlace(graphic, i, place)) {
                     found++;
-                    spots.push_back({place, place, engine ? 0.7f : 0.16f, engine ? 0.8f * vehicle.engine : vehicle.exhaust,
-                                     Field<Vec>(entity, kEntityPlace), 5.0f});
+                    const Vec owner = Field<Vec>(entity, kEntityPlace);
+                    if (!engine) {
+                        spots.push_back({place, place, 0.16f, vehicle.exhaust, owner, 5.0f});
+                        continue;
+                    }
+                    // It smokes where the bonnet meets the cabin: the engine is farther from the vehicle's middle and lower, and a
+                    // wall keeps its heat from the dashboard.
+                    const Vec from = {place.x - middle.x, place.y - middle.y, place.z - middle.z};
+                    const float* up = matrix + 8;
+                    const float height = from.x * up[0] + from.y * up[1] + from.z * up[2];
+                    Vec out = {from.x - height * up[0], from.y - height * up[1], from.z - height * up[2]};
+                    const float length = (std::max)(Distance(out, {}), 0.01f);
+                    out = {out.x / length, out.y / length, out.z / length};
+                    place = {place.x + 0.4f * out.x - 0.15f * up[0], place.y + 0.4f * out.y - 0.15f * up[1], place.z + 0.4f * out.z - 0.15f * up[2]};
+                    spots.push_back({place, place, 0.6f, 0.8f * vehicle.engine, owner, 5.0f, {-1.3f * out.x, -1.3f * out.y, -1.3f * out.z}});
                 }
             }
         }
@@ -993,48 +1009,69 @@ namespace {
         }
     }
 
-    // Over the draw just issued, whose surfaces near the spot take its heat; none where the spot is behind the eye.
-    void DrawSpot(IDirect3DDevice9* device, const Draw& draw, const Spot& spot) {
-        const float* registers = &g_constants[draw.constants];
-        const auto row = [&](size_t i) { return registers + 4 * i; };
-        const float* depth = row(kViewProjection + 2);
-        const float* ahead = row(kViewProjection + 3);
-        const float scale = std::hypot(row(kViewProjection + 1)[0], row(kViewProjection + 1)[1], row(kViewProjection + 1)[2]);
-        const auto dot = [](const float* a, const Vec& b) { return a[0] * b.x + a[1] * b.y + a[2] * b.z + a[3]; };
-        float ends[4], radii[2], w[2];
-        const Vec* points[] = {&spot.from, &spot.to};
-        for (int i = 0; i < 2; i++) {
-            const float* camera = row(kCamera);
-            const float* part = row(kCameraFraction);
-            const Vec from = {points[i]->x - camera[0] - part[0], points[i]->y - camera[1] - part[1],
-                              points[i]->z - camera[2] - part[2]};
-            w[i] = dot(ahead, from);
-            if (!(w[i] > 0.02f)) {
-                return;
+    // How a draw's registers have the eye see: its three ways, by rows with each one's scale, and its place.
+    struct Eye {
+        const float* rows[3];
+        float size[3];
+        float a, b; // clip space's z is a * the distance ahead + b
+        const float *camera, *part;
+        explicit Eye(const Draw& draw) {
+            const auto row = [&](size_t i) { return &g_constants[draw.constants + 4 * i]; };
+            const float* depth = row(kViewProjection + 2);
+            for (size_t i = 0; i < 3; i++) {
+                rows[i] = row(kViewProjection + (i < 2 ? i : 3));
+                size[i] = std::hypot(rows[i][0], rows[i][1], rows[i][2]);
             }
-            const float width = static_cast<float>(draw.viewport.Width), height = static_cast<float>(draw.viewport.Height);
-            ends[2 * i] = static_cast<float>(draw.viewport.X) + (0.5f + 0.5f * dot(row(kViewProjection), from) / w[i]) * width;
-            ends[2 * i + 1] = static_cast<float>(draw.viewport.Y) + (0.5f - 0.5f * dot(row(kViewProjection + 1), from) / w[i]) * height;
-            radii[i] = spot.radius * scale / w[i] * 0.5f * height;
+            a = (depth[0] * rows[2][0] + depth[1] * rows[2][1] + depth[2] * rows[2][2]) / (size[2] * size[2]);
+            b = depth[3] - a * rows[2][3];
+            camera = row(kCamera);
+            part = row(kCameraFraction);
         }
-        // Clip space's z is a * w + b, so a distance ahead can be put as a plane through all four of its coordinates.
-        const float a = (depth[0] * ahead[0] + depth[1] * ahead[1] + depth[2] * ahead[2]) /
-                        (ahead[0] * ahead[0] + ahead[1] * ahead[1] + ahead[2] * ahead[2]);
-        const float b = depth[3];
-        if (!(std::fabs(b) > 1e-6f)) {
-            return;
+        // Metres to the right, up and ahead: of a way, and of a place in the world.
+        void Way(const Vec& way, float (&out)[3]) const {
+            for (int k = 0; k < 3; k++) {
+                out[k] = (rows[k][0] * way.x + rows[k][1] * way.y + rows[k][2] * way.z) / size[k];
+            }
         }
-        const float reach = 1.5f * spot.radius;
-        const float nearest = (std::min)(w[0], w[1]) - reach, farthest = (std::max)(w[0], w[1]) + reach;
-        const float planes[2][4] = {{0.0f, 0.0f, -nearest / b, 1.0f + nearest * a / b},
-                                    {0.0f, 0.0f, farthest / b, -1.0f - farthest * a / b}};
-        device->SetClipPlane(0, planes[0]);
-        device->SetClipPlane(1, planes[1]);
-        const float constants[2][4] = {{ends[0], ends[1], ends[2], ends[3]}, {radii[0], radii[1], spot.heat * Through(w[0], g_seen.weather), g_seen.levels.ground}};
-        device->SetPixelShaderConstantF(0, constants[0], 2);
+        void See(const Vec& place, float (&out)[3]) const {
+            Way({place.x - camera[0] - part[0], place.y - camera[1] - part[1], place.z - camera[2] - part[2]}, out);
+            for (int k = 0; k < 3; k++) {
+                out[k] += rows[k][3] / size[k];
+            }
+        }
+        // What the shaders are told of it to find the place before the eye of a pixel of that viewport.
+        void Describe(const D3DVIEWPORT9& viewport, float (&constants)[2][4]) const {
+            const float width = static_cast<float>(viewport.Width), height = static_cast<float>(viewport.Height);
+            const float told[2][4] = {{2.0f / width, -2.0f / height, -1.0f - 2.0f * static_cast<float>(viewport.X) / width,
+                                       1.0f + 2.0f * static_cast<float>(viewport.Y) / height},
+                                      {a, b, 1.0f / size[0], 1.0f / size[1]}};
+            std::copy_n(told[0], 8, constants[0]);
+        }
+    };
+
+    // Over the draw just issued, whose surfaces near the spot take its heat, as far off as g_near has them.
+    void DrawSpot(IDirect3DDevice9* device, const Draw& draw, const Spot& spot) {
+        const Eye eye(draw);
+        float constants[6][4] = {};
+        float from[3], to[3], inward[3];
+        eye.Describe(draw.viewport, reinterpret_cast<float(&)[2][4]>(constants));
+        eye.See(spot.from, from);
+        eye.See(spot.to, to);
+        eye.Way(spot.inward, inward);
+        for (int k = 0; k < 3; k++) {
+            constants[2][k] = from[k];
+            constants[3][k] = to[k];
+            constants[4][k] = inward[k];
+        }
+        constants[2][3] = spot.radius;
+        constants[3][3] = spot.heat * Through(std::hypot(from[0], from[1], from[2]), g_seen.weather);
+        constants[4][3] = g_seen.levels.ground;
+        constants[5][0] = 1.0f / static_cast<float>(g_main.shape.Width);
+        constants[5][1] = 1.0f / static_cast<float>(g_main.shape.Height);
+        device->SetPixelShaderConstantF(0, constants[0], std::size(constants));
         Issue(device, draw);
         static bool said = false;
-        Once(said, "heat: the first hot spot is drawn, %.1f m ahead", static_cast<double>(w[0]));
+        Once(said, "heat: the first hot spot is drawn, %.1f m ahead", static_cast<double>(from[2]));
     }
 
     // How warm a body still is, by the nearest of the dead.
@@ -1100,43 +1137,54 @@ namespace {
 
     // What the shader is told of the first person's view, by one of its draws: its shape, and where the barrel's heat is.
     void DescribeNear(const Draw& draw, const Spot* hottest) {
-        const float* registers = &g_constants[draw.constants];
-        const auto row = [&](size_t i) { return registers + 4 * i; };
-        const float* rows[] = {row(kViewProjection), row(kViewProjection + 1), row(kViewProjection + 3)};
-        const float* depth = row(kViewProjection + 2);
-        float size[3];
-        for (int i = 0; i < 3; i++) {
-            size[i] = std::hypot(rows[i][0], rows[i][1], rows[i][2]);
-        }
-        // Clip space's z is a * w + b.
-        const float a = (depth[0] * rows[2][0] + depth[1] * rows[2][1] + depth[2] * rows[2][2]) / (size[2] * size[2]);
-        const float b = depth[3] - a * rows[2][3];
-        const float width = static_cast<float>(draw.viewport.Width), height = static_cast<float>(draw.viewport.Height);
-        float constants[6][4] = {
-            {2.0f / width, -2.0f / height, -1.0f - 2.0f * static_cast<float>(draw.viewport.X) / width,
-             1.0f + 2.0f * static_cast<float>(draw.viewport.Y) / height},
-            {a, b, 1.0f / size[0], 1.0f / size[1]},
-            {rows[0][2] / size[0], rows[1][2] / size[1], rows[2][2] / size[2], 0.0f},
-            {0.0f, 0.0f, 0.0f, 1.0f},
-            {0.0f, 0.0f, 1.0f, 0.0f},
-            {static_cast<float>(g_main.shape.Width), static_cast<float>(g_main.shape.Height), (std::max)(1.0f, std::round(height / 700.0f)), 1.0f}};
+        const Eye eye(draw);
+        float constants[6][4] = {{}, {}, {}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 1.0f, 0.0f},
+                                 {static_cast<float>(g_main.shape.Width), static_cast<float>(g_main.shape.Height),
+                                  (std::max)(1.0f, std::round(static_cast<float>(draw.viewport.Height) / 700.0f)), 1.0f}};
+        eye.Describe(draw.viewport, reinterpret_cast<float(&)[2][4]>(constants));
+        eye.Way({0.0f, 0.0f, 1.0f}, reinterpret_cast<float(&)[3]>(constants[2]));
         if (hottest != nullptr) {
-            const Vec* ends[] = {&hottest->from, &hottest->to};
-            for (int i = 0; i < 2; i++) {
-                const float* camera = row(kCamera);
-                const float* part = row(kCameraFraction);
-                const Vec at = {ends[i]->x - camera[0] - part[0], ends[i]->y - camera[1] - part[1], ends[i]->z - camera[2] - part[2]};
-                for (int k = 0; k < 3; k++) {
-                    constants[3 + i][k] = (rows[k][0] * at.x + rows[k][1] * at.y + rows[k][2] * at.z + rows[k][3]) / size[k];
-                }
-            }
+            eye.See(hottest->from, reinterpret_cast<float(&)[3]>(constants[3]));
+            eye.See(hottest->to, reinterpret_cast<float(&)[3]>(constants[4]));
             constants[3][3] = 0.6f * hottest->radius;
             constants[4][3] = hottest->heat;
         }
         std::copy_n(constants[0], std::size(constants) * 4, g_heldView[0]);
     }
 
-    // Lays all that is in the first person's hands by itself: its depth at the depth's full reach, and what heat each thing has.
+    // Draws to g_mask against g_near, which nothing is in yet: neither is the scene's. False where the card has none.
+    template <class Fn>
+    bool Aside(IDirect3DDevice9* device, Fn draw) {
+        Ref<IDirect3DSurface9> target, scene, own, mask;
+        if (g_near == nullptr || FAILED(device->GetRenderTarget(0, target.Out())) || FAILED(device->GetDepthStencilSurface(scene.Out())) ||
+            FAILED(g_near->GetSurfaceLevel(0, own.Out())) || FAILED(g_mask->GetSurfaceLevel(0, mask.Out()))) {
+            return false;
+        }
+        device->SetTexture(1, nullptr);
+        device->SetDepthStencilSurface(nullptr);
+        device->SetRenderTarget(0, mask);
+        device->SetDepthStencilSurface(own);
+        device->Clear(0, nullptr, D3DCLEAR_ZBUFFER, 0, 1.0f, 0);
+        device->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
+        draw();
+        device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+        device->SetDepthStencilSurface(nullptr);
+        device->SetRenderTarget(0, target);
+        device->SetDepthStencilSurface(scene);
+        return true;
+    }
+
+    // As SetDraw, for Aside: at the depth's full reach.
+    void SetAside(IDirect3DDevice9* device, const Draw& draw) {
+        SetDraw(device, draw);
+        D3DVIEWPORT9 whole = draw.viewport;
+        whole.MinZ = 0.0f;
+        whole.MaxZ = 1.0f;
+        device->SetViewport(&whole);
+        device->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+    }
+
+    // Lays all that is in the first person's hands by itself: its depth, and what heat each thing has.
     void LayNear(IDirect3DDevice9* device) {
         const Draw* told = nullptr;
         const Spot* hottest = nullptr;
@@ -1152,41 +1200,67 @@ namespace {
                 }
             }
         }
-        Ref<IDirect3DSurface9> target, scene, own, mask;
-        if (told == nullptr || g_near == nullptr || FAILED(device->GetRenderTarget(0, target.Out())) ||
-            FAILED(device->GetDepthStencilSurface(scene.Out())) || FAILED(g_near->GetSurfaceLevel(0, own.Out())) ||
-            FAILED(g_mask->GetSurfaceLevel(0, mask.Out()))) {
+        if (told == nullptr) {
             return;
         }
         DescribeNear(*told, hottest);
-        device->SetDepthStencilSurface(nullptr);
-        device->SetRenderTarget(0, mask);
-        device->SetDepthStencilSurface(own);
-        device->Clear(0, nullptr, D3DCLEAR_ZBUFFER, 0, 1.0f, 0);
-        device->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
+        g_held = Aside(device, [&] {
+            for (const Draw& draw : g_draws) {
+                if (draw.first && draw.depth == g_main.depth) {
+                    const Kind kind = Resolved(draw);
+                    const auto [level, over] = LevelOf(draw, kind);
+                    SetAside(device, draw);
+                    SetHeat(device, g_main, level, 0.0f, over, kind == Kind::Thing && hottest != nullptr && OnSpot(draw, *hottest));
+                    Issue(device, draw);
+                }
+            }
+        });
+    }
+
+    // The heat of what is on a hot spot, over that of what it is made of.
+    void DrawSpots(IDirect3DDevice9* device, const Canvas& canvas) {
+        std::vector<const Draw*> hot;
         for (const Draw& draw : g_draws) {
-            if (draw.first && draw.depth == g_main.depth) {
-                const Kind kind = Resolved(draw);
-                const auto [level, over] = LevelOf(draw, kind);
-                SetDraw(device, draw);
-                D3DVIEWPORT9 whole = draw.viewport;
-                whole.MinZ = 0.0f;
-                whole.MaxZ = 1.0f;
-                device->SetViewport(&whole);
-                device->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
-                SetHeat(device, g_main, level, 0.0f, over, kind == Kind::Thing && hottest != nullptr && OnSpot(draw, *hottest));
-                Issue(device, draw);
+            if (draw.depth == canvas.depth && !draw.first && draw.placed && NearSpot(draw.place) && Resolved(draw) == Kind::Thing) {
+                hot.push_back(&draw);
             }
         }
-        device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
-        device->SetDepthStencilSurface(nullptr);
-        device->SetRenderTarget(0, target);
-        device->SetDepthStencilSurface(scene);
-        g_held = true;
+        const bool laid = !hot.empty() && Aside(device, [&] {
+            device->SetRenderState(D3DRS_COLORWRITEENABLE, 0);
+            for (const Draw* draw : hot) {
+                SetAside(device, *draw);
+                SetHeat(device, canvas, 0.0f, 0.0f);
+                Issue(device, *draw);
+            }
+        });
+        if (!laid) {
+            return;
+        }
+        device->SetTexture(1, g_near);
+        for (const D3DSAMPLERSTATETYPE filter : {D3DSAMP_MINFILTER, D3DSAMP_MAGFILTER}) {
+            device->SetSamplerState(1, filter, D3DTEXF_POINT);
+        }
+        device->SetSamplerState(1, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
+        device->SetPixelShader(g_spotShader);
+        device->SetRenderState(D3DRS_COLORWRITEENABLE, 0x7);
+        device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+        for (const Draw* draw : hot) {
+            SetDraw(device, *draw);
+            for (const Spot& spot : g_seen.spots) {
+                if (OnSpot(*draw, spot)) {
+                    DrawSpot(device, *draw, spot);
+                }
+            }
+        }
+        device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+        device->SetTexture(1, nullptr);
     }
 
     // Draws what was kept of the view over its heat, and lets go of it.
     void Replay(IDirect3DDevice9* device, const Canvas& canvas, int (&drawn)[kKinds], int& placed, int& first) {
+        if (!g_held) {
+            DrawSpots(device, canvas);
+        }
         if (&canvas == &g_main) {
             LayNear(device);
         }
@@ -1200,26 +1274,13 @@ namespace {
                 drawn[static_cast<int>(kind)]++;
                 placed += draw.placed;
                 first += draw.first;
-                if (draw.first && g_held) {
+                if (kind == Kind::Thing || (draw.first && g_held)) {
                     continue;
                 }
+                const auto [level, over] = LevelOf(draw, kind);
                 SetDraw(device, draw);
-                if (kind != Kind::Thing) {
-                    const auto [level, over] = LevelOf(draw, kind);
-                    SetHeat(device, canvas, level, kind == Kind::Water ? 0.02f : 0.05f, over);
-                    Issue(device, draw);
-                    continue;
-                }
-                device->SetPixelShader(g_spotShader);
-                device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
-                device->SetRenderState(D3DRS_CLIPPLANEENABLE, D3DCLIPPLANE0 | D3DCLIPPLANE1);
-                for (const Spot& spot : g_seen.spots) {
-                    if (OnSpot(draw, spot)) {
-                        DrawSpot(device, draw, spot);
-                    }
-                }
-                device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
-                device->SetRenderState(D3DRS_CLIPPLANEENABLE, 0);
+                SetHeat(device, canvas, level, kind == Kind::Water ? 0.02f : 0.05f, over);
+                Issue(device, draw);
             }
         }
         std::erase_if(g_draws, [&](const Draw& draw) { return draw.depth == canvas.depth; });
