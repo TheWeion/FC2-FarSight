@@ -758,6 +758,29 @@ namespace {
         return depth == nullptr ? nullptr : depth == g_main.depth ? &g_main : depth == g_around.depth ? &g_around : nullptr;
     }
 
+    // Whether the game shows what it draws. Flat sheets as big as a hill, which its own picture never has, covered the sky here: it also
+    // draws only to learn what is in sight, or into pictures of its own. A puff is always drawn by index, in colour, into the scene.
+    bool Shows(IDirect3DDevice9* device, const Canvas& canvas, bool indexed) {
+        Ref<IDirect3DSurface9> target;
+        D3DSURFACE_DESC shape = {};
+        D3DVIEWPORT9 viewport = {};
+        device->GetRenderTarget(0, target.Out());
+        device->GetViewport(&viewport);
+        const char* why = !indexed                                                  ? "it is not drawn as puffs are"
+                          : viewport.MinZ >= kSkyNearest                            ? "it is as far as the sky"
+                          : (State(device, D3DRS_COLORWRITEENABLE) & 7) == 0        ? "it has no colour"
+                          : target == nullptr || FAILED(target->GetDesc(&shape)) || shape.Width != canvas.shape.Width ||
+                                  shape.Height != canvas.shape.Height || shape.Format != canvas.shape.Format ? "it goes into another picture"
+                                                                                                             : nullptr;
+        static const char* said[4] = {};
+        if (const auto free = std::find_if(std::begin(said), std::end(said), [&](const char* one) { return one == why || one == nullptr; });
+            why != nullptr && free != std::end(said) && *free == nullptr) {
+            *free = why;
+            FCSE::Logf("heat: passed over what has a particle's shader, as %s", why);
+        }
+        return why == nullptr;
+    }
+
     bool IsFall(IDirect3DDevice9* device) {
         for (DWORD i = 0; i < 8; i++) {
             Ref<IDirect3DBaseTexture9> texture;
@@ -906,8 +929,17 @@ namespace {
                                     : State(device, D3DRS_DESTBLEND) != D3DBLEND_INVSRCALPHA ? Cloud::None
                                                                                              : CloudOf(device);
                 Canvas* canvas = cloud != Cloud::None ? CanvasOf(WorldDepth(device)) : nullptr;
-                if (canvas != nullptr && g_glows++ < kMostGlows) {
+                if (canvas != nullptr && Shows(device, *canvas, indexed) && g_glows++ < kMostGlows) {
                     AddParticle(device, *canvas, cloud, again);
+                    // Should something still lie over the sky that is not there, this tells what.
+                    static uint64_t said[12] = {};
+                    const auto free = std::find_if(std::begin(said), std::end(said), [&](uint64_t one) { return one == permutation || one == 0; });
+                    if (cloud != Cloud::Flame && free != std::end(said) && *free == 0) {
+                        *free = permutation;
+                        FCSE::Logf("heat: %s by shader %08X%08X, %u triangles, blended %u to %u", cloud == Cloud::Smoke ? "smoke" : "falling water",
+                                   static_cast<unsigned>(permutation >> 32), static_cast<unsigned>(permutation), static_cast<unsigned>(count),
+                                   static_cast<unsigned>(State(device, D3DRS_SRCBLEND)), static_cast<unsigned>(State(device, D3DRS_DESTBLEND)));
+                    }
                 }
             }
             return;

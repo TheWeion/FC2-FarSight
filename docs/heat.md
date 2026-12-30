@@ -19,6 +19,8 @@ Only while a thermal picture is wanted:
    in a frame, which an explosion near by would pass.
    **Falling water** and **smoke** are particles too, blended by their alpha. Drawn again they only take from the heat's alpha, as much as
    they cover. At the pass's end, or when one follows the other, the water's level is laid over by that, or the smoke's added.
+   Only what the game shows counts: drawn by index, in colour, nearer than the sky and into the scene. In 0.2.0-test9 flat sheets whose
+   sides were upright in the world lay over the sky, which the game's own picture did not have. What drew them is not known.
 5. **Put together.** `Heat::Texture()` lays the first person's arms and gun over the world's heat, and fits a scope's lens to it.
 
 | Kind | Known by | Level, night to day |
@@ -142,6 +144,8 @@ Each has a line in `bin\fcse.log`, written once:
 | `a frame of N skin, N clothing, ...; N know their place, N in first person, ...` | the permutations and transforms read right. No line with skin while a man is in sight refutes the first, `0 know their place` the second |
 | `the first falling water is drawn` | its textures are found in memory, and in a particle's draw |
 | `the first smoke is drawn` | a system's emitters are found by its name, and in a particle's draw |
+| `smoke by shader S, N triangles, blended A to B` | what else is taken for smoke or falling water, each kind of draw once |
+| `passed over what has a particle's shader, as ...` | something the game does not show was kept out |
 | `the first engine smokes, and is hot` | the smoke's switch is hooked |
 | `the first flame or flash is drawn` | fire is an additive particle, after the sky |
 | `the first death, of a soldier` / `an animal` | health is read right |

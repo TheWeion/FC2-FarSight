@@ -555,7 +555,11 @@ namespace {
         g_device->SetStreamSource(0, g_box, 0, 20);
         g_device->SetIndices(g_boxIndices);
         const std::vector<DWORD> before = Snapshot();
-        reinterpret_cast<DrawIndexedFn>(g_detours.at(0x423AF0))(g_wrapper, nullptr, 0, 0, 0, 24, 0, triangles);
+        if (triangles != 0) {
+            reinterpret_cast<DrawIndexedFn>(g_detours.at(0x423AF0))(g_wrapper, nullptr, 0, 0, 0, 24, 0, triangles);
+        } else {
+            reinterpret_cast<DrawFn>(g_detours.at(0x423A70))(g_wrapper, nullptr, 2, 0, 22);
+        }
         assert(Snapshot() == before);
         // What was kept must not depend on what comes after.
         const float junk[60][4] = {};
@@ -697,6 +701,27 @@ namespace {
                 Box(57, FromEye(x, 12.0f, 4.0f), {-0.5f, 0.0f, -0.6f}, {0.5f, 0.001f, 0.6f}, {0.1f, 0.1f, 0.1f, 0.5f}, g_flat);
             }
             Box(57, FromEye(2.6f, 5.0f, -1.3f), {-0.3f, 0.0f, -0.2f}, {0.3f, 0.001f, 0.2f}, {0.1f, 0.1f, 0.1f, 0.9f}, g_flat);
+            // With the smoke's shader and all, what the game never shows: without colour, not as puffs are drawn, or into another picture.
+            const auto unseen = [](float x, uint32_t triangles) {
+                Box(57, FromEye(x, 12.0f, 4.0f), {-0.2f, 0.0f, -0.6f}, {0.2f, 0.001f, 0.6f}, {0.1f, 0.1f, 0.1f, 0.5f}, g_flat, triangles);
+            };
+            g_device->SetRenderState(D3DRS_COLORWRITEENABLE, 0);
+            unseen(-1.8f, 12);
+            g_device->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
+            unseen(-1.2f, 0);
+            D3DVIEWPORT9 viewport;
+            g_device->GetViewport(&viewport);
+            D3DVIEWPORT9 sky = viewport;
+            sky.MinZ = 0.999f;
+            g_device->SetViewport(&sky);
+            unseen(0.0f, 12);
+            g_device->SetRenderTarget(0, late.colour);
+            g_device->SetViewport(&viewport);
+            if (view == &main) {
+                unseen(-0.6f, 12);
+            }
+            g_device->SetRenderTarget(0, view->colour);
+            g_device->SetViewport(&viewport);
             g_emitting = nullptr;
             g_device->SetTexture(3, nullptr);
             g_device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
@@ -830,6 +855,10 @@ namespace {
         Expect("dust before the sky", picture.At(FromEye(4.6f, 12.0f, 4.0f)), 0.0f, 0.12f);
         // Its boxes have two faces, each of which lets half through.
         Expect("smoke before the sky", picture.At(FromEye(-3.2f, 12.0f, 4.0f)), 0.33f, 0.45f);
+        Expect("a box without colour", picture.At(FromEye(-1.8f, 12.0f, 4.0f)), 0.0f, 0.12f);
+        Expect("a box not drawn as puffs are", picture.At(FromEye(-1.2f, 12.0f, 4.0f)), 0.0f, 0.12f);
+        Expect("a box as far as the sky", picture.At(FromEye(0.0f, 12.0f, 4.0f)), 0.0f, 0.12f);
+        Expect("a box in another picture", picture.At(FromEye(-0.6f, 12.0f, 4.0f)), 0.0f, 0.12f);
         Expect("smoke before the ground", picture.At(FromEye(2.6f, 5.0f, -1.3f)), 0.75f, 0.95f);
         Expect("a fall's spray", picture.At(FromEye(-4.05f, 12.0f, 4.0f)), 0.17f, 0.3f);
         Expect("smoke before the spray", picture.At(FromEye(-4.55f, 12.0f, 4.0f)), 0.45f, 0.62f);
