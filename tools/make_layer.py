@@ -40,6 +40,7 @@ WORN = ["band", "optic"]
 CRATE_ID = FIRST_ENTITY_ID + len(DEVICES) + len(SCOPE_MODULES) + len(DEVICES) * len(WORN)
 # What changes the picture on a pair that has more than one, and the piece of housing it is on, which its wearer sees.
 SWITCHES = [(model, part) for model in ("thermal160", "thermal320", "psq20") for part in ("switch", "mount")]
+KNOBS = [(model, part) for model in ("pnv57e", "pvs5", "pvs7", "pvs15") for part in ("switch", "mount")]
 # What src/scope_model.cpp makes on the gun, by module.
 ON_THE_GUN = ["ScopeModuleNV", "ScopeModuleThermal"]
 SIGHTS_ON_THE_GUN = ["ThermalSightNato", "ThermalSightSoviet"]
@@ -337,7 +338,7 @@ def archetypes(game):
             return path.with_suffix(".xml").read_text(encoding="utf-8")
 
         text = library("entitylibrary")
-        for entity_id in range(FIRST_ENTITY_ID, CRATE_ID + 1 + len(DEVICES) + len(SIGHTS) + len(SWITCHES) + len(on_the_gun)):
+        for entity_id in range(FIRST_ENTITY_ID, CRATE_ID + 1 + len(DEVICES) + len(SIGHTS) + len(SWITCHES) + len(on_the_gun) + len(KNOBS)):
             assert '"disEntityId" type="Int64">%d<' % entity_id not in text
 
         def retail(name, text=text):
@@ -359,7 +360,8 @@ def archetypes(game):
                 text = held(plain, game, first + index, name, model)
                 write(MODULES / folder / "NightVision" / (name + ".xml"), parted(text, model) if rows is SIGHTS else text)
         worn = [(model, part) for model, _, _ in DEVICES for part in WORN]
-        for first, pieces in ((first_module + len(SCOPE_MODULES), worn), (first_sight + len(SIGHTS), SWITCHES)):
+        for first, pieces in ((first_module + len(SCOPE_MODULES), worn), (first_sight + len(SIGHTS), SWITCHES),
+                              (first_sight + len(SIGHTS) + len(SWITCHES) + len(on_the_gun), KNOBS)):
             for index, (model, part) in enumerate(pieces):
                 name = "Worn_%s_%s" % (model, part)
                 write(GOGGLES / folder / "NightVision" / (name + ".xml"), held(plain, game, first + index, name, model, "_" + part))

@@ -99,11 +99,13 @@ namespace {
     struct Key {
         int code;
         bool down = false;
+        int scale = 1; // of the way it stands for, by whether Shift was down as it went down
         // Whether it went down since last asked.
         bool Pressed(bool front) {
             const bool now = front && (GetAsyncKeyState(code) & 0x8000) != 0;
             const bool pressed = now && !down;
             down = now;
+            scale = !pressed ? scale : (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0 ? kBright : 1;
             return pressed;
         }
     };
@@ -161,14 +163,14 @@ NightVision::Keys NightVision::Input::Read(bool picking, bool reaching) {
         return keys;
     }
     keys.goggles = g_goggles.down;
-    keys.palette = next ? 1 : previous ? -1 : 0;
-    keys.holding = g_next.down ? 1 : g_previous.down ? -1 : 0;
-    keys.sightMode = sightNext ? 1 : sightPrevious ? -1 : 0;
-    keys.sightHolding = g_sightNext.down ? 1 : g_sightPrevious.down ? -1 : 0;
+    keys.palette = next ? g_next.scale : previous ? -g_previous.scale : 0;
+    keys.holding = g_next.down ? g_next.scale : g_previous.down ? -g_previous.scale : 0;
+    keys.sightMode = sightNext ? g_sightNext.scale : sightPrevious ? -g_sightPrevious.scale : 0;
+    keys.sightHolding = g_sightNext.down ? g_sightNext.scale : g_sightPrevious.down ? -g_sightPrevious.scale : 0;
     keys.drop = drop;
     // The mode keys move the picker too, for hands that have no wheel.
-    const int steps = g_steps;
-    keys.step = steps != 0 ? (steps > 0 ? 1 : -1) : (picking ? keys.palette : 0);
+    const int steps = g_steps, step = steps != 0 ? steps : picking ? keys.palette : 0;
+    keys.step = (step > 0) - (step < 0);
     g_steps -= steps != 0 ? keys.step : 0;
     return keys;
 }

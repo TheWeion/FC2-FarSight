@@ -62,9 +62,7 @@ namespace {
         Motion motion = {argv[4][0] == 'g' ? Held::Gun : argv[4][0] == 'p' ? Held::Paper : argv[4][0] == 's' ? Held::Sight : Held::Wheel, number(6), number(7),
                          control.knob, {at[0], at[1], at[2]}, number(8), number(9)};
         motion.loose = sight && argc > 10 && argv[10][0] == 'l';
-        if (own) {
-            motion.turned = {control.turned[0], control.turned[1], control.turned[2]};
-        }
+        motion.turned = sight ? Vec{control.turned[0], control.turned[1], control.turned[2]} : NightVision::Worn::Lying(control, own);
         motion.manner = NightVision::HandlingOf(device).manner;
         motion.latched = number(12);
         motion.seated = number(13);

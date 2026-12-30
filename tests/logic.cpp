@@ -47,9 +47,11 @@ static void CheckSight() {
         assert(Work(c, 2.0f, {.sight = module, .sightMode = 1, .sightHolding = 1}, true) >= 4);
         assert(Work(c, 2.0f, {.sight = module}) <= 1 && c.reach == 0.0f && !c.Wanted());
     }
-    // A tube's gain has an end either way, at which a key does nothing and one held stops.
+    // With Shift it is the brightness, which has an end either way, at which a key does nothing and one held stops. A tube has no other mode.
     SightControls tube;
-    const Keys more{.sight = Module::NightVision, .sightMode = 1, .sightHolding = 1}, less{.sight = Module::NightVision, .sightMode = -1, .sightHolding = -1};
+    const Keys more{.sight = Module::NightVision, .sightMode = kBright, .sightHolding = kBright};
+    const Keys less{.sight = Module::NightVision, .sightMode = -kBright, .sightHolding = -kBright};
+    assert(Work(tube, 2.0f, {.sight = Module::NightVision, .sightMode = 1, .sightHolding = 1}, true) == 0 && tube.gain == 1 && !tube.Wanted());
     assert(tube.gain == 1 && Work(tube, 3.0f, more, true) == 1 && tube.gain == 2 && tube.reach == 0.0f);
     assert(Work(tube, 1.0f, more) == 0 && tube.reach == 0.0f);
     assert(Work(tube, 4.0f, less, true) == 2 && tube.gain == 0 && tube.reach == 0.0f && tube.palette == Palette::WhiteHot);
@@ -66,6 +68,12 @@ static void CheckSight() {
     assert(Work(none, 2.0f, {.sightMode = 1, .sightHolding = 1}) == 0 && none.reach == 0.0f && !none.Wanted());
     Work(none, 0.5f, more);
     assert(none.press > 0.0f && Work(none, 1.0f, {}) == 0 && none.reach == 0.0f && none.gain == 1 && !none.Wanted());
+    // A thermal one has both, and neither moves the other; a mode asked for half way to a brightness is what it gets.
+    SightControls both;
+    assert(Work(both, 3.0f, {.sight = Module::NatoSight, .sightMode = -kBright, .sightHolding = -kBright}, true) == 1 && both.gain == 0 && both.palette == Palette::WhiteHot);
+    assert(Work(both, 2.0f, {.sight = Module::NatoSight, .sightMode = 1}) == 1 && both.gain == 0 && both.palette == Palette::BlackHot && both.pressed == 0);
+    Work(both, 0.5f, {.sight = Module::NatoSight, .sightMode = kBright, .sightHolding = kBright}, true);
+    assert(both.press > 0.0f && Work(both, 2.0f, {.sight = Module::NatoSight, .sightMode = 1}) == 1 && both.gain == 0 && both.palette == Palette::WhiteHot);
     // In slowed time it takes as much longer.
     SightControls slow;
     assert(Work(slow, 1.5f, {.sight = Module::Thermal, .sightMode = 1, .pace = 0.25f}) == 0 && slow.reach > 0.9f);
@@ -207,6 +215,23 @@ int main() {
     assert(Run(c, two, 1.2f) == Event::Palette && c.palette == Palette::BlackHot && c.reach < 1.0f && c.press == 0.0f);
     for (int i = 2; i <= 4; i++) {
         assert(Run(c, two, 2.0f, {.palette = 1}) == Event::Palette && static_cast<int>(c.palette) == i % 4 && c.reach == 0.0f);
+    }
+    // With Shift its brightness, on any pair, to a stop either way; which picture it is stays as it was, and another pair is as it comes.
+    for (Device device = Device::Gen1; device != Device::Count; device = static_cast<Device>(static_cast<int>(device) + 1)) {
+        Controls bright;
+        Run(bright, Bit(device), 4.0f);
+        Run(bright, Bit(device), 0.1f, {.goggles = true});
+        Run(bright, Bit(device), 8.0f);
+        const Mode mode = bright.mode;
+        assert(bright.lowered == 1.0f && bright.gain == 1);
+        for (const int gain : {2, 2, 1, 0, 0}) {
+            const bool stop = gain == bright.gain;
+            assert(Run(bright, Bit(device), 2.5f, {.palette = gain == 2 ? kBright : -kBright}) == (stop ? Event::None : Event::Palette));
+            assert(bright.gain == gain && bright.mode == mode && bright.palette == Palette::WhiteHot && bright.reach == 0.0f);
+        }
+        // Without it one that has only the one picture stays as it is.
+        const bool modes = (SpecOf(device).modes & Has(Mode::Thermal)) != 0;
+        assert(Run(bright, Bit(device), 2.5f, {.palette = 1}) == (modes ? Event::Palette : Event::None) && bright.gain == 0);
     }
     // Hammered at for two seconds and let go of, it makes the press it is at and no other. However often: they do not add up.
     const Keys tap{.palette = 1, .holding = 1}, back{.palette = -1, .holding = -1};

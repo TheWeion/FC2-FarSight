@@ -359,7 +359,7 @@ void NightVision::Arm::Update(const Controls& controls, const SightControls& sig
         housing = Worn::InHand(housing, controls.wearing, controls.stow);
     }
     const float (&at)[3] = seen ? control.at : control.own;
-    const ArmPose::Vec turned = seen ? ArmPose::Vec{} : ArmPose::Vec{control.turned[0], control.turned[1], control.turned[2]};
+    const ArmPose::Vec turned = Worn::Lying(control, !seen);
     uint8_t* camera = g_playerCamera ? g_playerCamera() : nullptr;
     const void* cameraEntity = camera != nullptr ? FCSE::ApiPointer()->EntityData->EntityOf(camera) : nullptr;
     g_cameraBinding = cameraEntity != nullptr ? Field<const uint8_t*>(cameraEntity, kEntityBinding) : nullptr;

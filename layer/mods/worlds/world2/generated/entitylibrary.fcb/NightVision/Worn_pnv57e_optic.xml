@@ -30,8 +30,8 @@
             <value name="hidDescriptor" type="Rml">
               <hidDescriptor>
                 <component class="GraphicComponent" version="2" detail="0">
-                  <object index="0" boneName="BODY_LOD0" bboxMin="-0.077609,0.11243,0.07535" bboxMax="0.077609,0.237587,0.180822" />
-                  <resource fileName="graphics\objects\nightvision\pnv57e\pnv57e_optic.xbg" bboxMin="-0.077609,0.11243,0.07535" bboxMax="0.077609,0.237587,0.180822" />
+                  <object index="0" boneName="BODY_LOD0" bboxMin="-0.077609,0.11243,0.07535" bboxMax="0.073672,0.237587,0.180822" />
+                  <resource fileName="graphics\objects\nightvision\pnv57e\pnv57e_optic.xbg" bboxMin="-0.077609,0.11243,0.07535" bboxMax="0.073672,0.237587,0.180822" />
                   <skeleton name="BODY" pos="0,0,0" rot="1,-0,-0,-0" />
                 </component>
               </hidDescriptor>

@@ -83,6 +83,12 @@ inline void Pressed(const Control& control, int turns, float press, float (&out)
     }
 }
 
+// How the hand that has it lies, as an axis times its angle: turned as what he sees is, and for a knob from one that faces right.
+inline ArmPose::Vec Lying(const Control& control, bool own) {
+    const float round = control.knob ? std::atan2(control.out[1], control.out[0]) : 0.0f;
+    return own ? ArmPose::Vec{control.turned[0], control.turned[1], control.turned[2] + round} : ArmPose::Vec{0, 0, round};
+}
+
 // The piece of housing it is on as the wearer sees it, in his view's axes.
 inline void Own(const Control& control, float (&out)[16]) {
     using namespace ArmPose;

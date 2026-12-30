@@ -573,12 +573,18 @@ namespace {
         return copied;
     }
 
+    // By a knob or the menu: a tube is driven harder, its noise with it, and a thermal one's little screen has only its light to turn up.
+    float Brightness(int gain, bool thermal) {
+        constexpr float kTube[Turning::kGains] = {0.4f, 1.0f, 2.0f}, kLit[Turning::kGains] = {0.5f, 1.0f, 1.4f};
+        return (thermal ? kLit : kTube)[gain];
+    }
+
     // The thermal sight's own little screen, in its eyepiece's widths, as sight_lens_ps.hlsl has it too: 4 to 3, its corners cut by the round.
     constexpr float kShownTall = 0.8f, kShownWide = kShownTall * 4.0f / 3.0f;
 
     // What its core has, and that on this screen. It looks where the gun points, over as much of the view as the screen covers: it does not
     // magnify. The picture goes in red, its marks' light in green and what they cover in blue.
-    void RenderSight(IDirect3DDevice9* device, IDirect3DSurface9* frame, const D3DSURFACE_DESC& desc, Palette palette, float seconds) {
+    void RenderSight(IDirect3DDevice9* device, IDirect3DSurface9* frame, const D3DSURFACE_DESC& desc, Palette palette, int gain, float seconds) {
         const SightSpec& sight = SightOf(g_onGun);
         Spec spec = SpecOf(Device::ThermalHigh);
         spec.thermalWidth = sight.lines * 4.0f / 3.0f;
@@ -608,7 +614,7 @@ namespace {
         RenderCore(device, spec, 10.0f + g_sight.carried.lens, seconds, heat);
         g_sight.carried.fresh = false;
 
-        g_constants.power = {1.0f};
+        g_constants.power = {Brightness(gain, true)};
         g_constants.phosphor = {1.0f, 1.0f, 1.0f};
         g_constants.core = {spec.thermalWidth, spec.thermalHeight};
         // The real ones have no colours.
@@ -857,7 +863,7 @@ namespace {
         }
 
         const float radius = (std::min)(0.48f * spec.fieldOfView / 40.0f, 0.49f);
-        Describe(desc, spec, look.mode, look.palette, radius, 0.0f, 0.0f, g_eye->carried.glow, settled, seconds);
+        Describe(desc, spec, look.mode, look.palette, radius, 0.0f, 0.0f, g_eye->carried.glow * Brightness(look.gain, thermal), settled, seconds);
         // Down from the forehead on a hinge: it comes in from above, seen from below its edge.
         const float down = Smooth(look.lowered);
         g_constants.centre = {0.0f, -1.05f * (1.0f - down), spec.tubes == 2 ? 0.36f * radius : 0.0f, radius};
@@ -892,11 +898,7 @@ namespace {
         g_eye->carried.lens += seconds;
         g_eye->carried.glow = Smooth(g_eye->carried.lens / 0.2f);
         Describe(desc, spec, thermal ? Mode::Thermal : Mode::NightVision, look.sightPalette, radius, x, y, g_eye->carried.glow, 1.0f, seconds);
-        if (!thermal) {
-            // Its knob: the screen is driven as hard as it says, its noise with it.
-            constexpr float kGains[SightControls::kGains] = {0.4f, 1.0f, 2.0f};
-            g_constants.power[0] *= kGains[look.sightGain];
-        }
+        g_constants.power[0] *= Brightness(look.sightGain, thermal);
         g_constants.centre = {x, y, 0.0f, radius};
         g_constants.eye = {1.0f, 0.015f, 1.0f, 0.0f};
         g_constants.slow = g_constants.work = {};
@@ -1101,7 +1103,7 @@ namespace {
             Apart(device, frame, [&](const D3DSURFACE_DESC& desc) {
                 // Goggles that are down show it in their own picture, or they would take it for a light.
                 const bool through = shown.worn && shown.look.lowered >= 1.0f;
-                RenderSight(device, frame, desc, shown.look.sightPalette, shown.seconds);
+                RenderSight(device, frame, desc, shown.look.sightPalette, shown.look.sightGain, shown.seconds);
                 g_eye = &g_goggles;
                 if (g_window != nullptr && !through) {
                     device->SetRenderTarget(0, frame);

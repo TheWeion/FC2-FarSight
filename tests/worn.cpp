@@ -95,7 +95,7 @@ int main() {
     View(false);
     update(Device::Fusion, 1.0f);
     assert(std::string(g_slots[1].archetype) == "NightVision.Worn_psq20_optic");
-    // Its knob is on it, and goes round with his hand; others have none.
+    // Its knob is on it, and goes round with his hand.
     update(Device::Fusion, 1.0f);
     assert(std::string(g_slots[2].archetype) == "NightVision.Worn_psq20_switch" && g_slots[2].visible && !g_slots[3].visible && Worn::Working() == 0.0f);
     const float still = g_slots[2].ahead[0];
@@ -112,7 +112,8 @@ int main() {
     assert(g_slots[3].loaded && !g_slots[3].visible && !g_slots[4].visible);
     controls.across = 1.0f;
     update(Device::Gen3, 1.0f);
-    assert(g_slots[3].archetype == nullptr && g_slots[4].archetype == nullptr && Worn::Working() == 0.0f);
+    assert(std::string(g_slots[3].archetype) == "NightVision.Worn_pvs7_mount" && std::string(g_slots[4].archetype) == "NightVision.Worn_pvs7_switch");
+    assert(Worn::Working() == 1.0f);
     // Off to the bag: made as his hand sets out, seen in it on the way and no longer in the bag, where they are changed.
     controls.across = 0.0f;
     controls.down = true;

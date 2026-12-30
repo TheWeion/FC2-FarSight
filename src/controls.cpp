@@ -46,12 +46,12 @@ void Turning::Ask(int to) {
     stay = kStay;
 }
 
-bool Turning::Work(float moved, int holding) {
+bool Turning::Work(float moved, int holding, bool modes) {
     way = press <= 0.0f ? next : way;
     if (press < 0.5f && (next != way || (again && holding != way))) {
         // Let go of, or the other key pressed, before this one changed anything: back out.
         press = std::max(press - moved / kPress, 0.0f);
-        pressing = press > 0.0f || next != way;
+        pressing = press > 0.0f || (next != way && Can(next, modes));
         return false;
     }
     const bool half = press >= 0.5f;
@@ -59,20 +59,24 @@ bool Turning::Work(float moved, int holding) {
     const bool changed = !half && press >= 0.5f;
     if (press >= 1.0f) {
         press = 0.0f;
-        pressed += way;
+        pressed += way > 0 ? 1 : -1;
         again = next == way && holding != 0;
         pressing = again || next != way;
         next = again ? holding : next;
+        pressing = pressing && Can(next, modes);
+    }
+    if (changed && IsBrightness(way)) {
+        gain = std::clamp(gain + way / kBright, 0, kGains - 1);
     }
     return changed;
 }
 
 bool SightControls::Tick(float seconds, const Keys& keys) {
-    const auto can = [&](int to) { return keys.sight != Module::NightVision || (gain + to >= 0 && gain + to < kGains); };
+    const bool modes = keys.sight != Module::NightVision;
     if (keys.sight == Module::None) {
         pressing = again = false;
         press = stay = 0.0f;
-    } else if (keys.sightMode != 0 && (can(keys.sightMode) || press > 0.0f)) {
+    } else if (keys.sightMode != 0 && (Can(keys.sightMode, modes) || press > 0.0f)) {
         Ask(keys.sightMode);
     }
     stay = std::max(stay - seconds, 0.0f);
@@ -84,14 +88,10 @@ bool SightControls::Tick(float seconds, const Keys& keys) {
     if (reach < 1.0f || !pressing) {
         return false;
     }
-    const bool changed = Work(moved, keys.sightHolding);
-    if (changed && keys.sight == Module::NightVision) {
-        gain = std::clamp(gain + way, 0, kGains - 1);
-    } else if (changed) {
+    const bool changed = Work(moved, keys.sightHolding, modes);
+    if (changed && !IsBrightness(way)) {
         palette = palette == Palette::WhiteHot ? Palette::BlackHot : Palette::WhiteHot;
     }
-    // A tube's knob has a stop at either end.
-    pressing = pressing && (press > 0.0f || can(next));
     return changed;
 }
 
@@ -103,6 +103,7 @@ void Controls::Wear(Device device, float from) {
     if (device != kNone) {
         mode = FirstMode(device);
         palette = Palette::WhiteHot;
+        gain = 1;
     }
 }
 
@@ -177,10 +178,11 @@ Controls::Event Controls::Tick(float seconds, const Keys& keys, uint32_t carried
     const bool swap = down && wearing != chosen;
     const float goal = down && !swap ? 1.0f : 0.0f;
     const bool moving = lowered != goal || swap || (stow > 0.0f && !left);
+    const bool modes = wearing != kNone && (SpecOf(wearing).modes & Has(Mode::Thermal)) != 0;
     if (moving) {
         pressing = press > 0.0f;
         stay = 0.0f;
-    } else if (keys.palette != 0 && !picking && lowered >= 1.0f && (SpecOf(wearing).modes & Has(Mode::Thermal)) != 0) {
+    } else if (keys.palette != 0 && !picking && lowered >= 1.0f && (Can(keys.palette, modes) || press > 0.0f)) {
         Ask(keys.palette);
     }
     stay = std::max(stay - seconds, 0.0f);
@@ -204,8 +206,10 @@ Controls::Event Controls::Tick(float seconds, const Keys& keys, uint32_t carried
         across = std::clamp(across + (there ? moved : -moved) / kAcross, 0.0f, 1.0f);
     }
     if (reach >= 1.0f && pressing && across >= 1.0f) {
-        if (Work(moved, keys.holding)) {
-            StepPicture(SpecOf(wearing), way, mode, palette);
+        if (Work(moved, keys.holding, modes)) {
+            if (!IsBrightness(way)) {
+                StepPicture(SpecOf(wearing), way, mode, palette);
+            }
             event = Event::Palette;
         }
     } else if (reach >= 1.0f && across <= 0.0f && wanted) {

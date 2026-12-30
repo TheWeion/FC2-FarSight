@@ -24,13 +24,17 @@ does not tell which pair was on, so for three seconds after it is loaded the bes
 pair in the hand goes on the head and stays up; with the hand still in the bag, it comes back empty.
 
 `]`, the next mode's key, and `[`, the previous one's, bring the hand up the same way, then over to what changes the picture (0.22 s), and works it (0.36 s): the rubber button on top of
-the X200xp and the Renegade-320, the knob on the right of the AN/PSQ-20, as `ControlOf` in `src/devices.h` has them and `art/devices.py`
+the X200xp and the Renegade-320, a knob on the others, as `ControlOf` in `src/devices.h` has them and `art/devices.py`
 models them. The picture changes half way through. Held, it goes on; let go of, it stops, and presses
 made while the hand is busy are not kept for later, but for one of the other key: that stops a change just begun, or takes it back once it
 is made. The hand waits there for 0.5 s from the last press (`kStay`), so pressing again and again does not send it back and forth, and
 after a single press it goes at once. The button goes in 2 mm under the finger, and the knob goes round by one of its ten grips with the
 hand and stays there. Back is the same turn backwards (`Turning::Seen`). What is on the gun is worked in the same way by `.` and `,`: see
 [scope.md](scope.md).
+
+With Shift the same keys turn the brightness by the same button or knob, on every pair, which is `kBright` times a way in `Keys`. Shift counts as
+it was when the key went down, so letting go of it first does not turn a held key into the other thing. Shift is the game's sprint too: a run
+it has begun goes on meanwhile, and one is not begun while the hand is away.
 
 The hand turns about what it touches until the wrist is bent by no more than 26 degrees (`kWristBends`). At 70, as it was, the skin was
 dragged up to 33 mm through what is worn on the wrist, as Wristwatch's watch is; now by 12 at most, where the game's own poses have 9. That
@@ -78,8 +82,8 @@ names each map it stopped for, once: `the goggles' keys rest while the game's ke
 ## The goggles
 
 `src/worn.cpp` makes two entities of the layer's, `NightVision.Worn_<model>_band` and `_optic`, and binds them to the bone `Head`, once
-the player is seen from outside (`0x80` in the pawn's effective flags is his own view). In his own view they are hidden. A pair that
-changes its picture has a third, `_switch`, its button or knob. He sees that himself too, on `_mount`, a piece of the housing: two more,
+the player is seen from outside (`0x80` in the pawn's effective flags is his own view). In his own view they are hidden. Each pair
+has a third, `_switch`, its button or knob. He sees that himself too, on `_mount`, a piece of the housing: two more,
 bound to the bone `Camera` and turned toward him, shown only while his hand is over at it. The dark beside the picture is lit softly
 there meanwhile (`work` in `light_eyepiece_ps.hlsl`), or he would see none of it. On the way to the bag and back he sees the harness and the
 housing in his hand, two more on the bone `Camera`, moved by the same `Carried` as those on his head and as the hand itself. The

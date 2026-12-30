@@ -17,14 +17,14 @@ namespace {
     struct Models {
         const char* band;
         const char* optic;
-        const char* own = nullptr; // the piece of housing its wearer sees
-        const char* control = nullptr;
+        const char* own; // the piece of housing its wearer sees
+        const char* control;
     };
     constexpr Models kModels[] = {
-        {"NightVision.Worn_pnv57e_band", "NightVision.Worn_pnv57e_optic"},
-        {"NightVision.Worn_pvs5_band", "NightVision.Worn_pvs5_optic"},
-        {"NightVision.Worn_pvs7_band", "NightVision.Worn_pvs7_optic"},
-        {"NightVision.Worn_pvs15_band", "NightVision.Worn_pvs15_optic"},
+        {"NightVision.Worn_pnv57e_band", "NightVision.Worn_pnv57e_optic", "NightVision.Worn_pnv57e_mount", "NightVision.Worn_pnv57e_switch"},
+        {"NightVision.Worn_pvs5_band", "NightVision.Worn_pvs5_optic", "NightVision.Worn_pvs5_mount", "NightVision.Worn_pvs5_switch"},
+        {"NightVision.Worn_pvs7_band", "NightVision.Worn_pvs7_optic", "NightVision.Worn_pvs7_mount", "NightVision.Worn_pvs7_switch"},
+        {"NightVision.Worn_pvs15_band", "NightVision.Worn_pvs15_optic", "NightVision.Worn_pvs15_mount", "NightVision.Worn_pvs15_switch"},
         {"NightVision.Worn_thermal160_band", "NightVision.Worn_thermal160_optic", "NightVision.Worn_thermal160_mount",
          "NightVision.Worn_thermal160_switch"},
         {"NightVision.Worn_thermal320_band", "NightVision.Worn_thermal320_optic", "NightVision.Worn_thermal320_mount",

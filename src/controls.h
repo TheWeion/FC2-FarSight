@@ -1,5 +1,5 @@
 // The keys, with no engine in it: a tap flips, a hold opens the picker, two others work the mode's button or knob either way, and two
-// more that of the module or sight on the gun.
+// more that of the module or sight on the gun. With Shift those four turn the brightness instead.
 // Tested by tests/logic.cpp.
 #pragma once
 
@@ -9,7 +9,7 @@ namespace NightVision {
 
 struct Keys {
     bool goggles = false; // held down now
-    int palette = 0;      // which of the mode keys went down this frame: -1 the previous, 1 the next
+    int palette = 0;      // which of the mode keys went down this frame: -1 the previous, 1 the next, and either times kBright with Shift
     int holding = 0;      // which of them is held down now
     bool drop = false;    // went down this frame
     int step = 0;         // the wheel: -1, 0, 1
@@ -21,23 +21,31 @@ struct Keys {
     float pace = 1.0f;    // how fast the player's own time runs, which the hand and the goggles move by
 };
 
+// What a way is multiplied by when it is not to another mode but to a darker or a brighter picture.
+constexpr int kBright = 2;
+constexpr bool IsBrightness(int way) { return way == kBright || way == -kBright; }
+
 // A button pressed or a knob turned with the hand at it, and again while its key is held.
 struct Turning {
+    static constexpr int kGains = 3;
     static constexpr float kPress = 0.36f;    // seconds to press or turn it once
     static constexpr float kStay = 0.5f;      // seconds from a key going down in which the hand waits there for the next one
 
     bool pressing = false;   // it is to be pressed or turned
     bool again = false;      // not by a press of the key, but because that is still held
     float press = 0.0f;      // how far it has got
-    int way = 1;             // to which picture: -1 the previous, 1 the next
+    int way = 1;             // to which picture, as Keys has it
     int next = 1;            // and that of the one after it, by the key pressed last
     float stay = 0.0f;       // what is left of those seconds
     int pressed = 0;         // how many there have been, those back taken off, for where the knob has got to
+    int gain = 1;            // the brightness: 0 low, 1 as it comes, 2 high
 
+    // Whether there is anything that way, for what has several modes or not: the brightness has a stop at either end.
+    bool Can(int to, bool modes) const { return IsBrightness(to) ? gain + to / kBright >= 0 && gain + to / kBright < kGains : modes; }
     // Never more than the one: presses kept for later would go on once the key is let go of. But the other key is heeded.
     void Ask(int to);
     // `moved` seconds of it, with `holding` which key is still down. True as the picture changes, to the one that `way` says.
-    bool Work(float moved, int holding);
+    bool Work(float moved, int holding, bool modes);
     bool Wanted() const { return pressing || stay > 0.0f; }
 
     // It, and the hand at it, seen turning: one back is one forward played backwards.
@@ -84,14 +92,12 @@ private:
 };
 
 // The module or thermal sight on the gun, whose own button or knob the hand goes to off the gun. A thermal one has white hot and black
-// hot, a tube how far it is turned up.
+// hot, a tube no modes.
 struct SightControls : Turning {
     static constexpr float kReach = 0.4f; // seconds for the hand to get there, and back
-    static constexpr int kGains = 3;
 
     float reach = 0.0f, waited = 0.0f; // as Controls has them
     Palette palette = Palette::WhiteHot;
-    int gain = 1; // 0 low, 1 as the tube comes, 2 high
 
     // One frame. True as the picture changes.
     bool Tick(float seconds, const Keys& keys);

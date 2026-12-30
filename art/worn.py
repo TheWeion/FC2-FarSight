@@ -36,7 +36,9 @@ STOWED = {"pnv57e": (112, (0, 0, 0)), "pvs5": (17, (0, 3, 3)), "pvs7": (112, (0,
           "thermal160": (112, (0, 0, 0)), "thermal320": (112, (0, 0, 0)), "psq20": (112, (0, 0, 0))}
 MONOCULARS = ("thermal160", "thermal320", "psq20")
 # How much of the housing about its button or knob the wearer sees as he works it: in the kit's millimetres, from one corner to another.
-MOUNTS = {"thermal160": ((-50, 87, 10), (12, 122, 28)), "thermal320": ((-60, 34, -4), (-4, 78, 34)), "psq20": ((27, 65, -20), (44, 91, 44))}
+MOUNTS = {"thermal160": ((-50, 87, 10), (12, 122, 28)), "thermal320": ((-60, 34, -4), (-4, 78, 34)), "psq20": ((27, 65, -20), (44, 91, 44)),
+          "pnv57e": ((60, 32, -14), (80, 64, 22)), "pvs5": ((-16, 47, -34), (16, 68, 2)), "pvs7": ((-60, 64, -14), (-27, 83, 18)),
+          "pvs15": ((-13, 71, 9), (13, 92, 34))}
 BROW, BEND = 66.0, 0.0085
 # How deep the forehead sits in the plate's cushion, where it comes furthest.
 PRESSED = 4.0

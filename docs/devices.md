@@ -118,6 +118,10 @@ scale, set from the real ratios beside them.
 - Bright light. PNV-57E: no brightness control; one lamp washes out the whole picture (e). PVS-5: slow control dims the whole picture, 0.3 s (e).
   PVS-7D: automatic brightness, quick, but the picture still dims round a flare (e); [it cuts out after 70 +-30 s of daylight, and one lamp or muzzle flash
   does not trip it](https://archive.org/download/MManuals/UsArmyTm11-5855-262-10-2NightVisionGoggles2000.pdf). PVS-15: [autogated](https://spartanat.com/en/photo-file-anpvs-15-nachtsichtgerat): detail stays round the light and only its halo shows.
+- Brightness by hand: the [AN/PSQ-20](https://www.l3harris.com/all-capabilities/enhanced-night-vision-goggle-envg-an-psq-20b) has it for the tube and
+  the thermal picture, and the [X200xp](https://personalcare.manualsonline.com/manuals/mfg/l3_communications/thermal_eye_x200xp.html?p=15) for its display.
+  The Army's manual of the [PVS-7D](https://archive.org/download/MManuals/UsArmyTm11-5855-262-10-2NightVisionGoggles2000.pdf) lists every control, and there is none for it;
+  nothing found says that the PNV-57E, PVS-5, PVS-15 or Renegade-320 has one. In the game all have it, by a knob or button their models had.
 - Daylight. The gain cannot go low enough for it, so the picture is overexposed: by 3.3 times for the PNV-57E, 2 for the PVS-5, 1.4 for the
   PVS-7D and 1.1 for the autogated pairs (e), from the bloom above. In life the maker's advice is not to try it. By night nothing changes.
 - In the picture: PVS-7D shows [a red light when the infrared lamp is on](https://archive.org/download/MManuals/UsArmyTm11-5855-262-10-2NightVisionGoggles2000.pdf).

@@ -201,7 +201,9 @@ def pvs7(k):
             k.box((1, 9, 1.4), (x * 40 - 2.4 + i * 2.4, 47, 34.6), "polymer", 0, 1)
     # Switch on the left shoulder, battery on the right.
     k.lathe([(-10, 14.5), (3, 14.5), (4, 13.5)], "polymer", place((-43, 77, 2), (-0.32, 1, 0)), 24)
+    k.part = SWITCH
     knob(k, (-44.6, 82, 2), (-0.32, 1, 0), 10.5, 11, 10)
+    k.part = OPTIC
     battery(k, (43, 60, 2), (0.16, 1, 0), 14, 25, "polymer")
     k.cable([(56, 92, 8), (66, 84, 14), (64, 68, 15), (56, 60, 14)], 1.3)
     # Lamp, light sensor and tie-down.
@@ -243,7 +245,9 @@ def pvs15(k):
     k.loft([(38, oval(28, 24, 3.4, 28, 0, 19)), (40, oval(33, 29, 3.4, 28, 0, 19)), (74, oval(33, 30, 3.4, 28, 0, 18)),
             (78, oval(30, 28, 2.6, 28, 0, 18))], "polymer")
     battery(k, (0, 40, 18), (0, -1, 0), 11.5, 5)
+    k.part = SWITCH
     knob(k, (0, 77, 17), (0, 1, 0), 10, 11, 10)
+    k.part = OPTIC
     for x in (-1, 1):
         k.lathe([(0, 5.4), (4.6, 5.4), (5.4, 4.6)], "steel", place((x * 15.5, 46, 24), (x, 0, 0)), ribs=9, depth=0.8)
         k.screw((x * 11, 72, 31), (0, 0, 1), 1.8, kind="hex")
@@ -286,7 +290,9 @@ def pvs5(k):
     # Between the barrels: the lamp above, the switch below.
     k.lathe([(48, 9), (61, 9), (62, 8), (62, 6), (59, 5.6)], "anodised", place((0, 0, 19)), 18)
     k.lens(5.5, 59.2, INFRARED, place((0, 0, 19)), count=14)
+    k.part = SWITCH
     knob(k, (0, 52.5, -17), (0, 1, 0), 8.5, 13, 8)
+    k.part = OPTIC
     # Battery at the right temple, pressure valve at the left.
     battery(k, (72, 24, 8), (1, 0.12, 0), 11.5, 13, "olive")
     k.lathe([(0, 9), (5, 9), (6.4, 7.6)], "polymer", place((-79, 24, 8), (-1, 0.1, 0)), 20)
@@ -355,7 +361,9 @@ def pnv57e(k):
             k.screw((x + side * 24, 24.2, z), (0, -1, 0), 2.4)
         # The clamp by which it hangs from the head frame.
         k.box((7, 26, 14), (side * 65, 48, 4), "steel", 1.6)
+        k.part = SWITCH if side > 0 else OPTIC
         knob(k, (side * 68.6, 48, 4), (side, 0, 0), 7.5, 9, 10, "bakelite", pointer=False)
+        k.part = OPTIC
     # The eyepieces' spreading wheel, in the waist.
     k.box((22, 24, 9), (0, 58, 30), "hammer", 2)
     k.lathe([(-7, 11), (-6, 12), (6, 12), (7, 11)], "alloy", place((0, 58, 38), (1, 0, 0)), ribs=20, depth=1)

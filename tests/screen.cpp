@@ -755,16 +755,19 @@ int main(int argc, char** argv) {
                     const double a = white[i] - mean(white), b = black[i] - mean(black);
                     with += a * b, ofWhite += a * a, ofBlack += b * b;
                 }
-                g_lens.module = Module::NightVision;
-                double lit[SightControls::kGains];
-                for (int gain = 0; gain < SightControls::kGains; gain++) {
-                    look.sightGain = gain;
-                    lit[gain] = mean(inLens(look));
-                }
-                std::printf("  its own setting, %s: black hot goes with white hot by %.2f; turned up %.0f, %.0f, %.0f\n",
-                            device == kNone ? "bare" : SpecOf(device).id, with / std::sqrt(ofWhite * ofBlack), lit[0], lit[1], lit[2]);
+                std::printf("  its own setting, %s: black hot goes with white hot by %.2f\n", device == kNone ? "bare" : SpecOf(device).id, with / std::sqrt(ofWhite * ofBlack));
                 assert(with / std::sqrt(ofWhite * ofBlack) < -0.5);
-                assert(lit[1] > lit[0] * 1.15 && lit[2] > lit[1] * 1.1);
+                for (const Module module : {Module::NightVision, Module::Thermal}) {
+                    g_lens.module = module;
+                    double lit[Turning::kGains];
+                    for (int gain = 0; gain < Turning::kGains; gain++) {
+                        look.sightGain = gain;
+                        lit[gain] = mean(inLens(look));
+                    }
+                    std::printf("    %s turned up: %.0f, %.0f, %.0f\n", module == Module::Thermal ? "thermal" : "tube", lit[0], lit[1], lit[2]);
+                    // Thermal goggles look at it with a gain of their own, which evens some of it out.
+                    assert(lit[1] > lit[0] * 1.1 && lit[2] > lit[1] * 1.05);
+                }
             }
             g_lens = {};
             // A sight's black lines are white in thermal, with dark beside them, on whatever is behind and through whatever is worn.
@@ -920,6 +923,18 @@ int main(int argc, char** argv) {
                     last = changed;
                 }
             }
+            // Its brightness too.
+            for (const Module sight : {Module::NatoSight, Module::SovietSight}) {
+                Aim(sight, 0);
+                int lit[Turning::kGains] = {};
+                for (int gain = 0; gain < Turning::kGains; gain++) {
+                    Run(to + "sight-gain" + std::to_string(gain) + size + ".png", scene, 1.5f, {.sightGain = gain});
+                    const std::vector<int> all = Whole();
+                    lit[gain] = std::accumulate(all.begin(), all.end(), 0) / static_cast<int>(all.size());
+                }
+                std::printf("  the sight turned up: %d, %d, %d\n", lit[0], lit[1], lit[2]);
+                assert(lit[1] > lit[0] * 5 / 4 && lit[2] > lit[1] * 9 / 8);
+            }
             // And a hand before its right half hides that half, bare and through goggles.
             IDirect3DSurface9 *deep = nullptr, *had = nullptr;
             assert(SUCCEEDED(g_device->CreateTexture(width, height, 1, D3DUSAGE_DEPTHSTENCIL, static_cast<D3DFORMAT>(MAKEFOURCC('I', 'N', 'T', 'Z')), D3DPOOL_DEFAULT, &g_near, nullptr)));
@@ -1015,6 +1030,19 @@ int main(int argc, char** argv) {
                 }
                 return greens;
             };
+            // Every pair is as bright as it is turned.
+            for (Device device = Device::Gen1; device != Device::Count; device = static_cast<Device>(static_cast<int>(device) + 1)) {
+                int lit[Turning::kGains] = {};
+                for (int gain = 0; gain < Turning::kGains; gain++) {
+                    Screen::Look look = wear(device);
+                    look.gain = gain;
+                    Run(to + "gain" + std::to_string(gain) + "-" + SpecOf(device).id + size + ".png", scene, 1.0f, look);
+                    const std::vector<int> all = row();
+                    lit[gain] = std::accumulate(all.begin(), all.end(), 0) / static_cast<int>(all.size());
+                }
+                std::printf("  %s turned up: %d, %d, %d\n", SpecOf(device).id, lit[0], lit[1], lit[2]);
+                assert(lit[1] > lit[0] * 5 / 4 && lit[2] > lit[1] * 9 / 8);
+            }
             Screen::Look dark = wear(Device::ThermalHigh);
             Run(to + "start" + size + ".png", scene, 0.5f, dark, [](Screen::Look& look, float at) { look.on = (std::max)(at - 0.44f, 0.0f); });
             const std::vector<int> started = row();

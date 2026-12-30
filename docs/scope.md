@@ -31,16 +31,19 @@ no use otherwise. Night vision does not gain the lens up again, nor turn itself 
 A thermal pair shows the lens and its reticle on the same display as the rest: as coarse, as noisy and as many times a second
 (`thermal_glass_ps.hlsl`, then `thermal_screen_ps.hlsl`). Drawn sharp on top of that, the sight looked as if it lay over the goggles.
 
-## Its own modes
+## Its own modes and brightness
 
-`.` and `,` change what is on the gun, with goggles on or none (`SightControls` in `src/controls.h`):
+`.` and `,` change the mode of what is on the gun, with goggles on or none, and with Shift its brightness: low, normal or high, with a stop at
+either end (`SightControls` in `src/controls.h`). It is `Brightness` in `src/screen.cpp` that says how much that is.
 
 - **thermal**, module and sights: white hot and black hot, by a rubber key on top. The AN/PAS-23 has
   [no other palettes](https://www.thefirearmblog.com/blog/2021/07/02/insight-mtm/), nor has the clip-on
   [SU-232/PAS](https://readymaderesources.com/product/cnvd-t-su-232-pas-clip-on-night-vision-device-thermal-weapon-sight/). Nothing found
   says what the [Katran-2](https://binomik.ru/index.php?product=3376) has: that it is the same is a guess. Their 2x digital zoom is left out.
-- **night vision**: how far the tube is turned up, low, normal or high, by the knob on its left, as on the
-  [AN/PVS-22](https://www.knightarmco.com/wp-content/uploads/2018/04/AN-PVS-22-A1-4-12-18.pdf). It has a stop at either end.
+  The brightness of the display is in the menu of the [AN/PAS-23](https://www.officer.com/command-hq/technology/security-surveillance/thermal-imaging/product/10048956/insight-tech-gear-mtm-v2-thermal-imager)
+  and the SU-232/PAS, so the same key does it here.
+- **night vision**: no other mode, and how far the tube is turned up by the knob on its left, as on the
+  [AN/PVS-22](https://www.knightarmco.com/wp-content/uploads/2018/04/AN-PVS-22-A1-4-12-18.pdf).
 
 The left hand goes there off the gun (0.4 s), works it as it does the goggles' (0.36 s) and goes back, by the same rules (see
 [worn.md](worn.md)), but the right one keeps the gun where it is and the sights stay up, so that the change is seen. With the gun at the
