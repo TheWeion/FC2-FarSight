@@ -27,7 +27,10 @@ The thermal cores are uncooled, so there is no fan or cooler: their loop is only
 thread only notes what to play. Paused, or with another window in front, everything fades out within a block and goes
 on from the same place afterwards. A sound asked for meanwhile is not played at all.
 
-`main.cpp` plays the shutter whenever `Screen::ShutterClosed` freezes the thermal picture, so the two always agree.
+`main.cpp` plays the shutter whenever `Screen::ShutterClosed`, which also evens out the thermal picture's columns.
+
+In slow motion they play slower and lower, with the goggles' own movement. `src/pace.cpp` asks no mod for it: it compares the seconds the
+game gives the player's own animation with the frame's real ones. So it is the player's speed under Bullet Time, not the world's.
 
 ## Test
 

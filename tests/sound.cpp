@@ -113,6 +113,33 @@ int main(int argc, char** argv) {
         Save(argv[1]);
     }
 
+    // Slowed to half it lasts twice as long, its waves are half as steep, and the hum still loops without a step.
+    const auto Length = [](float pace) {
+        Sound::SetPace(pace);
+        Sound::Play(Cue::FlipDown, Device::Gen1);
+        int blocks = 0;
+        for (; g_voices[0].clip.count != 0; blocks++) {
+            Hear(static_cast<float>(kBlock) / kRate);
+        }
+        return blocks;
+    };
+    const int whole = Length(1.0f), slow = Length(0.5f);
+    assert(std::abs(slow - 2 * whole) <= 2);
+    Sound::Hum(Device::Gen1);
+    Hear(3.0f);
+    int steepest = 0;
+    for (int n = 1; n < g_hums[0].count; n++) {
+        steepest = (std::max)(steepest, std::abs(g_hums[0].samples[n] - g_hums[0].samples[n - 1]));
+    }
+    const size_t slowed = g_heard.size();
+    Hear(6.0f);
+    for (size_t n = slowed; n < g_heard.size(); n++) {
+        assert(std::abs(g_heard[n] - g_heard[n - 1]) <= steepest / 2 + 2);
+    }
+    Sound::SetPace(1.0f);
+    Sound::Hum(kNone);
+    Hear(0.7f);
+
     // Paused, or behind another window, there is nothing; then it goes on where it was.
     Sound::Hum(Device::Gen1);
     Hear(0.5f);
@@ -152,7 +179,7 @@ int main(int argc, char** argv) {
     Hear(0.02f);
     assert(std::count_if(std::begin(g_voices), std::end(g_voices), [](const Voice& voice) { return voice.clip.count != 0; }) == 1);
     Hear(0.8f);
-    // Switching on brings no shutter of its own: main.cpp plays it as the picture freezes.
+    // Switching on brings no shutter of its own: main.cpp plays it.
     Sound::Play(Cue::PowerOn, Device::ThermalLow);
     assert(std::none_of(std::begin(g_voices), std::end(g_voices),
                         [](const Voice& voice) { return voice.clip.count != 0 && voice.cue == Cue::Shutter; }));

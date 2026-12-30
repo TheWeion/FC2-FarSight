@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <cmath>
 #include <cstring>
 #include <iterator>
 #include <string>
@@ -52,7 +53,7 @@ namespace {
 
     struct Voice {
         Clip clip;
-        int at = 0; // below nought, still to start
+        double at = 0.0; // below nought, still to start
         Cue cue = Cue::Count;
         bool ending = false; // fades out in the block being mixed
     };
@@ -62,11 +63,12 @@ namespace {
     Voice g_voices[12];
     Device g_wanted = kNone; // the hum asked for
     std::atomic<bool> g_on{true};
+    std::atomic<float> g_pace{1.0f};
     HANDLE g_wake = nullptr;
 
     // The mixer's own.
     Device g_humming = kNone;
-    int g_humAt = 0;
+    double g_humAt = 0.0;
     float g_humGain = 0.0f;
     bool g_quiet = true;
 
@@ -94,19 +96,27 @@ namespace {
         return {reinterpret_cast<const int16_t*>(bytes + 44), static_cast<int>((size - 44) / 2)};
     }
 
+    // Between two samples, as slow motion plays them. Past the last is the first again, or for what is no loop nothing.
+    float At(const Clip& clip, double at, bool loop) {
+        const int n = static_cast<int>(at);
+        const float next = n + 1 < clip.count ? clip.samples[n + 1] : loop ? clip.samples[0] : 0.0f;
+        return std::lerp(static_cast<float>(clip.samples[n]), next, static_cast<float>(at - n));
+    }
+
     // Adds what plays to `mix`. False once there is nothing left to hear. The lock is held.
     bool Mix(float* mix) {
         bool starting = false; // the power supply is still on its way up to the hum
         bool any = false;
+        const double pace = g_pace;
         for (Voice& voice : g_voices) {
             if (voice.clip.count == 0) {
                 continue;
             }
             any = true;
-            for (size_t i = 0; i < kBlock && voice.at < voice.clip.count; i++, voice.at++) {
-                if (voice.at >= 0) {
+            for (size_t i = 0; i < kBlock && voice.at < voice.clip.count; i++, voice.at += pace) {
+                if (voice.at >= 0.0) {
                     const float fade = voice.ending ? 1.0f - static_cast<float>(i + 1) / kBlock : 1.0f;
-                    mix[i] += fade * voice.clip.samples[voice.at];
+                    mix[i] += fade * At(voice.clip, voice.at, false);
                 }
             }
             starting |= voice.cue == Cue::PowerOn && voice.clip.count - voice.at > kBlend;
@@ -116,7 +126,7 @@ namespace {
         }
         if (g_humming != g_wanted && g_humGain == 0.0f) {
             g_humming = g_wanted;
-            g_humAt = 0;
+            g_humAt = 0.0;
         }
         if (g_humming == kNone) {
             return any;
@@ -128,8 +138,9 @@ namespace {
         const float step = g_humming != g_wanted ? -4.0f / kBlend : starting ? 0.0f : 1.0f / kBlend;
         for (size_t i = 0; i < kBlock; i++) {
             g_humGain = std::clamp(g_humGain + step, 0.0f, 1.0f);
-            mix[i] += g_humGain * hum.samples[g_humAt];
-            g_humAt = (g_humAt + 1) % hum.count;
+            mix[i] += g_humGain * At(hum, g_humAt, true);
+            g_humAt += pace;
+            g_humAt -= g_humAt >= hum.count ? hum.count : 0;
         }
         return true;
     }
@@ -216,7 +227,7 @@ namespace {
         static size_t turn = 0;
         for (Voice& voice : g_voices) {
             if (voice.clip.count == 0) {
-                voice = {clips[turn++ % clips.size()], -delay, cue, false};
+                voice = {clips[turn++ % clips.size()], static_cast<double>(-delay), cue, false};
                 return;
             }
         }
@@ -276,6 +287,8 @@ void Sound::SetOn(bool on) {
         EndVoices();
     }
 }
+
+void Sound::SetPace(float pace) { g_pace = pace; }
 
 void Sound::Play(Cue cue, Device device) {
     // Not kept for later either: a click on resuming would be a click at nothing.

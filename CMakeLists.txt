@@ -14,6 +14,7 @@ add_library(NightVision SHARED
   src/main.cpp
   src/controls.cpp
   src/crate.cpp
+  src/pace.cpp
   src/detect.cpp
   src/gear.cpp
   src/goggles.cpp

@@ -42,6 +42,16 @@ int main() {
     // Pressed again half way, they turn back with the hand still on them.
     Run(hand, two, 0.05f, hold);
     assert(Run(hand, two, 0.05f) == Event::FlipUp && hand.reach == 1.0f);
+    // In slow motion the hand and the goggles take as much longer, and the key is held no longer for it.
+    Controls slow;
+    Run(slow, two, 0.1f);
+    Run(slow, two, 0.1f, {.goggles = true, .pace = 0.5f});
+    const Keys half{.pace = 0.5f};
+    assert(Run(slow, two, 0.9f, half) == Event::None && slow.reach > 0.8f && slow.lowered == 0.0f);
+    assert(Run(slow, two, 0.7f, half) == Event::FlipDown && slow.lowered > 0.3f && slow.lowered < 0.8f);
+    Controls held;
+    Run(held, two, 0.1f, half);
+    assert(Run(held, two, 0.4f, {.goggles = true, .pace = 0.1f}) == Event::Open);
     // A reload is waited for, though not for ever; once the hand is on its way nothing holds it.
     Controls reloading;
     Run(reloading, two, 0.1f);

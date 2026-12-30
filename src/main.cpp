@@ -7,6 +7,7 @@
 #include "gear.h"
 #include "heat.h"
 #include "input.h"
+#include "pace.h"
 #include "player.h"
 #include "scope.h"
 #include "screen.h"
@@ -93,6 +94,8 @@ namespace {
         const uint32_t carried = Gear::Carried();
         Keys keys = Input::Read(g_controls.picking, Arm::Reaching());
         keys.busy = Arm::Busy();
+        keys.pace = Pace::Now();
+        Sound::SetPace(keys.pace);
         const Event event = g_controls.Tick(seconds, keys, carried);
         if (event != Event::Drop || Gear::Drop(g_controls.pick)) {
             PlayEvent(event);
@@ -165,6 +168,7 @@ extern "C" __declspec(dllexport) bool FCSE_Load(const FCSE_PluginAPI* api) {
     }
     // A hook is live from here, so the plugin has to stay loaded whatever happens next.
     Input::Install();
+    Pace::Install();
     Gear::Install(Crate::Install());
     Sound::Install();
     Detect::Install();
