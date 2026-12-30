@@ -104,6 +104,8 @@ namespace {
             {0x4DD4F0, "56 8B F1 8B 86 C8 00 00 00 85 C0 74"},
             {0x29B7F0, "51 56 8B F1 E8 ?? ?? ?? ?? 56 8D 4C"},
             {0x228AD0, "56 8B 74 24 08 85 F6 74 20 56 E8 B1"},
+            {0x105D60, "56 8B F1 8B 86 18 01 00 00 57 8B 7C 24 0C 3B C7 74 6C 50 E8"},
+            {0x298DB0, "51 8B 44 24 08 56 8B F1 8B 08 8D 54 24 0C 52 8D 44 24 08 89 4C 24 10 50 8D 4E 38 E8 ?? ?? ?? ?? 8B 4C 24 04 33 C0 3B 4E 48"},
         };
         for (const auto& [rva, pattern] : functions) {
             uint32_t found = 0;
@@ -123,6 +125,7 @@ namespace {
             {0x1609834, 0x43F939, "A1 ?? ?? ?? ?? 8B 0D ?? ?? ?? ?? 89 44 24 24 83 C8 FF 89 44 24 50", 7},
             {0x16080B4, 0x3B41E0, "A1 ?? ?? ?? ?? 56 8B F1 57 8D 7E 08 50 8B CF E8 ?? ?? ?? ?? C7 06 ?? ?? ?? ?? 33 C0 89 46 24 88 46 28 "
                                   "C7 46 20 ?? ?? ?? ?? 68 ?? ?? ?? ?? 8B CF 89 46 74", 1},
+            {0x1606294, 0x6F013F, "8B 35 ?? ?? ?? ?? 50 8D 8C 24 84 00 00 00 E8 ?? ?? ?? ?? 50 8D 4C 24 20 51 8B CE E8", 2},
             {0xFE4174, 0x05E242, "8B 0D ?? ?? ?? ?? 81 C1 DC 04 00 00 E8 ?? ?? ?? ?? D9 5C 24 1C 8B 0D", 2},
         };
         for (const auto& [rva, reader, pattern, operand] : data) {
@@ -133,7 +136,7 @@ namespace {
         }
         // Nothing asked for was left unchecked.
         assert(g_asked.empty());
-        std::printf("addresses: 12 functions and 3 data addresses, each found once and where expected\n");
+        std::printf("addresses: 14 functions and 4 data addresses, each found once and where expected\n");
     }
 
     // ---- A small engine ----
@@ -202,6 +205,14 @@ namespace {
     void __fastcall FakeShot(uint8_t*, void*, const void*) {}
     void __fastcall FakeDamage(uint8_t* counters, void*, const void*) { Field<float>(Field<uint8_t*>(counters, 0x44), 0x10) -= 60.0f; }
     void __fastcall FakeLock(uint8_t*) {}
+    void __fastcall FakeSmoke(uint8_t* effects, void*, int32_t which) { Field<int32_t>(effects, 0x118) = which; }
+    // Two textures in memory, of a waterfall and of smoke, and the chain to the first from its path.
+    IDirect3DTexture9 *g_fall, *g_smokeCloud;
+    uint8_t g_resource[0x30], g_engineTexture[0x10], g_deviceTexture[0x20];
+    uint8_t* __fastcall FakeLoaded(uint8_t* manager, void*, const uint32_t* path) {
+        assert(manager == g_other);
+        return *path == FCSE::Crc32("graphics\\gfx\\waterfall\\gfx_waterfall_2_brown.xbt") ? g_resource : nullptr;
+    }
     int g_freed = 0;
     void __fastcall FakeUnlist(uint8_t*) {}
     void __cdecl FakeFree(void*) { g_freed++; }
@@ -248,6 +259,7 @@ namespace {
     const Vec kEye = {100.0f, 200.0f, 10.0f}, kEyePart = {0.25f, 0.5f, 0.1f};
     constexpr float kNear = 0.1f, kFar = 1000.0f, kLens = 1.3f;
     Vec FromEye(float x, float y, float z) { return {kEye.x + kEyePart.x + x, kEye.y + kEyePart.y + y, kEye.z + kEyePart.z + z}; }
+    Vec Beside(const Thing& thing, float x, float y, float z) { return {thing.place.x + x, thing.place.y + y, thing.place.z + z}; }
     POINT Pixel(const Vec& at, float kLens = ::kLens) {
         const float x = at.x - kEye.x - kEyePart.x, y = at.y - kEye.y - kEyePart.y, z = at.z - kEye.z - kEyePart.z;
         return {static_cast<LONG>((0.5f + 0.5f * kLens * kHeight / kWidth * x / y) * kWidth),
@@ -613,6 +625,15 @@ namespace {
             g_device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
             g_device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
             Box(83, FromEye(0, 0, 0), {-9.0f, 10.0f, -1.2f}, {-3.0f, 30.0f, -1.199f}, {0.1f, 0.2f, 0.3f, 0.6f}, g_flat);
+            // A waterfall as bright as day before the sky, and the hem of it over a man; and smoke, there and over his neighbour.
+            g_device->SetTexture(3, g_fall);
+            Box(57, FromEye(3.0f, 12.0f, 4.0f), {-0.5f, 0.0f, -0.6f}, {0.5f, 0.001f, 0.6f}, {0.9f, 0.9f, 0.9f, 0.9f}, g_flat);
+            Box(57, FromEye(3.0f, 11.9f, 4.0f), {-0.5f, 0.0f, 0.0f}, {0.5f, 0.001f, 0.6f}, {0.9f, 0.9f, 0.9f, 0.9f}, g_flat);
+            Box(57, Beside(g_wading, 0.0f, -1.0f, 1.0f), {-0.5f, 0.0f, 0.0f}, {0.5f, 0.001f, 0.2f}, {0.9f, 0.9f, 0.9f, 0.3f}, g_flat); // both its faces: half in all
+            g_device->SetTexture(3, g_smokeCloud);
+            Box(57, FromEye(4.6f, 12.0f, 4.0f), {-0.5f, 0.0f, -0.6f}, {0.5f, 0.001f, 0.6f}, {0.9f, 0.9f, 0.9f, 0.9f}, g_flat);
+            Box(57, Beside(g_alive, 0.0f, -1.0f, 1.0f), {-0.5f, 0.0f, 0.0f}, {0.5f, 0.001f, 0.8f}, {0.9f, 0.9f, 0.9f, 0.9f}, g_flat);
+            g_device->SetTexture(3, nullptr);
             g_device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
             g_device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
             // A flame behind the wall's edge, and one that only bends the light.
@@ -699,7 +720,6 @@ namespace {
             Heat::Want(on);
         }
     }
-    Vec Beside(const Thing& thing, float x, float y, float z) { return {thing.place.x + x, thing.place.y + y, thing.place.z + z}; }
 
     void Shoot() {
         alignas(4) uint8_t strategy[0x60] = {};
@@ -738,7 +758,11 @@ namespace {
         Expect("the head of one dead 140 s", warm, 0.55f, 0.84f);
         Expect("an animal", picture.At(Beside(g_beast, 0, 0, 1.1f)), 0.85f, 1.0f);
         Expect("a bird", picture.At(Beside(g_bird, 0, 0, 0.15f)), 0.6f, 0.82f);
-        Expect("above the water", picture.At(Beside(g_wading, 0, 0, 1.0f)), 0.6f, 0.82f);
+        Expect("above the water", picture.At(Beside(g_wading, 0, 0, 0.8f)), 0.6f, 0.82f);
+        Expect("behind half a fall", picture.At(Beside(g_wading, 0, 0, 1.1f)), 0.4f, 0.56f);
+        Expect("a waterfall", picture.At(FromEye(3.0f, 12.0f, 3.7f)), 0.2f, 0.35f);
+        Expect("where it is twice as thick", picture.At(FromEye(3.0f, 12.0f, 4.3f)), 0.24f, 0.35f);
+        Expect("smoke before the sky", picture.At(FromEye(4.6f, 12.0f, 4.0f)), 0.0f, 0.12f);
         Expect("below the water", picture.At(Beside(g_wading, 0, -0.15f, 0.1f)), 0.2f, 0.35f);
         Expect("water", picture.At(FromEye(-5.0f, 18.0f, -1.2f)), 0.2f, 0.35f);
         Expect("a leaf", picture.At(FromEye(kTuft.x - 0.8f + 1.6f / 12.0f * 5, kTuft.y, kTuft.z + 1.6f / 12.0f * 7)), 0.27f, 0.42f);
@@ -785,6 +809,29 @@ namespace {
             Expect("water, warmer than the ground", night.At(FromEye(-5.0f, 18.0f, -1.2f)), 0.3f, 0.4f);
             Expect("one dead 12 minutes", night.At(Beside(g_corpse, 0.85f, 0, 0.15f)), 0.15f, 0.36f);
             Expect("a face at night", night.At(Beside(g_alive, 0, 0, 1.6f)), 0.85f, 1.0f);
+            Expect("a waterfall at night", night.At(FromEye(3.0f, 12.0f, 3.7f)), 0.27f, 0.4f);
+
+            // An engine that is off grows cold, but not one that smokes.
+            alignas(4) uint8_t effects[0x120] = {};
+            Field<void*>(effects, 0x04) = g_facing.component;
+            const auto engine = [&](const char* what, float least, float most) {
+                Wait(0.1f, true);
+                Frame(main, reflection, scope, late);
+                Expect(what, Read(nullptr).At(Beside(g_facing, 0, -2.0f, 0.9f)), least, most);
+            };
+            Field<uint8_t>(g_facing.component, 0x100) = 0;
+            Wait(1500.0f, false);
+            engine("an engine off for 25 minutes", 0.12f, 0.32f);
+            assert(std::none_of(g_vehicles.begin(), g_vehicles.end(), [&](const Vehicle& one) { return one.entity.Is(g_facing.component); }));
+            reinterpret_cast<SmokeFn>(g_detours.at(0x105D60))(effects, nullptr, 2);
+            engine("the same once it smokes", 0.5f, 1.0f);
+            Wait(1500.0f, false);
+            engine("and 25 minutes on", 0.6f, 1.0f);
+            Field<int32_t>(effects, 0x118) = -1;
+            Wait(1500.0f, false);
+            engine("and 25 after it was repaired", 0.12f, 0.32f);
+            Field<uint8_t>(g_facing.component, 0x100) = 1;
+            Wait(200.0f, true);
             Expect("the barrel, cold again", night.At(Beside(g_gunThing, 0, 0.5f, 0.02f)), 0.1f, 0.32f);
         }
 
@@ -876,7 +923,7 @@ int main(int argc, char** argv) {
     g_fakes = {{0x423AF0, reinterpret_cast<void*>(&FakeDrawIndexed)}, {0x423A70, reinterpret_cast<void*>(&FakeDraw)},
                {0x41B130, reinterpret_cast<void*>(&FakeParameters)},  {0x06EE10, reinterpret_cast<void*>(&FakeMove)},
                {0x115680, reinterpret_cast<void*>(&FakeShot)},        {0x69C9C0, reinterpret_cast<void*>(&FakeDamage)},
-               {0x711FD0, reinterpret_cast<void*>(&FakeDamage)}};
+               {0x711FD0, reinterpret_cast<void*>(&FakeDamage)},      {0x105D60, reinterpret_cast<void*>(&FakeSmoke)}};
     FCSE_PluginAPI api = {};
     api.apiVersion = FCSE_API_VERSION;
     api.gameBuild = FCSE_GAME_BUILD_103_UPLAY;
@@ -887,6 +934,8 @@ int main(int argc, char** argv) {
     assert(FCSE::Bind(&api));
     assert(Heat::Install());
     (void)*g_environment.get();
+    (void)*g_resources.get();
+    (void)g_loaded.get();
     CheckAddresses();
 
     Jump(0x4DD4F0, reinterpret_cast<void*>(&FakeLock));
@@ -894,6 +943,8 @@ int main(int argc, char** argv) {
     Jump(0x228AD0, reinterpret_cast<void*>(&FakeFree));
     Jump(0x060BA0, reinterpret_cast<void*>(&FakeGraphic));
     Jump(0x51D2F0, reinterpret_cast<void*>(&FakeBone));
+    Jump(0x298DB0, reinterpret_cast<void*>(&FakeLoaded));
+    *At<void**>(0x1606294) = g_other;
     *At<void**>(0x1609834) = g_manager;
     *At<uint32_t*>(0x16080B4) = kTransform;
     *At<void**>(0xFE4174) = g_weather;
@@ -928,6 +979,12 @@ int main(int argc, char** argv) {
     assert(d3d != nullptr && SUCCEEDED(d3d->CreateDevice(0, D3DDEVTYPE_HAL, window, D3DCREATE_HARDWARE_VERTEXPROCESSING, &present, &g_device)));
     Field<void*>(g_wrapper, 0x38) = g_device;
     MakeObjects();
+    for (IDirect3DTexture9** texture : {&g_fall, &g_smokeCloud}) {
+        assert(SUCCEEDED(g_device->CreateTexture(4, 4, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, texture, nullptr)));
+    }
+    Field<void*>(g_resource, 0x28) = g_engineTexture;
+    Field<void*>(g_engineTexture, 0x0C) = g_deviceTexture;
+    Field<void*>(g_deviceTexture, 0x18) = g_fall;
 
     // One dies of two hits, a while before the thermal goes on.
     Heat::Want(false);

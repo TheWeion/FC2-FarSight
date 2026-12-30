@@ -17,6 +17,8 @@ Only while a thermal picture is wanted:
    tested, never written. So whatever hides a man in the picture hides him here, at each sample.
 4. **Flames.** Additive particles come after the sky. Each is drawn a second time at once, red only, into the heat; at most 128
    in a frame, which an explosion near by would pass.
+   **Falling water** is a particle too, blended by its alpha. It is known by its texture, whose path is looked up among the resources in
+   memory. Drawn again it only takes from the heat's alpha, as much as it covers; at the pass's end the water's level is laid over by that.
 5. **Put together.** `Heat::Texture()` lays the first person's arms and gun over the world's heat, and fits a scope's lens to it.
 
 | Kind | Known by | Level, night to day |
@@ -24,16 +26,22 @@ Only while a thermal picture is wanted:
 | Sky | nothing in the depth buffer | 0.02 to 0.07 (0.14 overcast or in rain) |
 | Ground, buildings, cold objects | anything else | 0.22 to 0.44, warmest at 14:30 |
 | Plants | `aaaleaf`, `mesh_bigleaf`, `mesh_grass`, `realtreetrunk` | 0.25 to 0.34 |
-| Water | `water`, `waterriver` | 0.34 to 0.26 |
+| Water, falls, foam and wakes | `water`, `waterriver`; `particle` with one of six textures | 0.34 to 0.26 |
 | Bare skin, hides of animals | `mesh_skin`, eyes | 0.94 |
 | Clothing, hair, hats; chickens and birds | skinned `mesh_cloth`, `mesh_hair`, skinned `aaa` | 0.60 to 0.76 |
-| Engine, exhausts | vehicle draws near the `EngineSmoke` and `Exhaust` bones | up to 0.8 and 1 |
+| Engine, exhausts | vehicle draws near the `EngineSmoke` and `Exhaust` bones, once it runs, smokes or burns | up to 0.8 and 1 |
 | Barrel | the gun's draws near its muzzle | up to 1 |
 | Fire, flashes, sparks | additive `particle` | their red light |
 
 A little relief comes from the finished picture: a pixel brighter than those round it is taken for slightly warmer. The picture's
 green channel holds how much warmer than the ground a thing is, without that relief, and the fused view's outline goes by it:
 a bright edge is not a warm one.
+
+Smoke and dust are left out on purpose: [thermal cameras see through smoke](https://en.wikipedia.org/wiki/Thermal_imaging_camera), whose
+grains are smaller than the waves they see by. What glows is what smokes: the game says which of an engine's smokes is on
+(`0x00105D60`, `+0x118`), and while one is, the engine is hot, running or not. Water does not let them through and shows its own warmth
+([FLIR](https://www.flir.com/discover/professional-tools/how-does-emissivity-affect-thermal-imaging/)), so a fall is as cool as the river. The spray at
+its foot has smoke's texture in the game and is not drawn.
 
 ## The gun in hand
 
@@ -118,6 +126,8 @@ Each has a line in `bin\fcse.log`, written once:
 |---|---|
 | `ready for a WxH picture, format F, multisampling M` | the sky's pass was found and the surfaces fit the scene |
 | `a frame of N skin, N clothing, ...; N know their place, N in first person, ...` | the permutations and transforms read right. No line with skin while a man is in sight refutes the first, `0 know their place` the second |
+| `the first falling water is drawn` | its textures are found in memory, and in a particle's draw |
+| `the first engine smokes, and is hot` | the smoke's switch is hooked |
 | `the first flame or flash is drawn` | fire is an additive particle, after the sky |
 | `the first death, of a soldier` / `an animal` | health is read right |
 | `the first of the dead is drawn, N% as warm as alive` | a body's draws have its entity's place |

@@ -14,6 +14,7 @@
 #include <d3d9.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <mutex>
@@ -46,6 +47,7 @@ namespace {
         Levels levels;
         std::vector<Body> dead;
         std::vector<Spot> spots;
+        std::array<const void*, 6> falls = {}; // the textures of falling water, compared, never used
     };
     std::mutex g_mutex; // over g_world alone
     World g_world;
@@ -105,6 +107,8 @@ namespace {
         Entity entity;
         bool running = true;
         float engine = 0.35f, exhaust = 0.0f;
+        const uint8_t* effects = nullptr; // once it has smoked; part of the vehicle, so there for as long as that is
+        bool Hot() const;
     };
     struct Gun {
         Entity entity;
@@ -139,6 +143,29 @@ namespace {
     FCSE::Relocation<MoveFn> g_move{FCSE::Uplay(0x0006EE10)};
     MoveFn g_originalMove = nullptr;
     constexpr ptrdiff_t kEngineRunning = 0x100;
+
+    // A vehicle's sounds and effects: what picks its engine's smoke, which one that is, below nought for none, and a component of
+    // the vehicle's.
+    using SmokeFn = void(__fastcall*)(uint8_t* effects, void* unused, int32_t which);
+    FCSE::Relocation<SmokeFn> g_smoke{FCSE::Uplay(0x00105D60)};
+    SmokeFn g_originalSmoke = nullptr;
+    constexpr ptrdiff_t kEffectsComponent = 0x04;
+    constexpr ptrdiff_t kEffectsSmoke = 0x118;
+
+    // Whether its engine runs, smokes or burns.
+    bool Vehicle::Hot() const { return running || (effects != nullptr && entity.Get() != nullptr && Field<int32_t>(effects, kEffectsSmoke) >= 0); }
+
+    // The resources in memory, by their path's CRC-32: null for one that is not. In a texture's, the engine's texture, in that
+    // the device's, in that Direct3D's.
+    using LoadedFn = uint8_t*(__fastcall*)(uint8_t* manager, void* unused, const uint32_t* path);
+    FCSE::Relocation<uint8_t**> g_resources{FCSE::Uplay(0x01606294)};
+    FCSE::Relocation<LoadedFn> g_loaded{FCSE::Uplay(0x00298DB0)};
+    constexpr ptrdiff_t kTextureChain[] = {0x28, 0x0C, 0x18};
+    // Particles of these are falls, foam and wakes. Spray has the texture of smoke, so it cannot be told from it.
+    constexpr uint32_t kFalls[] = {
+        FCSE::Crc32("graphics\\gfx\\waterfall\\gfx_waterfall_1_brown.xbt"), FCSE::Crc32("graphics\\gfx\\waterfall\\gfx_waterfall_2_brown.xbt"),
+        FCSE::Crc32("graphics\\gfx\\waterfall\\gfx_waterfall_3_brown.xbt"), FCSE::Crc32("graphics\\gfx\\water\\gfx_waterfall_3.xbt"),
+        FCSE::Crc32("graphics\\gfx\\water\\gfx_water_foam.xbt"), FCSE::Crc32("graphics\\gfx\\water\\gfx_xwaterpipeline_solid.xbt")};
 
     // The damage a soldier's and an animal's counters component takes, and the health left, a float in a counter.
     using DamageFn = void(__fastcall*)(uint8_t* counters, void* unused, const void* stim);
@@ -227,6 +254,24 @@ namespace {
         }
     }
 
+    void __fastcall SmokeDetour(uint8_t* effects, void* unused, int32_t which) {
+        g_originalSmoke(effects, unused, which);
+        const uint8_t* component = Field<const uint8_t*>(effects, kEffectsComponent);
+        if (which < 0 || component == nullptr || !OnGameThread("an engine's smoke")) {
+            return;
+        }
+        auto vehicle = Find(g_vehicles, component);
+        if (vehicle == g_vehicles.end()) {
+            MakeRoom(g_vehicles);
+            g_vehicles.push_back({Entity(component), false, 0.0f});
+            vehicle = g_vehicles.end() - 1;
+        }
+        vehicle->effects = effects;
+        vehicle->engine = (std::max)(vehicle->engine, 0.8f);
+        static bool said = false;
+        Once(said, "heat: the first engine smokes, and is hot");
+    }
+
     void __fastcall ShotDetour(uint8_t* strategy, void* unused, const void* entry) {
         const uint8_t* component = Field<const uint8_t*>(strategy, kGun);
         const int32_t muzzle = Field<int32_t>(strategy, kMuzzleBone);
@@ -250,7 +295,8 @@ namespace {
             body.seconds += seconds;
         }
         for (Vehicle& vehicle : g_vehicles) {
-            Ease(vehicle.engine, vehicle.running ? 1.0f : 0.0f, seconds, vehicle.running ? kEngineWarms : kEngineCools);
+            const bool hot = vehicle.Hot();
+            Ease(vehicle.engine, hot ? 1.0f : 0.0f, seconds, hot ? kEngineWarms : kEngineCools);
             Ease(vehicle.exhaust, vehicle.running ? 1.0f : 0.0f, seconds, vehicle.running ? kExhaustWarms : kExhaustCools);
         }
         for (Gun& gun : g_guns) {
@@ -258,7 +304,7 @@ namespace {
         }
         std::erase_if(g_dead, [](const Dead& body) { return body.entity.Get() == nullptr; });
         std::erase_if(g_vehicles, [](const Vehicle& vehicle) {
-            return (!vehicle.running && vehicle.engine < 0.03f) || vehicle.entity.Get() == nullptr;
+            return (!vehicle.Hot() && vehicle.engine < 0.03f) || vehicle.entity.Get() == nullptr;
         });
         std::erase_if(g_guns, [](const Gun& gun) { return gun.heat < 0.03f || gun.entity.Get() == nullptr; });
     }
@@ -455,6 +501,7 @@ namespace {
         // This frame's: against which depth it is drawn, null before it is, and whether it is not yet copied to the texture.
         const IDirect3DSurface9* depth = nullptr;
         bool changed = false;
+        bool covered = false; // whether falling water has taken from its alpha, which is 1 where there is none
     };
     // The world's; and what Aiming Overhaul shows past a scope, half as wide, drawn before the world and not magnified.
     Canvas g_main, g_around;
@@ -616,10 +663,21 @@ namespace {
         return depth == nullptr ? nullptr : depth == g_main.depth ? &g_main : depth == g_around.depth ? &g_around : nullptr;
     }
 
-    // Draws a flame, flash or spark again as it is, into the heat: its light adds up there as in the picture. At once,
-    // as it needs all of its own state; the depth is complete by now.
+    bool IsFall(IDirect3DDevice9* device) {
+        for (DWORD i = 0; i < 8; i++) {
+            Ref<IDirect3DBaseTexture9> texture;
+            device->GetTexture(i, texture.Out());
+            if (texture != nullptr && std::find(g_seen.falls.begin(), g_seen.falls.end(), texture) != g_seen.falls.end()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Draws a flame, flash or spark again as it is, into the heat: its light adds up there as in the picture. Of falling water
+    // only how much it covers is wanted, whatever its colour. At once, as it needs all of its own state; the depth is complete by now.
     template <class Again>
-    void AddGlow(IDirect3DDevice9* device, Canvas& canvas, Again again) {
+    void AddParticle(IDirect3DDevice9* device, Canvas& canvas, bool water, Again again) {
         Ref<IDirect3DSurface9> targets[4];
         for (DWORD i = 0; i < 4; i++) {
             device->GetRenderTarget(i, targets[i].Out());
@@ -628,7 +686,12 @@ namespace {
         RECT scissor;
         device->GetViewport(&viewport);
         device->GetScissorRect(&scissor);
-        const DWORD writes = State(device, D3DRS_COLORWRITEENABLE);
+        const std::pair<D3DRENDERSTATETYPE, DWORD> covers[] = {{D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_ALPHA}, {D3DRS_SEPARATEALPHABLENDENABLE, FALSE},
+                                                               {D3DRS_BLENDOP, D3DBLENDOP_ADD}, {D3DRS_SRCBLEND, D3DBLEND_ZERO}, {D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA}};
+        DWORD had[std::size(covers)];
+        for (size_t i = 0; i < std::size(covers); i++) {
+            had[i] = State(device, covers[i].first);
+        }
         for (DWORD i = 1; i < 4; i++) {
             if (targets[i] != nullptr) {
                 device->SetRenderTarget(i, nullptr);
@@ -637,12 +700,21 @@ namespace {
         if (SUCCEEDED(device->SetRenderTarget(0, canvas.target))) {
             device->SetViewport(&viewport);
             device->SetScissorRect(&scissor);
-            device->SetRenderState(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_RED);
+            if (water) {
+                for (const auto& [name, value] : covers) {
+                    device->SetRenderState(name, value);
+                }
+            } else {
+                device->SetRenderState(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_RED);
+            }
             again();
-            device->SetRenderState(D3DRS_COLORWRITEENABLE, writes);
+            for (size_t i = 0; i < std::size(covers); i++) {
+                device->SetRenderState(covers[i].first, had[i]);
+            }
             canvas.changed = true;
-            static bool said = false;
-            Once(said, "heat: the first flame or flash is drawn");
+            canvas.covered |= water;
+            static bool said[2] = {};
+            Once(said[water], water ? "heat: the first falling water is drawn" : "heat: the first flame or flash is drawn");
         }
         for (DWORD i = 0; i < 4; i++) {
             if (targets[i] != nullptr) {
@@ -701,10 +773,15 @@ namespace {
             return;
         }
         if (shader == kParticle) {
-            if ((g_main.depth != nullptr || g_around.depth != nullptr) && !g_ended && (permutation & kAdditive) != 0 &&
-                (permutation & kDistortion) == 0 && State(device, D3DRS_ALPHABLENDENABLE) != FALSE) {
+            // Smoke and dust are left out: long infrared goes through them.
+            if ((g_main.depth != nullptr || g_around.depth != nullptr) && !g_ended && (permutation & kDistortion) == 0 &&
+                State(device, D3DRS_ALPHABLENDENABLE) != FALSE) {
+                const bool water = (permutation & kAdditive) == 0;
+                if (water && (State(device, D3DRS_DESTBLEND) != D3DBLEND_INVSRCALPHA || !IsFall(device))) {
+                    return;
+                }
                 if (Canvas* canvas = CanvasOf(WorldDepth(device)); canvas != nullptr && g_glows++ < kMostGlows) {
-                    AddGlow(device, *canvas, again);
+                    AddParticle(device, *canvas, water, again);
                 }
             }
             return;
@@ -869,6 +946,14 @@ namespace {
         const float constants[2][4] = {{1.0f / width, 1.0f / height, height / 90.0f, 0.0f}, {level, relief, over, hot ? 1.0f : 0.0f}};
         device->SetPixelShader(g_heatShader);
         device->SetPixelShaderConstantF(0, constants[0], 2);
+    }
+
+    void SetQuad(IDirect3DDevice9* device) {
+        device->SetVertexShader(g_quadShader);
+        for (UINT i = 0; i < kStreams; i++) {
+            device->SetStreamSourceFreq(i, 1);
+        }
+        device->SetFVF(D3DFVF_XYZW);
     }
 
     void DrawQuad(IDirect3DDevice9* device, const Canvas& canvas, D3DCMPFUNC depth, float level, float relief) {
@@ -1160,7 +1245,22 @@ namespace {
                    static_cast<unsigned>(g_seen.spots.size()));
     }
 
-    // Draws the heat of what was kept, over a new sky and ground when `whole`. All of the device's state is as it was after.
+    // Lays the water's level over the heat as far as falling water covers it, and marks it as uncovered again.
+    void Cover(IDirect3DDevice9* device, const Canvas& canvas) {
+        const std::pair<D3DRENDERSTATETYPE, DWORD> states[] = {
+            {D3DRS_ALPHABLENDENABLE, TRUE}, {D3DRS_BLENDOP, D3DBLENDOP_ADD}, {D3DRS_SRCBLEND, D3DBLEND_INVDESTALPHA}, {D3DRS_DESTBLEND, D3DBLEND_DESTALPHA},
+            {D3DRS_SEPARATEALPHABLENDENABLE, TRUE}, {D3DRS_BLENDOPALPHA, D3DBLENDOP_ADD}, {D3DRS_SRCBLENDALPHA, D3DBLEND_ONE}, {D3DRS_DESTBLENDALPHA, D3DBLEND_ZERO},
+            {D3DRS_COLORWRITEENABLE, 0xF}, {D3DRS_CULLMODE, D3DCULL_NONE}, {D3DRS_DEPTHBIAS, 0}, {D3DRS_SLOPESCALEDEPTHBIAS, 0}};
+        for (const auto& [name, value] : states) {
+            device->SetRenderState(name, value);
+        }
+        const D3DVIEWPORT9 whole = {0, 0, canvas.shape.Width, canvas.shape.Height, 0.0f, 1.0f};
+        device->SetViewport(&whole);
+        SetQuad(device);
+        DrawQuad(device, canvas, D3DCMP_ALWAYS, g_seen.levels.water, 0.0f);
+    }
+
+    // Draws the heat of what was kept, over a new sky and ground when `whole`, and falling water over that. All of the device's state is as it was after.
     void Render(IDirect3DDevice9* device, Canvas& canvas, IDirect3DSurface9* scene, bool whole) {
         if (g_state != nullptr ? FAILED(g_state->Capture()) : FAILED(device->CreateStateBlock(D3DSBT_ALL, g_state.Out()))) {
             return;
@@ -1182,7 +1282,7 @@ namespace {
             {D3DRS_ZENABLE, D3DZB_TRUE}, {D3DRS_ZWRITEENABLE, FALSE}, {D3DRS_STENCILENABLE, FALSE},
             {D3DRS_ALPHATESTENABLE, FALSE}, {D3DRS_ALPHABLENDENABLE, FALSE}, {D3DRS_SEPARATEALPHABLENDENABLE, FALSE},
             {D3DRS_BLENDOP, D3DBLENDOP_MAX}, {D3DRS_SRCBLEND, D3DBLEND_ONE}, {D3DRS_DESTBLEND, D3DBLEND_ONE},
-            {D3DRS_COLORWRITEENABLE, 0xF}, {D3DRS_CULLMODE, D3DCULL_NONE}, {D3DRS_FILLMODE, D3DFILL_SOLID},
+            {D3DRS_COLORWRITEENABLE, whole ? 0xFu : 0x7u}, {D3DRS_CULLMODE, D3DCULL_NONE}, {D3DRS_FILLMODE, D3DFILL_SOLID},
             {D3DRS_FOGENABLE, FALSE}, {D3DRS_SRGBWRITEENABLE, FALSE}, {D3DRS_SCISSORTESTENABLE, FALSE},
             {D3DRS_CLIPPLANEENABLE, 0}, {D3DRS_CLIPPING, TRUE}, {D3DRS_DEPTHBIAS, 0}, {D3DRS_SLOPESCALEDEPTHBIAS, 0},
             {D3DRS_MULTISAMPLEANTIALIAS, TRUE}, {D3DRS_MULTISAMPLEMASK, 0xFFFFFFFF},
@@ -1200,17 +1300,16 @@ namespace {
                 device->SetSamplerState(0, name, value);
             }
             if (whole) {
-                device->SetVertexShader(g_quadShader);
-                for (UINT i = 0; i < kStreams; i++) {
-                    device->SetStreamSourceFreq(i, 1);
-                }
-                device->SetFVF(D3DFVF_XYZW);
+                SetQuad(device);
                 DrawQuad(device, canvas, D3DCMP_ALWAYS, g_seen.levels.sky, 0.02f);
                 DrawQuad(device, canvas, D3DCMP_GREATER, g_seen.levels.ground, 0.06f);
             }
             int drawn[kKinds] = {}, placed = 0, first = 0;
             Replay(device, canvas, drawn, placed, first);
             Report(drawn, placed, first);
+            if (std::exchange(canvas.covered, false)) {
+                Cover(device, canvas);
+            }
             canvas.changed = true;
         }
         device->SetRenderTarget(0, scene);
@@ -1237,7 +1336,7 @@ namespace {
     void NewFrame() {
         for (Canvas* canvas : {&g_main, &g_around}) {
             canvas->depth = nullptr;
-            canvas->changed = false;
+            canvas->changed = canvas->covered = false;
         }
         g_held = g_composed = false;
         g_glows = 0;
@@ -1266,6 +1365,9 @@ bool NightVision::Heat::Install() {
     if (!Hook(g_move, &MoveDetour, &g_originalMove)) {
         FCSE::Logf("heat: vehicles cannot be hooked, so engines stay cold");
     }
+    if (!Hook(g_smoke, &SmokeDetour, &g_originalSmoke)) {
+        FCSE::Logf("heat: engines' smoke cannot be hooked, so a broken engine is as cold as the rest");
+    }
     if (!Hook(g_shot, &ShotDetour, &g_originalShot)) {
         FCSE::Logf("heat: shots cannot be hooked, so barrels stay cold");
     }
@@ -1287,6 +1389,14 @@ void NightVision::Heat::Want(bool on) {
         if (const uint8_t* environment = g_environment ? *g_environment.get() : nullptr) {
             world.weather = WeatherNow(environment);
             world.levels = LevelsAt(Field<float>(environment, kSecondsFromMidnight) / 3600.0f, world.weather);
+        }
+        uint8_t* resources = g_resources && g_loaded ? *g_resources.get() : nullptr;
+        for (size_t i = 0; i < std::size(kFalls); i++) {
+            const uint8_t* at = resources != nullptr ? g_loaded(resources, nullptr, &kFalls[i]) : nullptr;
+            for (const ptrdiff_t next : kTextureChain) {
+                at = at != nullptr ? Field<const uint8_t*>(at, next) : nullptr;
+            }
+            world.falls[i] = at;
         }
         for (const Dead& body : g_dead) {
             if (const uint8_t* entity = body.entity.Get()) {
@@ -1345,7 +1455,7 @@ void NightVision::Heat::PassEnded(IDirect3DDevice9* device) {
             } else if (depth != g_main.depth) {
                 std::erase_if(g_draws, [&](const Draw& draw) { return draw.depth == depth; });
             }
-        } else if (Canvas* canvas = CanvasOf(depth); canvas != nullptr && !g_draws.empty()) {
+        } else if (Canvas* canvas = CanvasOf(depth); canvas != nullptr && (!g_draws.empty() || canvas->covered)) {
             Render(device, *canvas, scene, false);
         }
     }
