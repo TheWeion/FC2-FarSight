@@ -13,6 +13,7 @@
 #include "shaders/sight_ps.h"
 #include "shaders/thermal_core_ps.h"
 #include "shaders/thermal_fusion_ps.h"
+#include "shaders/thermal_glass_ps.h"
 #include "shaders/thermal_screen_ps.h"
 
 #undef NDEBUG
@@ -77,6 +78,7 @@ static void CheckShaders() {
     HoldToProfile("sight", kSightPsShader);
     HoldToProfile("thermal_core", kThermalCorePsShader);
     HoldToProfile("thermal_fusion", kThermalFusionPsShader);
+    HoldToProfile("thermal_glass", kThermalGlassPsShader);
     HoldToProfile("thermal_screen", kThermalScreenPsShader);
 }
 

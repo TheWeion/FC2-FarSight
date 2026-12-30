@@ -18,6 +18,7 @@
 #include "shaders/sight_ps.h"
 #include "shaders/thermal_core_ps.h"
 #include "shaders/thermal_fusion_ps.h"
+#include "shaders/thermal_glass_ps.h"
 #include "shaders/thermal_screen_ps.h"
 
 #include <d3d9.h>
@@ -91,7 +92,7 @@ namespace {
 
     // The render thread's, made on first use and let go as the device resets.
     IDirect3DStateBlock9* g_state = nullptr;
-    enum Shader { kLight, kBlur, kMeter, kHalo, kTube, kEyepiece, kCore, kThermal, kFusion, kPlate, kPicker, kReticle, kSight, kShaders };
+    enum Shader { kLight, kBlur, kMeter, kHalo, kTube, kEyepiece, kCore, kThermal, kFusion, kPlate, kPicker, kReticle, kSight, kGlass, kShaders };
     IDirect3DPixelShader9* g_shaders[kShaders] = {};
     IDirect3DTexture9* g_noise = nullptr;
     IDirect3DTexture9* g_pattern = nullptr;
@@ -124,9 +125,9 @@ namespace {
         int picture = 0, lightMeter = 0, heatMeter = 0; // which of the two is the newest
     };
     // One device's own, as the goggles are looked through at a scope whose module has a picture too: what it shows, now and
-    // last frame; its thermal core's frame; and one pixel each of light and of heat, now and before.
+    // last frame; its thermal core's frame, and what that has of a scope's glass; and one pixel each of light and of heat, now and before.
     struct Eye {
-        Target pictures[2], core, lightMeters[2], heatMeters[2];
+        Target pictures[2], core, glass, lightMeters[2], heatMeters[2];
         Carried carried;
     } g_goggles, g_module, g_sight;
     Eye* g_eye = &g_goggles; // the one being drawn
@@ -156,7 +157,7 @@ namespace {
             *target = {};
         }
         for (Eye* eye : {&g_goggles, &g_module, &g_sight}) {
-            for (Target* target : {&eye->pictures[0], &eye->pictures[1], &eye->core, &eye->lightMeters[0], &eye->lightMeters[1],
+            for (Target* target : {&eye->pictures[0], &eye->pictures[1], &eye->core, &eye->glass, &eye->lightMeters[0], &eye->lightMeters[1],
                                    &eye->heatMeters[0], &eye->heatMeters[1]}) {
                 Release(target->texture);
             }
@@ -266,7 +267,7 @@ namespace {
                                                      kLightHaloPsShader,     kNvgTubePsShader,      kLightEyepiecePsShader,
                                                      kThermalCorePsShader,   kThermalScreenPsShader, kThermalFusionPsShader,
                                                      kPickerPlatePsShader,   kPickerPsShader,       kReticlePsShader,
-                                                     kSightPsShader};
+                                                     kSightPsShader,         kThermalGlassPsShader};
         HRESULT made = device->CreateStateBlock(D3DSBT_ALL, &g_state);
         int shader = 0;
         for (; shader < kShaders && SUCCEEDED(made); shader++) {
@@ -433,11 +434,11 @@ namespace {
         newest = 1 - newest;
     }
 
-    // The thermal core's frame of that heat, null to guess it, at its own rate.
-    void RenderCore(IDirect3DDevice9* device, const Spec& spec, float on, float seconds, IDirect3DTexture9* heat) {
+    // The thermal core's frame of that heat, null to guess it, at its own rate. Whether it has a new one.
+    bool RenderCore(IDirect3DDevice9* device, const Spec& spec, float on, float seconds, IDirect3DTexture9* heat) {
         const bool due = g_eye->carried.coreAt < 0.0f || std::floor(on * spec.thermalRate) != std::floor(g_eye->carried.coreAt * spec.thermalRate);
         if (!due) {
-            return;
+            return false;
         }
         const bool known = heat != nullptr;
         // A guess is no measure of the world's heat.
@@ -453,6 +454,7 @@ namespace {
         const Float4 area = std::exchange(g_constants.area, {0, 0, 1, 1});
         Meter(device, g_eye->heatMeters, g_eye->carried.heatMeter, g_eye->core.texture, since, 0.35f, 0.35f, 4.0f, fresh);
         g_constants.area = area;
+        return true;
     }
 
     // The sight's marks over a thermal picture, on the whole of what is drawn into.
@@ -522,12 +524,12 @@ namespace {
         g_constants.palette = {};
         g_constants.palette[static_cast<size_t>(palette) % g_constants.palette.size()] = 1.0f;
         g_constants.area = {0, 0, 1, 1};
-        g_constants.lens = {9.0f, 9.0f, 0.0f};
-        g_constants.stage = {g_onGun == Module::SovietSight ? 1.0f : 0.0f, 1.0f / tall};
+        g_constants.stage = {1.0f, 1.0f, 0.0f}; // no scope's glass in it
         device->SetRenderState(D3DRS_COLORWRITEENABLE, 0x7);
         device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
         Bind(device, {g_sight.core.texture, g_sight.heatMeters[g_sight.carried.heatMeter].texture, nullptr});
         DrawWindow(device, kThermal);
+        g_constants.stage = {g_onGun == Module::SovietSight ? 1.0f : 0.0f, 1.0f / tall};
         device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
         DrawWindow(device, kSight);
         device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
@@ -553,6 +555,10 @@ namespace {
         }
         made = made && (!thermal || Ensure(device, g_eye->core, static_cast<UINT>(spec.thermalWidth),
                                            static_cast<UINT>(spec.thermalHeight), D3DFMT_A16B16G16R16F));
+        // Its marks are as fine at least as the better core's.
+        const bool glass = g_eye == &g_goggles && mode == Mode::Thermal;
+        made = made && (!glass || Ensure(device, g_eye->glass, static_cast<UINT>((std::max)(spec.thermalWidth, 320.0f)),
+                                         static_cast<UINT>((std::max)(spec.thermalHeight, 240.0f)), D3DFMT_A8R8G8B8));
         if (!made) {
             g_refused = true;
             FCSE::Logf("screen: the device refused a texture for the goggles, so they show nothing");
@@ -582,11 +588,17 @@ namespace {
 
         const int newest = 1 - g_eye->carried.picture;
         if (mode == Mode::Thermal) {
-            RenderCore(device, spec, on, seconds, Heat::Texture(device, g_lens));
-            Render(device, g_eye->pictures[newest], kThermal, {g_eye->core.texture, g_eye->heatMeters[g_eye->carried.heatMeter].texture, g_scene.texture});
-            if (g_marked) {
-                DrawMarks(device, desc);
+            const bool due = RenderCore(device, spec, on, seconds, Heat::Texture(device, g_lens));
+            if (glass) {
+                g_constants.stage = {static_cast<float>(g_eye->glass.width), static_cast<float>(g_eye->glass.height), g_marked ? 1.0f : 0.0f};
+                if (due) {
+                    Render(device, g_eye->glass, kGlass, {g_scene.texture, g_marks.texture, g_noise});
+                }
+                g_constants.stage[2] = 1.0f;
+            } else {
+                g_constants.stage = {1.0f, 1.0f, 0.0f};
             }
+            Render(device, g_eye->pictures[newest], kThermal, {g_eye->core.texture, g_eye->heatMeters[g_eye->carried.heatMeter].texture, g_eye->glass.texture});
         } else {
             g_constants.stage = {g_constants.middle[3] / g_constants.screen[0], g_constants.middle[3]};
             Render(device, g_halo, kHalo, {g_light.texture, g_eye->lightMeters[g_eye->carried.lightMeter].texture});
