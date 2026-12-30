@@ -15,7 +15,7 @@ void Update(const Controls& controls);
 // How far his hand is over to a button or knob he sees, 0 to 1.
 float Working();
 // What binds that piece, and the button or knob on it, to his view.
-std::array<const uint8_t*, 4> OwnBindings();
+std::array<const uint8_t*, 6> OwnBindings();
 // The place between the player's eyes in his Head bone's space, and the housing from there; false until his body is loaded.
 bool Eyes(const uint8_t* pawn, Device device, float (&eyes)[16], ArmPose::Housing& housing);
 void Unload();

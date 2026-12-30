@@ -114,7 +114,7 @@ namespace {
         }
         keys.busy = busy || atGoggles || g_controls.reach > 0.0f;
         if (g_sight.Tick(seconds, keys)) {
-            Sound::Play(Sound::Cue::Click, ControlOf(keys.sight).knob ? Device::Fusion : Device::ThermalHigh);
+            Sound::Play(Sound::Cue::Click, ControlOf(keys.sight, g_sight.part).knob ? Device::Fusion : Device::ThermalHigh);
         }
         if ((g_controls.waited > 0.0f || g_sight.waited > 0.0f) && Scope::Selecting()) {
             Input::CloseSelector();
@@ -135,7 +135,7 @@ namespace {
         const bool soon = g_controls.wearing != kNone && (g_controls.reach > 0.0f || g_controls.lowered > 0.0f);
         Heat::Want((soon && g_controls.mode != Mode::NightVision) || (Scope::ThermalOnGun() && (lens.radius > 0.0f || Scope::ThermalSight())));
         Screen::Set({g_controls.wearing, g_controls.lowered, g_controls.mode, g_controls.palette, g_controls.picking,
-                     g_controls.pick, carried, g_seconds, kKeyNames[g_dropKey], g_on, Gear::Aimed(), Worn::Working(), g_sight.palette, g_sight.gain, g_controls.gain});
+                     g_controls.pick, carried, g_seconds, kKeyNames[g_dropKey], g_on, Gear::Aimed(), Worn::Working(), g_sight.palette, g_sight.gain, g_controls.gain, g_controls.part});
     }
 
     void __fastcall UpdateDetour(void* game, void* unused) {

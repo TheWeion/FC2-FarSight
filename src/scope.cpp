@@ -213,7 +213,7 @@ namespace {
         g_mount = {};
         Scope::SetFitted(Module::None);
         Scope::ShowModel(nullptr, Module::None, {});
-        Scope::ShowSwitch(nullptr, Module::None, {}, {});
+        Scope::ShowSwitches(nullptr, Module::None, {}, {});
     }
 
     void Show(uint8_t* gun, Module module, const Ocular& ocular) {
@@ -360,7 +360,7 @@ void NightVision::Scope::Unload() {
 
 const NightVision::Scope::Mount& NightVision::Scope::OnGun() { return g_mount; }
 
-void NightVision::Scope::ShowControl(const Turning& worked) { ShowSwitch(g_mount.gun, g_mount.module, g_mount.at, worked.Seen()); }
+void NightVision::Scope::ShowControl(const Turning& worked) { ShowSwitches(g_mount.gun, g_mount.module, g_mount.at, worked); }
 
 NightVision::Screen::Lens NightVision::Scope::Lens() { return LastLens(); }
 

@@ -15,12 +15,12 @@ namespace {
         uint8_t entity[4] = {};
         bool loaded = false;
     };
-    Slot g_slots[7];
+    Slot g_slots[10];
     uint8_t g_playerEntity[4], g_pawn[0x20], g_data[0x600], g_graphic[0x40], g_model[0x40], g_helper[0x20], g_geometry[0x20];
     uint8_t* g_pawnNow = g_pawn;
     uint8_t* g_models[2] = {nullptr, g_model};
     size_t Index(const Attachment* attachment) {
-        const Attachment* const all[] = {&g_band, &g_optic, &g_control, &g_own, &g_ownControl, &g_heldBand, &g_heldOptic};
+        const Attachment* const all[] = {&g_band, &g_optic, &g_control[0], &g_own[0], &g_ownControl[0], &g_heldBand, &g_heldOptic, &g_control[1], &g_own[1], &g_ownControl[1]};
         return static_cast<size_t>(std::find(std::begin(all), std::end(all), attachment) - std::begin(all));
     }
     Slot& Of(const uint8_t* entity) {
@@ -43,7 +43,7 @@ uint8_t* Attachment::Show(uint8_t* parent, const char* archetype, uint32_t bone,
         slot = {};
         return nullptr;
     }
-    assert(bone == (Index(this) < 3 ? FCSE::Crc32("Head") : FCSE::Crc32("Camera")));
+    assert(bone == (Index(this) < 3 || Index(this) == 7 ? FCSE::Crc32("Head") : FCSE::Crc32("Camera")));
     slot.loaded = slot.archetype == archetype; // the frame after it is asked for
     slot.visible &= slot.loaded;
     slot.archetype = archetype;
@@ -114,6 +114,30 @@ int main() {
     update(Device::Gen3, 1.0f);
     assert(std::string(g_slots[3].archetype) == "NightVision.Worn_pvs7_mount" && std::string(g_slots[4].archetype) == "NightVision.Worn_pvs7_switch");
     assert(Worn::Working() == 1.0f);
+    // One knob is all there is on that. On the others the brightness has its own: on the same piece of housing, where both are seen, or not.
+    assert(g_slots[7].archetype == nullptr && g_slots[8].archetype == nullptr && g_slots[9].archetype == nullptr);
+    controls.across = 1.0f;
+    for (const auto& [device, name, apart] : {std::tuple{Device::Fusion, "psq20", false}, std::tuple{Device::ThermalHigh, "thermal320", false}, std::tuple{Device::ThermalLow, "thermal160", true}}) {
+        for (const int part : {kModes, kUp}) {
+            controls.part = part;
+            controls.press = 0.0f;
+            update(device, 1.0f);
+            update(device, 1.0f);
+            const std::string start = std::string("NightVision.Worn_") + name;
+            assert(g_slots[4].archetype == start + "_switch" && g_slots[9].archetype == start + "_dial" && g_slots[3].visible == (part == kModes || !apart));
+            assert(g_slots[4].visible == (part == kModes || !apart) && g_slots[9].visible == (part == kUp || !apart));
+            assert(apart ? g_slots[8].archetype == start + "_rest" && g_slots[8].visible == (part == kUp) : g_slots[8].archetype == nullptr);
+        }
+        // Worked, only the one the hand is at moves.
+        const Slot was[] = {g_slots[4], g_slots[9]};
+        controls.press = 0.5f;
+        update(device, 1.0f);
+        assert(std::equal(std::begin(was[0].place), std::end(was[0].place), g_slots[4].place) && std::equal(std::begin(was[0].ahead), std::end(was[0].ahead), g_slots[4].ahead));
+        assert(!std::equal(std::begin(was[1].place), std::end(was[1].place), g_slots[9].place) || !std::equal(std::begin(was[1].ahead), std::end(was[1].ahead), g_slots[9].ahead));
+    }
+    controls.part = kModes;
+    controls.across = controls.press = 0.0f;
+    update(Device::Gen3, 1.0f);
     // Off to the bag: made as his hand sets out, seen in it on the way and no longer in the bag, where they are changed.
     controls.across = 0.0f;
     controls.down = true;

@@ -1,5 +1,5 @@
 // The arm that reaches for the goggles: tests/run.sh. With a skeleton's file it poses that one instead, for a picture:
-// arm <in> <out> <own|worn|sight> <gun|paper|wheel|sight> <device, or module, which is on the bone Gun> <reach> <lowered> <across> <press> [shift ahead, up,
+// arm <in> <out> <own|worn|sight> <gun|paper|wheel|sight> <device, or module, which is on the bone Gun, then u or d for its brightness's> <reach> <lowered> <across> <press> [shift ahead, up,
 // latched, seated, stow], the file a count, then
 // each bone's name's length, name, parent and matrix.
 #include "arm_pose.h"
@@ -54,7 +54,8 @@ namespace {
         const auto number = [&](int i) { return i < argc ? std::strtof(argv[i], nullptr) : 0.0f; };
         const bool sight = argv[3][0] == 's', own = argv[3][0] == 'o' || sight;
         const auto device = sight ? NightVision::Device::Gen1 : static_cast<NightVision::Device>(std::atoi(argv[5]));
-        NightVision::Control control = sight ? NightVision::ControlOf(static_cast<NightVision::Module>(std::atoi(argv[5]))) : NightVision::ControlOf(device);
+        const int part = argv[5][1] == 'u' ? NightVision::kUp : argv[5][1] == 'd' ? NightVision::kDown : NightVision::kModes;
+        NightVision::Control control = sight ? NightVision::ControlOf(static_cast<NightVision::Module>(std::atoi(argv[5])), part) : NightVision::ControlOf(device, part);
         if (sight) {
             std::copy_n(control.at, 3, control.own);
         }
@@ -270,11 +271,10 @@ int main(int argc, char** argv) {
         NightVision::Worn::Shifted(NightVision::Worn::kHead, brow, band);
         const auto from = [](const float* m, Vec v) { return Row(m, 0) * v.x + Row(m, 1) * v.y + Row(m, 2) * v.z + Row(m, 3); };
         assert(Row(view, 1).y > 0.8f && Row(view, 0).x > 0.8f);
-        const NightVision::Control control = NightVision::ControlOf(static_cast<NightVision::Device>(device));
-        const Vec at = {control.at[0], control.at[1], control.at[2]};
-        const auto reached = [&](float lowered, float across, float press) {
+        const auto reached = [&](float lowered, float across, float press, const NightVision::Control& control = {}) {
             std::vector<Bone> now = posed;
-            Reach(arms, left, right, view, {Held::Gun, 1.0f, lowered, control.knob, at, across, press, {}, NightVision::Worn::HousingOf(hinge)},
+            Reach(arms, left, right, view, {Held::Gun, 1.0f, lowered, control.knob, {control.at[0], control.at[1], control.at[2]}, across, press,
+                                            NightVision::Worn::Lying(control, false), NightVision::Worn::HousingOf(hinge)},
                   [&](int i) { return now[i].m; });
             return now;
         };
@@ -325,8 +325,10 @@ int main(int argc, char** argv) {
             last = now;
         }
         assert(Length(kept) > 0.0f);
-        if (static_cast<NightVision::Device>(device) >= NightVision::Device::ThermalLow) {
-            const std::vector<Bone> now = reached(1.0f, 1.0f, control.knob ? 0.0f : 0.5f);
+        for (const int part : {NightVision::kModes, NightVision::kUp}) {
+            const NightVision::Control control = NightVision::ControlOf(static_cast<NightVision::Device>(device), part);
+            const Vec at = {control.at[0], control.at[1], control.at[2]};
+            const std::vector<Bone> now = reached(1.0f, 1.0f, control.knob ? 0.0f : 0.5f, control);
             assert(Near(Row(now[arms[0].digits[1][2]].m, 3), from(view, at), 0.07f)); // the joint before its tip
             // It goes in as it is pressed, or round by one grip, and is where it was when the next begins.
             float pressed[16];
@@ -335,7 +337,7 @@ int main(int argc, char** argv) {
                 const Vec eyesAt = {NightVision::Worn::kEyes[0], NightVision::Worn::kEyes[1], NightVision::Worn::kEyes[2]};
                 return from(pressed, v + eyesAt) - eyesAt;
             };
-            const Vec rim = at + Vec{0, 0.01f, 0};
+            const Vec rim = at + Vec{0, 0, 0.01f};
             assert(Near(moved(0, 0, rim), rim) && Near(moved(0, 0.999f, rim), moved(1, 0, rim)) && Near(moved(10, 0, rim), rim) && Near(moved(-1, 0.999f, rim), rim));
             const float gone = Length(moved(0, 0.5f, rim) - rim);
             assert(control.knob ? gone > 0.004f && Near(moved(0, 0.5f, at), at) : gone > 0.0015f && gone < 0.0025f);

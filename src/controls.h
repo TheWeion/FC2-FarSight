@@ -24,6 +24,9 @@ struct Keys {
 // What a way is multiplied by when it is not to another mode but to a darker or a brighter picture.
 constexpr int kBright = 2;
 constexpr bool IsBrightness(int way) { return way == kBright || way == -kBright; }
+// What works it on each: a tube has one knob and no modes, thermal goggles have one thing for more and less, and what is on a gun two keys.
+constexpr int PartOf(Device device, int way) { return IsBrightness(way) && device != kNone && (SpecOf(device).modes & Has(Mode::Thermal)) != 0 ? kUp : kModes; }
+constexpr int PartOf(Module module, int way) { return !IsBrightness(way) || module == Module::NightVision ? kModes : way > 0 ? kUp : kDown; }
 
 // A button pressed or a knob turned with the hand at it, and again while its key is held.
 struct Turning {
@@ -37,7 +40,8 @@ struct Turning {
     int way = 1;             // to which picture, as Keys has it
     int next = 1;            // and that of the one after it, by the key pressed last
     float stay = 0.0f;       // what is left of those seconds
-    int pressed = 0;         // how many there have been, those back taken off, for where the knob has got to
+    int part = kModes;       // the one the hand is at
+    int pressed[kParts] = {}; // how many there have been of each, those back taken off, for where a knob has got to
     int gain = 1;            // the brightness: 0 low, 1 as it comes, 2 high
 
     // Whether there is anything that way, for what has several modes or not: the brightness has a stop at either end.
@@ -48,12 +52,15 @@ struct Turning {
     bool Work(float moved, int holding, bool modes);
     bool Wanted() const { return pressing || stay > 0.0f; }
 
-    // It, and the hand at it, seen turning: one back is one forward played backwards.
+    // Each, and the hand at it, seen turning: one back is one forward played backwards.
     struct Shown {
         int turns;
         float press;
     };
-    Shown Seen() const { return way < 0 && press > 0.0f ? Shown{pressed - 1, 1.0f - press} : Shown{pressed, press}; }
+    Shown Seen(int which) const {
+        const float at = which == part ? press : 0.0f;
+        return way < 0 && at > 0.0f ? Shown{pressed[which] - 1, 1.0f - at} : Shown{pressed[which], at};
+    }
 };
 
 struct Controls : Turning {
@@ -94,9 +101,12 @@ private:
 // The module or thermal sight on the gun, whose own button or knob the hand goes to off the gun. A thermal one has white hot and black
 // hot, a tube no modes.
 struct SightControls : Turning {
-    static constexpr float kReach = 0.4f; // seconds for the hand to get there, and back
+    static constexpr float kReach = 0.4f;  // seconds for the hand to get there, and back
+    static constexpr float kSlide = 0.16f; // and from one key to another
 
     float reach = 0.0f, waited = 0.0f; // as Controls has them
+    int from = kModes;                 // the key it was at before, and how far it is on its way from there
+    float slid = 1.0f;
     Palette palette = Palette::WhiteHot;
 
     // One frame. True as the picture changes.

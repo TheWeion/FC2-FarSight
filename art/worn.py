@@ -1,8 +1,9 @@
 """The goggles on the player's head: the harness reshaped round the playable mercenaries' own heads and the housing that
 turns about its hinge, made of the same pieces as the ones lying down and so with their maps.
 blender -b -P art/worn.py -- <work folder>, with every body in <work folder>/bodies as jackall-cli packs it.
-Writes <name>_band.fc2model and <name>_optic.fc2model there, for a pair that changes its picture also <name>_switch, what does,
-and <name>_mount, the piece of housing it is on, which the wearer sees; and src/worn_data.h."""
+Writes <name>_band.fc2model and <name>_optic.fc2model there, <name>_switch, what works its picture, and <name>_mount, the piece of housing
+that is on, which the wearer sees; <name>_dial where the brightness has its own, and <name>_rest where that is on another piece; and
+src/worn_data.h."""
 import json
 import math
 import os
@@ -20,7 +21,7 @@ from mathutils.bvhtree import BVHTree
 
 import devices
 import export
-from kit import BAND, OPTIC, SWITCH, Kit
+from kit import BAND, OPTIC, SWITCH, UP, Kit
 
 HEADER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "worn_data.h")
 HEADS = ("andrehyppolite", "frankbilders", "hakimechebbi", "josipidromeno", "martyalencar", "paulferenc", "quarbani", "warrenclyde", "xianyongbai")
@@ -36,9 +37,10 @@ STOWED = {"pnv57e": (112, (0, 0, 0)), "pvs5": (17, (0, 3, 3)), "pvs7": (112, (0,
           "thermal160": (112, (0, 0, 0)), "thermal320": (112, (0, 0, 0)), "psq20": (112, (0, 0, 0))}
 MONOCULARS = ("thermal160", "thermal320", "psq20")
 # How much of the housing about its button or knob the wearer sees as he works it: in the kit's millimetres, from one corner to another.
-MOUNTS = {"thermal160": ((-50, 87, 10), (12, 122, 28)), "thermal320": ((-60, 34, -4), (-4, 78, 34)), "psq20": ((27, 65, -20), (44, 91, 44)),
+MOUNTS = {"thermal160": ((-50, 87, 10), (12, 122, 28)), "thermal320": ((-60, 34, 14), (-4, 63, 34)), "psq20": ((27, 65, -20), (44, 91, 44)),
           "pnv57e": ((60, 32, -14), (80, 64, 22)), "pvs5": ((-16, 47, -34), (16, 68, 2)), "pvs7": ((-60, 64, -14), (-27, 83, 18)),
           "pvs15": ((-13, 71, 9), (13, 92, 34))}
+RESTS = {"thermal160": ((27, 30, -17), (57, 61, 17))}
 BROW, BEND = 66.0, 0.0085
 # How deep the forehead sits in the plate's cushion, where it comes furthest.
 PRESSED = 4.0
@@ -236,7 +238,7 @@ class Fit:
 def pieces(name, kit):
     """The kit's faces nothing of their own part covers, by order: what of the band the optic hides shows when it is up."""
     whole, shown = kit.bm, {}
-    for part in (OPTIC, BAND, SWITCH):
+    for part in sorted({f[whole.faces.layers.int["part"]] for f in whole.faces}):
         kit.bm = whole.copy()
         layer, order = kit.bm.faces.layers.int["part"], kit.bm.faces.layers.int["order"]
         bmesh.ops.delete(kit.bm, geom=[f for f in kit.bm.faces if f[layer] != part], context="FACES")
@@ -271,7 +273,9 @@ def shape(name, work, fit):
     kit.bm.normal_update()
     known = np.array(sorted(maps))
     made, bare = {}, 0
-    stems = [(BAND, "band"), (OPTIC, "optic")] + ([(SWITCH, "switch"), (OPTIC, "mount")] if name in MOUNTS else [])
+    stems = [(BAND, "band"), (OPTIC, "optic"), (SWITCH, "switch"), (OPTIC, "mount")]
+    stems += [(UP, "dial")] * (UP in shown) + [(OPTIC, "rest")] * (name in RESTS)
+    boxes = {"mount": MOUNTS, "rest": RESTS}
     for part, stem in stems:
         bm = kit.bm.copy()
         index, layer, chart = bm.faces.layers.int["order"], bm.faces.layers.int["part"], bm.loops.layers.uv["UVMap"]
@@ -286,8 +290,8 @@ def shape(name, work, fit):
                 here = maps[int(known[np.abs(known - face[index]).argmin()])]
             for i, loop in enumerate(face.loops):
                 loop[chart].uv = here[i % len(here)]
-        if stem == "mount":
-            for corner, way in zip(MOUNTS[name], (-1, 1)):
+        if stem in boxes:
+            for corner, way in zip(boxes[stem][name], (-1, 1)):
                 for i in range(3):
                     at, out = Vector(corner) + Vector((fit.aside, 0, 0)), Vector([way * (i == j) for j in range(3)])
                     bmesh.ops.bisect_plane(bm, geom=[*bm.verts, *bm.edges, *bm.faces], plane_co=at, plane_no=out, clear_outer=True)
@@ -367,7 +371,7 @@ def main(work):
         covered(name, made, heads, sum(h.origin.y for h in heads) / len(heads) + fit.axis)
         # Its middle ahead, level with the eyes.
         sides[name] = Vector((min(v.co.x for v in made["optic"].data.vertices if 0.07 < v.co.y < 0.1 and v.co.z < 0.05), 0.085, 0))
-        total = sum(len(p.vertices) - 2 for stem, o in made.items() if stem != "mount" for p in o.data.polygons)
+        total = sum(len(p.vertices) - 2 for stem, o in made.items() if stem not in ("mount", "rest") for p in o.data.polygons)
         for stem, obj in made.items():
             obj.data.transform(Matrix.Translation(base / 1000))
             own = sum(len(p.vertices) - 2 for p in obj.data.polygons)

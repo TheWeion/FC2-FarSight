@@ -41,6 +41,8 @@ CRATE_ID = FIRST_ENTITY_ID + len(DEVICES) + len(SCOPE_MODULES) + len(DEVICES) * 
 # What changes the picture on a pair that has more than one, and the piece of housing it is on, which its wearer sees.
 SWITCHES = [(model, part) for model in ("thermal160", "thermal320", "psq20") for part in ("switch", "mount")]
 KNOBS = [(model, part) for model in ("pnv57e", "pvs5", "pvs7", "pvs15") for part in ("switch", "mount")]
+# And the brightness's, where that has its own, on the same piece of housing or another.
+DIALS = [("thermal160", "dial"), ("thermal160", "rest"), ("thermal320", "dial"), ("psq20", "dial")]
 # What src/scope_model.cpp makes on the gun, by module.
 ON_THE_GUN = ["ScopeModuleNV", "ScopeModuleThermal"]
 SIGHTS_ON_THE_GUN = ["ThermalSightNato", "ThermalSightSoviet"]
@@ -338,7 +340,7 @@ def archetypes(game):
             return path.with_suffix(".xml").read_text(encoding="utf-8")
 
         text = library("entitylibrary")
-        for entity_id in range(FIRST_ENTITY_ID, CRATE_ID + 1 + len(DEVICES) + len(SIGHTS) + len(SWITCHES) + len(on_the_gun) + len(KNOBS)):
+        for entity_id in range(FIRST_ENTITY_ID, CRATE_ID + 1 + len(DEVICES) + len(SIGHTS) + len(SWITCHES) + len(on_the_gun) + len(KNOBS) + len(DIALS) + 2 * len(on_the_gun)):
             assert '"disEntityId" type="Int64">%d<' % entity_id not in text
 
         def retail(name, text=text):
@@ -361,14 +363,17 @@ def archetypes(game):
                 write(MODULES / folder / "NightVision" / (name + ".xml"), parted(text, model) if rows is SIGHTS else text)
         worn = [(model, part) for model, _, _ in DEVICES for part in WORN]
         for first, pieces in ((first_module + len(SCOPE_MODULES), worn), (first_sight + len(SIGHTS), SWITCHES),
-                              (first_sight + len(SIGHTS) + len(SWITCHES) + len(on_the_gun), KNOBS)):
+                              (first_sight + len(SIGHTS) + len(SWITCHES) + len(on_the_gun), KNOBS + DIALS)):
             for index, (model, part) in enumerate(pieces):
                 name = "Worn_%s_%s" % (model, part)
                 write(GOGGLES / folder / "NightVision" / (name + ".xml"), held(plain, game, first + index, name, model, "_" + part))
-        # Their own button or knob, which moves.
+        # Their own buttons or knob, which move; the night vision module has the one knob.
         for index, (model, name) in enumerate(on_the_gun):
             write(MODULES / folder / "NightVision" / (name + "_switch.xml"),
                   held(plain, game, first_sight + len(SIGHTS) + len(SWITCHES) + index, name + "_switch", model, "_switch"))
+            for number, part in enumerate(("_up", "_down") if model != "module_nv" else ()):
+                last = first_sight + len(SIGHTS) + len(SWITCHES) + len(on_the_gun) + len(KNOBS) + len(DIALS)
+                write(MODULES / folder / "NightVision" / (name + part + ".xml"), held(plain, game, last + 2 * index + number, name + part, model, part))
 
 
 def picture(name):

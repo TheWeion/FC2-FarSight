@@ -30,8 +30,8 @@
             <value name="hidDescriptor" type="Rml">
               <hidDescriptor>
                 <component class="GraphicComponent" version="2" detail="0">
-                  <object index="0" boneName="BODY_LOD0" bboxMin="-0.025849,0.151524,0.103824" bboxMax="0.027985,0.195532,0.14182" />
-                  <resource fileName="graphics\objects\nightvision\thermal320\thermal320_mount.xbg" bboxMin="-0.025849,0.151524,0.103824" bboxMax="0.027985,0.195532,0.14182" />
+                  <object index="0" boneName="BODY_LOD0" bboxMin="-0.006012,0.151524,0.121799" bboxMax="0.027985,0.180517,0.14182" />
+                  <resource fileName="graphics\objects\nightvision\thermal320\thermal320_mount.xbg" bboxMin="-0.006012,0.151524,0.121799" bboxMax="0.027985,0.180517,0.14182" />
                   <skeleton name="BODY" pos="0,0,0" rot="1,-0,-0,-0" />
                 </component>
               </hidDescriptor>

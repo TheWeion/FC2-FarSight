@@ -1000,8 +1000,9 @@ int main(int argc, char** argv) {
             }
             Release(g_plain);
             // His hand at the button or knob is seen beside the picture, and what else is round it stays as dark as it was.
-            for (const auto& [name, device] : {std::pair{"thermallow", Device::ThermalLow}, std::pair{"fusion", Device::Fusion}}) {
-                const Control control = ControlOf(device);
+            for (const auto& [name, device, part] : {std::tuple{"thermallow", Device::ThermalLow, kModes}, std::tuple{"thermallow-dial", Device::ThermalLow, kUp},
+                                                     std::tuple{"fusion", Device::Fusion, kModes}}) {
+                const Control control = ControlOf(device, part);
                 const auto& own = control.own;
                 const auto high = static_cast<float>(height);
                 const UINT x = width / 2 + static_cast<int>(0.866f * own[0] / own[1] * high), y = height / 2 - static_cast<int>(0.866f * own[2] / own[1] * high);
@@ -1017,6 +1018,7 @@ int main(int argc, char** argv) {
                 Run(to + "idle-" + name + size + ".png", scene, 1.5f, look);
                 const int before = light(x), other = light(width - x);
                 look.working = 1.0f;
+                look.part = part;
                 Run(to + "working-" + name + size + ".png", scene, 1.5f, look);
                 const int now = light(x), otherNow = light(width - x);
                 std::printf("  a hand at its control, %s: %d becomes %d, and %d stays %d on the other side\n", name, before, now, other, otherNow);

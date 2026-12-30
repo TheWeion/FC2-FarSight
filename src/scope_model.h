@@ -16,9 +16,9 @@ bool InstallModel();
 // Once a frame on the game thread: `module` on the entity `gun`, its own origin at `at` in the gun's model space, metres: a
 // module's back, or the middle of the window a sight stands in for. None, or a null gun, takes it off. Its entity, or null until it is there.
 uint8_t* ShowModel(uint8_t* gun, Module module, const float (&at)[3]);
-// Its button or knob, which moves by itself.
-void ShowSwitch(uint8_t* gun, Module module, const float (&at)[3], Turning::Shown worked);
-// Lets go of both as the world, which frees it, unloads.
+// Its buttons or knob, which move by themselves.
+void ShowSwitches(uint8_t* gun, Module module, const float (&at)[3], const Turning& worked);
+// Lets go of all as the world, which frees it, unloads.
 void ForgetModel();
 
 }

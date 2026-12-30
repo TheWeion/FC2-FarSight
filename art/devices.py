@@ -3,7 +3,7 @@ import math
 
 from mathutils import Matrix, Vector
 
-from kit import BAND, OPTIC, RAIL, SWITCH, TAU, Kit, oval, place, smooth
+from kit import BAND, DOWN, OPTIC, RAIL, SWITCH, TAU, UP, Kit, oval, place, smooth
 
 # Cells of the lens texture.
 GREEN, AMBER, GERMANIUM, INFRARED = range(4)
@@ -433,6 +433,12 @@ def thermal160(k):
     for x in (-14, 0, 14):
         k.part = SWITCH if x == -14 else OPTIC
         k.lathe([(0, 4), (3, 4), (3.8, 3.2)], "rubber", place((x, 101, 22), (0, -0.16, 1)), 14)
+    # The dial that switches it on and turns its display up, on the side toward the wearer at the end of the body.
+    dial = place((41.3, 43, 0), (0.83, -0.55, 0))
+    k.lathe([(-9, 13.4), (-0.6, 13.4), (0.4, 12.4)], "charcoal", dial, 28)
+    k.part = UP
+    knob(k, (41.3, 43, 0), (0.83, -0.55, 0), 10, 10, 12)
+    k.part = OPTIC
     # Bracket: under the tripod thread, up the left side, over to the mount.
     k.sweep([(14, 72, -27), (-50, 72, -27), (-59, 72, -18), (-59, 72, 27), (-50, 72, 36), (17, 72, 36)],
             [(-12, -1.5), (12, -1.5), (12, 1.5), (-12, 1.5)], "alloy", [(0, 0, -1), (-0.3, 0, -1), (-1, 0, -0.3), (-1, 0, 0.3), (-0.3, 0, 1), (0, 0, 1)])
@@ -470,17 +476,36 @@ def thermal320(k):
     k.slab([(x * 0.86, z * 0.86) for x, z in eight], 27, 33, "anodised", None, 1.4)
     k.slab([(x * 0.95, z * 0.95) for x, z in eight], 110, 116, "anodised", None, 1.6)
     # Cooling fins round the core.
-    for i in range(7):
+    for i in range(1, 7):
         y = 58 + i * 6
         k.slab([(x * 1.07, z * 1.05) for x, z in eight], y, y + 2.6, "desert", None, 0.7, 1)
     objective(k, 0, 0, 115, 33, GERMANIUM, 19, 26, 26.5)
     k.lathe([(29, 21), (24, 21), (23, 24), (20, 25), (18.6, 22), (16, 22), (14.6, 25.6), (11.6, 26.4), (10.2, 23), (7.6, 23), (6, 27), (0, 29.4),
              (-0.8, 28.4), (6, 24.6), (12, 19), (17, 18)], "rubber", place(), 28)
     k.lens(17.9, 16.8, AMBER, place(), facing=-1, bulge=0.1)
-    # Controls on the rear top deck.
-    for x, y in ((-28, 0), (-28, 12)):
-        k.part = SWITCH if y else OPTIC
-        k.lathe([(0, 4), (2, 4), (2.8, 3.2)], "rubber", place((x, 40 + y, 28.8), (-0.7, 0, 1)), 14)
+    # Its three keys in a row on the upper left: the sun for the brightness nearest the eye, the half-dark screen for the polarity, the
+    # magnifier for a zoom that is left out.
+    half = math.sqrt(0.5)
+    keys = Matrix(((0, -half, half, -31), (1, 0, 0, 48.5), (0, half, half, 27.3), (0, 0, 0, 1)))
+    k.slab(oval(28, 13, 6, 28), -1, 0.9, "anodised", keys, 0.5)
+    for part, along in ((UP, -8.5), (SWITCH, 0), (OPTIC, 8.5)):
+        k.part = part
+        key = keys @ Matrix.Translation((along, 0, 0))
+        k.slab(oval(7.2, 8.8, 6, 20), 0.5, 3, "rubber", key, 0.6)
+        def mark(w, h, x=0.0, z=0.0):
+            k.box((w, 0.5, h), (x, 3, z), "paint_white", 0, 1, key)
+        if part == UP:
+            k.lathe([(2.8, 1.2), (3.3, 1.2)], "paint_white", key, 10)
+            mark(4.4, 0.5)
+            mark(0.5, 4.4)
+        elif part == SWITCH:
+            mark(1.6, 3.4, -0.8)
+            mark(0.5, 3.4, 1.6)
+            for z in (-1.5, 1.5):
+                mark(1.6, 0.5, 0.7, z)
+        else:
+            k.lathe([(2.8, 1.3), (3.3, 1.3)], "paint_white", key @ Matrix.Translation((0.5, 0, 0.5)), 10)
+            mark(0.6, 2.2, -0.9, -1.1)
     k.part = OPTIC
     battery(k, (-47, 44, -10), (0, 1, 0), 12.5, 54, "desert")
     k.box((13, 60, 15), (-37, 74, -10), "desert", 2)
@@ -518,8 +543,9 @@ def psq20(k):
     # Mode knob and the smaller brightness one at the right, the plugged port at the left.
     k.part = SWITCH
     knob(k, (29.6, 78, 6), (1, 0, 0), 10.5, 11, 10)
+    k.part = UP
+    knob(k, (29.6, 74, 33), (1, 0, 0), 8.6, 10, 8)
     k.part = OPTIC
-    knob(k, (29.6, 74, 33), (1, 0, 0), 6.6, 8, 8)
     k.lathe([(0, 7), (3, 7), (4.4, 5.6)], "rubber", place((-29.6, 80, 6), (-1, 0, 0)), 16)
     k.box((2.4, 5, 17), (-30.6, 80, 14), "rubber", 0.8)
     for x, z in ((-19, 52), (19, 52), (-21, -15), (21, -15)):
@@ -603,9 +629,15 @@ def module_thermal(k):
     # Keypad on the rear deck, battery at the side.
     k.slab(oval(44, 22, 4, 28), 0, 2.2, "rubber", place((0, 32, 33.6), (0, 0, 1)), 0.8)
     for x in (-13, 0, 13):
-        k.part = SWITCH if x == -13 else OPTIC
+        # The menu with its dimple, less and more.
+        k.part = {-13: SWITCH, 0: DOWN, 13: UP}[x]
         k.lathe([(0, 4.2), (2, 4.2), (2.8, 3.4)], "rubber", place((x, 32, 35.6), (0, 0, 1)), 14)
-        k.box((3.4, 0.6, 0.5), (x, 32, 38.4), "paint_white", 0, 1)
+        if x < 0:
+            k.lathe([(2.6, 1.4), (3.3, 0.9)], "paint_white", place((x, 32, 35.6), (0, 0, 1)), 10)
+        else:
+            k.box((3.4, 0.6, 0.5), (x, 32, 38.4), "paint_white", 0, 1)
+        if x > 0:
+            k.box((0.6, 3.4, 0.5), (x, 32, 38.4), "paint_white", 0, 1)
     k.part = OPTIC
     battery(k, (46, 26, -10), (0, 1, 0), 12.5, 50, "polymer")
     k.box((12, 56, 15), (37, 54, -10), "polymer", 2)
@@ -680,7 +712,7 @@ def sight_nato(k):
     k.lathe([(-7.4, 18), (-6.4, 19.2), (3, 19.2), (4, 18.2)], "polymer", ribs=16, depth=1.4)
     k.lathe([(3, 17.8), (9.2, 17.8), (10, 17), (10, 15.4), (8.8, 14.8), (4.2, 14.6)], "anodised", count=40)
     k.lens(14.4, 4.6, GERMANIUM, bulge=0.12, count=32)
-    # The keys on its back: the round one for the menu, the two arrows before it.
+    # The keys on its back: the round one for the menu, the two arrows before it, for the gain.
     k.slab(oval(24, 40, 4, 32), 0, 1.6, "rubber", place((0, -32, 18.9), (0, 0, 1)), 0.6)
     k.part = SWITCH
     k.lathe([(1, 8.4), (2.6, 8.4), (3.4, 7.4)], "rubber", place((0, -41, 18.9), (0, 0, 1)), 24)
@@ -688,9 +720,11 @@ def sight_nato(k):
         k.box((1.5, 0.5, 1.5), (x, -41 + z, 22.4), "paint_white", 0, 1)
     k.part = OPTIC
     for x in (-1, 1):
+        k.part = UP if x > 0 else DOWN
         k.slab(oval(9.4, 13, 5, 20), 1, 3, "rubber", place((x * 5.6, -22, 18.9), (0, 0, 1)), 0.7)
         k.box((4.6, 1.3, 0.5), (x * 5.6, -22, 22), "paint_white", 0, 1)
         k.box((1.3, 3.4, 0.5), (x * 7.1, -22, 22), "paint_white", 0, 1)
+    k.part = OPTIC
     # The battery's knurled cap in front, the laser's window over it, and its button behind.
     k.lathe([(-10, 10), (-8.4, 10.8), (0, 10.8), (1.4, 9.4)], "polymer", place((8.5, 0, -16.5)), ribs=18, depth=1.0)
     k.lathe([(-16, 4), (-9.4, 4), (-8.8, 3.2)], "anodised", place((-12.6, 0, 11.6)), 16)
@@ -723,9 +757,15 @@ def sight_soviet(k):
         k.sweep([(x, y, z) for x, z in ring], [(-2.1, -1.2), (2.1, -1.2), (1.7, 0.7), (0.8, 1.2), (-0.8, 1.2), (-1.7, 0.7)], "rubber", ups)
     k.slab(oval(17, 35, 5, 28), 0, 1.6, "rubber", place((0, -30, 18.6), (0, 0, 1)), 0.7)
     for i in range(3):
-        for j in range(2, 6):
+        for j in range(2, 4):
             k.lathe([(1.2, 1.1), (2.2, 0.8)], "rubber", place((-5 + 5 * i, -43 + 5.2 * j, 18.6), (0, 0, 1)), 7)
-    # Its key behind them.
+    # Two keys before them, more and less, and one behind.
+    for x in (-1, 1):
+        k.part = UP if x > 0 else DOWN
+        k.lathe([(1, 3.8), (3.4, 3.8), (4.1, 3.1)], "rubber", place((x * 4.4, -20, 18.6), (0, 0, 1)), 16)
+        k.box((3.2, 0.8, 0.5), (x * 4.4, -20, 22.8), "paint_white", 0, 1)
+        if x > 0:
+            k.box((0.8, 3.2, 0.5), (x * 4.4, -20, 22.8), "paint_white", 0, 1)
     k.part = SWITCH
     k.lathe([(1, 5.6), (3.8, 5.6), (4.6, 4.6)], "rubber", place((0, -40.4, 18.6), (0, 0, 1)), 20)
     k.box((1.2, 5.2, 0.5), (0, -40.4, 23.3), "paint_white", 0, 1)

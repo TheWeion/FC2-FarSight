@@ -114,7 +114,7 @@ namespace {
     // Aiming Overhaul moves the camera off its bone as he leans, and all else on that bone with the arms besides, as when the gun
     // is low after a sprint. So the view is where the camera was put: the bone then, the camera, and how many frames ago.
     std::atomic<const uint8_t*> g_cameraBinding = nullptr;
-    std::atomic<const uint8_t*> g_own[4] = {}; // the piece of housing he sees and what he has in his hand, which belong to the view and not to the arms
+    std::atomic<const uint8_t*> g_own[6] = {}; // the pieces of housing he sees and what he has in his hand, which belong to the view and not to the arms
     Matrix g_viewBone, g_viewCamera;
     int g_viewAge = 100;
     Matrix g_paper; // where the left hand would have the paper, now that the right one has it alone
@@ -351,7 +351,7 @@ void NightVision::Arm::Update(const Controls& controls, const SightControls& sig
     if (shown <= 0.0f && g_motion.reach <= 0.0f) {
         return;
     }
-    const Control control = ControlOf(controls.wearing);
+    const Control control = ControlOf(controls.wearing, controls.part);
     float eyes[16] = {};
     ArmPose::Housing housing;
     const bool seen = pawn != nullptr && !Player::FirstPerson(pawn) && Worn::Eyes(pawn, controls.wearing, eyes, housing);
@@ -374,11 +374,13 @@ void NightVision::Arm::Update(const Controls& controls, const SightControls& sig
     }
     g_viewAge++;
     if (atGun && bone >= 0) {
-        const Control on = ControlOf(mount.module);
+        const Control on = ControlOf(mount.module, sight.part), from = ControlOf(mount.module, sight.from);
+        // From one key to the next the finger is lifted a little.
+        const auto at = [&](int i) { return std::lerp(from.at[i], on.at[i], ArmPose::Smooth(sight.slid)) + 0.008f * std::sin(3.1415927f * sight.slid) * on.out[i] + mount.at[i]; };
         g_gun = bone;
         g_gunRoot = Field<Matrix>(BoneAt(root, 0), kBonePosed);
-        g_motion = {ArmPose::Held::Sight, shown, 0.0f, on.knob, {on.at[0] + mount.at[0], on.at[1] + mount.at[1], on.at[2] + mount.at[2]}, 1.0f,
-                    sight.Seen().press, {on.turned[0], on.turned[1], on.turned[2]}};
+        g_motion = {ArmPose::Held::Sight, shown, 0.0f, on.knob, {at(0), at(1), at(2)}, 1.0f, sight.Seen(sight.part).press,
+                    {on.turned[0], on.turned[1], on.turned[2]}};
         return;
     }
     if (atGun || (shown <= 0.0f && g_gun >= 0)) {
@@ -391,7 +393,7 @@ void NightVision::Arm::Update(const Controls& controls, const SightControls& sig
     g_gun = -1;
     g_seen = seen;
     std::copy_n(eyes, 16, g_eyes);
-    g_motion = {g_motion.held, shown, controls.lowered, control.knob, {at[0], at[1], at[2]}, controls.across, controls.Seen().press, turned, housing,
+    g_motion = {g_motion.held, shown, controls.lowered, control.knob, {at[0], at[1], at[2]}, controls.across, controls.Seen(controls.part).press, turned, housing,
                 HandlingOf(controls.wearing).manner, controls.latched, controls.seated < 1.0f ? controls.seated : 0.0f, controls.stow};
 }
 

@@ -17,7 +17,7 @@ from mathutils import Matrix
 
 import bake
 import devices
-from kit import RAIL, SWITCH
+from kit import DOWN, RAIL, SWITCH, UP
 
 ROOT = "graphics\\objects\\nightvision"
 # How far each level is drawn to, in metres, and its share of the triangles, of at most FULL at the nearest.
@@ -219,8 +219,13 @@ def main(work, names):
     for name in names:
         bpy.ops.wm.open_mainfile(filepath=f"{work}/{name}.blend")
         obj = bpy.data.objects[name]
-        # What is on a gun has its button or knob apart, as that moves; a pair of goggles has it apart only where it is worn.
-        shapes = {name: pick(obj, lambda part: part != SWITCH), name + "_switch": pick(obj, lambda part: part == SWITCH)} if name.startswith(("module", "sight")) else {name: obj}
+        # What is on a gun has its buttons or knob apart, as those move; a pair of goggles has them apart only where it is worn.
+        shapes = {name: obj}
+        if name.startswith(("module", "sight")):
+            moving = {"_switch": SWITCH, "_up": UP, "_down": DOWN}
+            has = {v.value for v in obj.data.attributes["part"].data}
+            shapes = {name: pick(obj, lambda part: part not in moving.values())}
+            shapes |= {name + stem: pick(obj, lambda part, own=own: part == own) for stem, own in moving.items() if own in has}
         if name in MODULES:
             # The same, set down on the ground, for lying in the world.
             low = min(v.co.z for v in obj.data.vertices)

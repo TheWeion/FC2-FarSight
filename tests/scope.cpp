@@ -250,8 +250,9 @@ namespace {
         }
         uint32_t& Count() { return Field<uint32_t>(binding, 0x30); }
     };
-    Thing g_player, g_rifle, g_other, g_pickup, g_model;
-    std::vector<Thing*> g_all = {&g_player, &g_rifle, &g_other, &g_pickup, &g_model};
+    // What is spawned: a brightness key beside the rest has its own.
+    Thing g_player, g_rifle, g_other, g_pickup, g_model, g_up, g_down;
+    std::vector<Thing*> g_all = {&g_player, &g_rifle, &g_other, &g_pickup, &g_model, &g_up, &g_down};
     Thing& Of(const void* entity) {
         for (Thing* thing : g_all) {
             if (thing->entity == entity) {
@@ -362,35 +363,43 @@ namespace {
     void __fastcall FakeSpawn(void* system, void*, uint8_t** proxy, const uint8_t* name, const uint32_t* layer) {
         assert(system == g_entitySystem && *layer == 9 && Field<uint32_t>(name, 0x18) >= 16);
         g_spawned.assign(Field<const char*>(name, 4), Field<uint32_t>(name, 0x14));
-        g_model.Count() = 0;
-        Field<uint32_t>(g_model.entity, 0x70) = 0x100;
-        Field<int32_t>(g_model.proxy, 8) = 2; // the engine's own and ours
-        Field<void*>(g_model.proxy, 0xC) = g_loaded ? g_model.entity : nullptr;
-        *proxy = g_model.proxy;
+        Thing& made = g_spawned.ends_with("_up") ? g_up : g_spawned.ends_with("_down") ? g_down : g_model;
+        made.Count() = 0;
+        Field<uint32_t>(made.entity, 0x70) = 0x100;
+        Field<int32_t>(made.proxy, 8) = 2; // the engine's own and ours
+        Field<void*>(made.proxy, 0xC) = g_loaded ? made.entity : nullptr;
+        *proxy = made.proxy;
+    }
+    Thing& Made(uint32_t low) {
+        assert(low >= 77 && low < 80);
+        return low == 77 ? g_model : low == 78 ? g_up : g_down;
     }
     void __cdecl FakeLayer(uint32_t* layer) { *layer = 9; }
     void __fastcall FakeRemove(void* system, void*, uint32_t low, uint32_t) {
-        assert(system == g_entitySystem && low == 77 && (Field<uint32_t>(g_model.entity, 0x70) & 0x400) == 0);
+        assert(system == g_entitySystem && (Field<uint32_t>(Made(low).entity, 0x70) & 0x400) == 0);
         ++g_removed;
     }
     void __fastcall FakeBind(uint8_t* gun, void*, uint8_t* proxy, const uint32_t* bone, uint32_t, uint32_t) {
-        assert(proxy == g_model.proxy && *bone == 0xB0B0);
+        Thing& made = Of(Field<void*>(proxy, 0xC));
+        assert(proxy == made.proxy && *bone == 0xB0B0);
         Thing& parent = Of(gun);
-        parent.children[1] = parent.children[0];
+        assert(parent.Count() < 3);
+        std::copy_backward(parent.children, parent.children + 3, parent.children + 4);
         parent.children[0] = proxy;
         ++parent.Count();
-        Field<void*>(g_model.binding, 0x18) = parent.proxy;
-        Field<uint32_t>(g_model.entity, 0x70) |= 0x400;
+        Field<void*>(made.binding, 0x18) = parent.proxy;
+        Field<uint32_t>(made.entity, 0x70) |= 0x400;
         --Field<int32_t>(proxy, 8);
     }
     void __fastcall FakeUnbind(uint8_t* gun, void*, uint32_t low, uint32_t) {
-        assert(low == 77);
-        Of(gun).Count() = 0;
-        Field<uint32_t>(g_model.entity, 0x70) &= ~0x400u;
+        Thing& parent = Of(gun);
+        uint8_t** const end = parent.children + parent.Count();
+        parent.Count() = static_cast<uint32_t>(std::remove(parent.children, end, Made(low).proxy) - parent.children);
+        Field<uint32_t>(Made(low).entity, 0x70) &= ~0x400u;
     }
     float g_matrix[16];
     void __fastcall FakeSetMatrix(uint8_t* entity, void*, const float* matrix, void*) {
-        assert(entity == g_model.entity && reinterpret_cast<uintptr_t>(matrix) % 16 == 0);
+        assert(Of(entity).entity == entity && reinterpret_cast<uintptr_t>(matrix) % 16 == 0);
         std::memcpy(g_matrix, matrix, sizeof(g_matrix));
     }
     void __fastcall FakeSetVisible(uint8_t* entity, void*, uint32_t visible) {
@@ -578,6 +587,8 @@ int main(int argc, char** argv) {
         Field<void*>(thing->graphic, 0) = g_graphicTable;
     }
     Field<uint32_t>(g_model.entity, 8) = 77;
+    Field<uint32_t>(g_up.entity, 8) = 78;
+    Field<uint32_t>(g_down.entity, 8) = 79;
     Field<uint32_t>(g_rifle.graphic, 0x12C) = 1;
 
     static const FCSE_EntityDataAPI data = {&EntityOf, &Get<int32_t>, &Get<float>, &GetStringFn, &SetIntFn, &SetFloatFn, nullptr, nullptr, nullptr};
@@ -876,26 +887,33 @@ int main(int argc, char** argv) {
 
     // Its button or knob, a model of its own that both worlds know, in its place on the same root and moved as it is worked.
     g_rifle.Count() = 0;
-    for (const auto& [module, name] : {std::pair{NightVision::Module::NightVision, "ScopeModuleNV_switch"}, {Module::Thermal, "ScopeModuleThermal_switch"},
-                                       {Module::NatoSight, "ThermalSightNato_switch"}, {Module::SovietSight, "ThermalSightSoviet_switch"}}) {
-        for (const std::string world : {"world1", "world2"}) {
-            std::ifstream library("layer-modules/mods/worlds/" + world + "/generated/entitylibrary.fcb/NightVision/" + name + ".xml");
-            const std::string entry((std::istreambuf_iterator<char>(library)), {});
-            const size_t to = entry.find("_switch.xbg"), from = entry.rfind("graphics\\objects\\nightvision\\", to);
-            assert(from != std::string::npos && to != std::string::npos);
-            std::string path = "layer/mods/" + entry.substr(from, to - from) + "_switch.xbg";
-            std::replace(path.begin(), path.end(), '\\', '/');
-            assert(std::ifstream(path).good());
+    constexpr const char* kOnGun[] = {"", "ScopeModuleNV", "ScopeModuleThermal", "ThermalSightNato", "ThermalSightSoviet"};
+    for (const Module module : {Module::NightVision, Module::Thermal, Module::NatoSight, Module::SovietSight}) {
+        // One of each is spawned after the other, so the last is what is looked at.
+        const int parts = module == Module::NightVision ? 1 : 3;
+        for (int part = 0; part < parts; part++) {
+            const std::string stem = std::array{"_switch", "_up", "_down"}[part], name = kOnGun[static_cast<int>(module)] + stem;
+            for (const std::string world : {"world1", "world2"}) {
+                std::ifstream library("layer-modules/mods/worlds/" + world + "/generated/entitylibrary.fcb/NightVision/" + name + ".xml");
+                const std::string entry((std::istreambuf_iterator<char>(library)), {});
+                const size_t to = entry.find(stem + ".xbg"), from = entry.rfind("graphics\\objects\\nightvision\\", to);
+                assert(from != std::string::npos && to != std::string::npos);
+                std::string path = "layer/mods/" + entry.substr(from, to - from) + stem + ".xbg";
+                std::replace(path.begin(), path.end(), '\\', '/');
+                assert(std::ifstream(path).good());
+            }
         }
         const float at[3] = {0.01f, 0.2f, 0.1f};
-        const Control control = ControlOf(module);
-        Scope::ShowSwitch(g_rifle.entity, module, at, {});
-        assert(g_spawned == std::string("NightVision.") + name && g_rifle.Count() == 1);
+        Turning worked;
+        Scope::ShowSwitches(g_rifle.entity, module, at, worked);
+        assert(g_spawned == std::string("NightVision.") + kOnGun[static_cast<int>(module)] + (parts > 1 ? "_down" : "_switch") && g_rifle.Count() == static_cast<uint32_t>(parts));
         assert(Near(g_matrix[0] * 100, 100) && Near(g_matrix[12] * 1000, 10) && Near(g_matrix[13] * 1000, 200) && Near(g_matrix[14] * 1000, 100));
-        Scope::ShowSwitch(g_rifle.entity, module, at, {0, 0.5f});
         // A key goes straight in, by 2 mm; a knob turns where it is.
-        assert(control.knob ? g_matrix[5] < 0.95f && Near(g_matrix[0] * 100, 100) : Near(g_matrix[14] * 1000, 98) && Near(g_matrix[5] * 100, 100));
-        Scope::ShowSwitch(nullptr, Module::None, {}, {});
+        worked.part = parts - 1;
+        worked.press = 0.5f;
+        Scope::ShowSwitches(g_rifle.entity, module, at, worked);
+        assert(ControlOf(module, worked.part).knob ? g_matrix[5] < 0.95f && Near(g_matrix[0] * 100, 100) : Near(g_matrix[14] * 1000, 98) && Near(g_matrix[5] * 100, 100));
+        Scope::ShowSwitches(nullptr, Module::None, {}, {});
         assert(g_rifle.Count() == 0);
     }
     std::puts("its button or knob: ok");

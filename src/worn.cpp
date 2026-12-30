@@ -17,26 +17,45 @@ namespace {
     struct Models {
         const char* band;
         const char* optic;
-        const char* own; // the piece of housing its wearer sees
-        const char* control;
+        const char* control[2]; // what works the modes, or all there is, and the brightness
+        const char* own[2];     // the piece of housing its wearer sees with each, where that is not the first's
     };
     constexpr Models kModels[] = {
-        {"NightVision.Worn_pnv57e_band", "NightVision.Worn_pnv57e_optic", "NightVision.Worn_pnv57e_mount", "NightVision.Worn_pnv57e_switch"},
-        {"NightVision.Worn_pvs5_band", "NightVision.Worn_pvs5_optic", "NightVision.Worn_pvs5_mount", "NightVision.Worn_pvs5_switch"},
-        {"NightVision.Worn_pvs7_band", "NightVision.Worn_pvs7_optic", "NightVision.Worn_pvs7_mount", "NightVision.Worn_pvs7_switch"},
-        {"NightVision.Worn_pvs15_band", "NightVision.Worn_pvs15_optic", "NightVision.Worn_pvs15_mount", "NightVision.Worn_pvs15_switch"},
-        {"NightVision.Worn_thermal160_band", "NightVision.Worn_thermal160_optic", "NightVision.Worn_thermal160_mount",
-         "NightVision.Worn_thermal160_switch"},
-        {"NightVision.Worn_thermal320_band", "NightVision.Worn_thermal320_optic", "NightVision.Worn_thermal320_mount",
-         "NightVision.Worn_thermal320_switch"},
-        {"NightVision.Worn_psq20_band", "NightVision.Worn_psq20_optic", "NightVision.Worn_psq20_mount", "NightVision.Worn_psq20_switch"},
+        {"NightVision.Worn_pnv57e_band",
+         "NightVision.Worn_pnv57e_optic",
+         {"NightVision.Worn_pnv57e_switch"},
+         {"NightVision.Worn_pnv57e_mount"}},
+        {"NightVision.Worn_pvs5_band",
+         "NightVision.Worn_pvs5_optic",
+         {"NightVision.Worn_pvs5_switch"},
+         {"NightVision.Worn_pvs5_mount"}},
+        {"NightVision.Worn_pvs7_band",
+         "NightVision.Worn_pvs7_optic",
+         {"NightVision.Worn_pvs7_switch"},
+         {"NightVision.Worn_pvs7_mount"}},
+        {"NightVision.Worn_pvs15_band",
+         "NightVision.Worn_pvs15_optic",
+         {"NightVision.Worn_pvs15_switch"},
+         {"NightVision.Worn_pvs15_mount"}},
+        {"NightVision.Worn_thermal160_band",
+         "NightVision.Worn_thermal160_optic",
+         {"NightVision.Worn_thermal160_switch", "NightVision.Worn_thermal160_dial"},
+         {"NightVision.Worn_thermal160_mount", "NightVision.Worn_thermal160_rest"}},
+        {"NightVision.Worn_thermal320_band",
+         "NightVision.Worn_thermal320_optic",
+         {"NightVision.Worn_thermal320_switch", "NightVision.Worn_thermal320_dial"},
+         {"NightVision.Worn_thermal320_mount"}},
+        {"NightVision.Worn_psq20_band",
+         "NightVision.Worn_psq20_optic",
+         {"NightVision.Worn_psq20_switch", "NightVision.Worn_psq20_dial"},
+         {"NightVision.Worn_psq20_mount"}},
     };
     static_assert(std::size(kModels) == kDevices && std::size(Worn::kHinges) == kDevices);
     constexpr float kView[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
     constexpr uint32_t kHeadBone = FCSE::Crc32("Head"), kCameraBone = FCSE::Crc32("Camera");
 
-    Attachment g_band, g_optic, g_control;
-    Attachment g_own, g_ownControl;
+    Attachment g_band, g_optic, g_control[2];
+    Attachment g_own[2], g_ownControl[2];
     Attachment g_heldBand, g_heldOptic; // on their way between the bag and his head, as he sees them
     float g_working = 0.0f;
     bool g_warned = false;
@@ -97,16 +116,20 @@ namespace {
         const bool worn = controls.wearing != kNone && pawn != nullptr;
         const bool own = worn && Player::FirstPerson(pawn), seen = worn && !own;
         const Models models = worn ? kModels[static_cast<size_t>(controls.wearing)] : Models{};
-        float pressed[16], ownMount[16], ownControl[16];
-        const Control control = ControlOf(controls.wearing);
-        const auto [turns, press] = controls.Seen();
-        Worn::Pressed(control, turns, press, pressed);
-        Worn::Own(control, ownMount);
-        ArmPose::Times(pressed, ownMount, ownControl);
-        // Made as he puts on a pair that has one, to be there when he reaches for it.
-        g_working = own && models.control != nullptr ? controls.across : 0.0f;
-        ShowOwn(g_own, player, models.own, ownMount, g_working > 0.0f);
-        ShowOwn(g_ownControl, player, models.control, ownControl, g_working > 0.0f);
+        float pressed[2][16], ownMount[16];
+        Worn::Own(ControlOf(controls.wearing, controls.part), ownMount);
+        // Made as he puts the pair on, to be there when he reaches for it.
+        g_working = own ? controls.across : 0.0f;
+        for (int i = 0; i < 2; i++) {
+            const auto [turns, press] = controls.Seen(i);
+            Worn::Pressed(ControlOf(controls.wearing, i), turns, press, pressed[i]);
+            float ownControl[16];
+            ArmPose::Times(pressed[i], ownMount, ownControl);
+            // Both on the one piece of housing are seen on it.
+            const bool here = g_working > 0.0f && (i == controls.part || models.own[1] == nullptr);
+            ShowOwn(g_own[i], player, models.own[i], ownMount, here);
+            ShowOwn(g_ownControl[i], player, models.control[i], ownControl, here);
+        }
 
         // In the bag nothing of them is seen. Made as soon as the hand goes for them.
         const bool out = controls.stow > 0.0f && controls.stow < 1.0f;
@@ -127,7 +150,7 @@ namespace {
         if (wearer == nullptr) {
             player = nullptr;
         }
-        float band[16] = {}, optic[16] = {}, switched[16] = {};
+        float band[16] = {}, optic[16] = {}, switched[2][16] = {};
         if (wearer != nullptr) {
             Worn::Shifted(Worn::kHead, wearer->shift, band);
             Worn::OpticMatrix(hinge.place, hinge.up, hinge.lift, band, controls.lowered, optic);
@@ -135,12 +158,14 @@ namespace {
             Worn::Eyes(wearer->shift, eyes);
             Worn::Carried(eyes, manner, controls.stow, band);
             Worn::Carried(eyes, manner, controls.stow, optic);
-            ArmPose::Times(pressed, optic, switched);
+            ArmPose::Times(pressed[0], optic, switched[0]);
+            ArmPose::Times(pressed[1], optic, switched[1]);
         }
         const bool there = seen && controls.stow < 1.0f;
         Show(g_band, player, models.band, band, there);
         Show(g_optic, player, models.optic, optic, there);
-        Show(g_control, player, models.control, switched, there);
+        Show(g_control[0], player, models.control[0], switched[0], there);
+        Show(g_control[1], player, models.control[1], switched[1], there);
     }
 }
 
@@ -153,8 +178,8 @@ void NightVision::Worn::Update(const Controls& controls) {
 
 float NightVision::Worn::Working() { return g_working; }
 
-std::array<const uint8_t*, 4> NightVision::Worn::OwnBindings() {
-    return {g_own.Binding(), g_ownControl.Binding(), g_heldBand.Binding(), g_heldOptic.Binding()};
+std::array<const uint8_t*, 6> NightVision::Worn::OwnBindings() {
+    return {g_own[0].Binding(), g_own[1].Binding(), g_ownControl[0].Binding(), g_ownControl[1].Binding(), g_heldBand.Binding(), g_heldOptic.Binding()};
 }
 
 bool NightVision::Worn::Eyes(const uint8_t* pawn, Device device, float (&eyes)[16], ArmPose::Housing& housing) {
@@ -168,7 +193,7 @@ bool NightVision::Worn::Eyes(const uint8_t* pawn, Device device, float (&eyes)[1
 }
 
 void NightVision::Worn::Unload() {
-    for (Attachment* one : {&g_band, &g_optic, &g_control, &g_own, &g_ownControl, &g_heldBand, &g_heldOptic}) {
+    for (Attachment* one : {&g_band, &g_optic, &g_control[0], &g_control[1], &g_own[0], &g_own[1], &g_ownControl[0], &g_ownControl[1], &g_heldBand, &g_heldOptic}) {
         one->Forget();
     }
     g_working = 0.0f;

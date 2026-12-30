@@ -874,7 +874,7 @@ namespace {
         g_constants.box[3] = wear.reach;
         g_constants.slow = g_slow;
         // shortcut: as the game's own field of view, 60 degrees high, has it; another moves the light by a little.
-        const Control control = ControlOf(look.device);
+        const Control control = ControlOf(look.device, look.part);
         const float scale = 0.866f / control.own[1];
         g_constants.work = {control.own[0] * scale, -control.own[2] * scale, 0.7f * Smooth(look.working)};
         if (Through()) {

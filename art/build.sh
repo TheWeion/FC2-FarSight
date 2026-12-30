@@ -21,7 +21,7 @@ for name; do
   mkdir -p "$art/blend"
   cp "$work/$name.blend" "$art/blend/"
   blend export.py "$work" "$name"
-  for stem in "$name" "${name}_ground" "${name}_switch"; do
+  for stem in "$name" "${name}_ground" "${name}_switch" "${name}_up" "${name}_down"; do
     [ -f "$work/$stem.fc2model" ] || continue
     $JACKALL fc2model extract "$work/$stem.fc2model" -o "$root/layer" --all > /dev/null
     # Read back from the layer alone, for check.py to compare.
@@ -43,7 +43,7 @@ if [ -n "$GAME" ]; then
   done
   blend worn.py "$work"
   for name in pnv57e pvs5 pvs7 pvs15 thermal160 thermal320 psq20; do
-    for stem in "${name}_band" "${name}_optic" "${name}_switch" "${name}_mount"; do
+    for stem in "${name}_band" "${name}_optic" "${name}_switch" "${name}_mount" "${name}_dial" "${name}_rest"; do
       [ -f "$work/$stem.fc2model" ] || continue
       $JACKALL fc2model extract "$work/$stem.fc2model" -o "$root/layer" --all > /dev/null
       $JACKALL fc2model export "$root/layer/mods/graphics/objects/nightvision/$name/$stem.xbg" -o "$work/back/$stem.fc2model" > /dev/null

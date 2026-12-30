@@ -36,13 +36,43 @@ static int Work(SightControls& c, float seconds, Keys keys, bool held = false) {
     }
     return changes;
 }
+// On each pair of goggles the brightness is worked by its own button or knob, if there is anything else to work.
+static void CheckParts() {
+    for (Device device = Device::Gen1; device != Device::Count; device = static_cast<Device>(static_cast<int>(device) + 1)) {
+        const bool thermal = (SpecOf(device).modes & Has(Mode::Thermal)) != 0;
+        const uint32_t carried = 1u << static_cast<int>(device);
+        Controls c;
+        Run(c, carried, 0.1f);
+        Run(c, carried, 0.05f, {.goggles = true});
+        Run(c, carried, 6.0f);
+        assert(c.lowered == 1.0f && c.reach == 0.0f);
+        // At the modes' first, then with Shift over to the other by the housing, and nothing worked on the way.
+        const Mode mode = c.mode;
+        const Palette palette = c.palette;
+        Run(c, carried, 1.0f, {.palette = 1});
+        assert(thermal ? c.pressed[kModes] == 1 && (c.mode != mode || c.palette != palette) : c.reach == 0.0f);
+        bool by = false;
+        Keys keys{.palette = kBright};
+        for (float t = 0; t < 3.0f; t += 0.01f, keys.palette = 0) {
+            const Controls last = c;
+            c.Tick(0.01f, keys, carried);
+            by |= c.reach == 1.0f && c.across == 0.0f;
+            assert(c.part == last.part || c.across == 0.0f || last.reach == 0.0f);
+            assert(std::fabs(c.across - last.across) < 0.06f || last.reach == 0.0f);
+            assert(c.press == last.press || c.across == 1.0f);
+        }
+        assert(c.gain == 2 && c.part == (thermal ? kUp : kModes) && c.pressed[c.part] == 1 && c.reach == 0.0f && by == thermal);
+        Run(c, carried, 3.0f, {.palette = -kBright});
+        assert(c.gain == 1 && c.pressed[c.part] == 0);
+    }
+}
 static void CheckSight() {
     for (const Module module : {Module::Thermal, Module::NatoSight, Module::SovietSight}) {
         // White hot and black hot, round either way. The hand is off the gun as long as that takes.
         SightControls c;
         assert(Work(c, 0.3f, {.sight = module, .sightMode = 1, .sightHolding = 1}) == 0 && c.reach > 0.7f && c.palette == Palette::WhiteHot);
-        assert(Work(c, 2.0f, {.sight = module}) == 1 && c.palette == Palette::BlackHot && c.reach == 0.0f && c.pressed == 1);
-        assert(Work(c, 2.0f, {.sight = module, .sightMode = -1}) == 1 && c.palette == Palette::WhiteHot && c.reach == 0.0f && c.pressed == 0);
+        assert(Work(c, 2.0f, {.sight = module}) == 1 && c.palette == Palette::BlackHot && c.reach == 0.0f && c.pressed[0] == 1);
+        assert(Work(c, 2.0f, {.sight = module, .sightMode = -1}) == 1 && c.palette == Palette::WhiteHot && c.reach == 0.0f && c.pressed[0] == 0);
         // Held down it goes on; let go of it stops, and nothing is left over.
         assert(Work(c, 2.0f, {.sight = module, .sightMode = 1, .sightHolding = 1}, true) >= 4);
         assert(Work(c, 2.0f, {.sight = module}) <= 1 && c.reach == 0.0f && !c.Wanted());
@@ -71,9 +101,26 @@ static void CheckSight() {
     // A thermal one has both, and neither moves the other; a mode asked for half way to a brightness is what it gets.
     SightControls both;
     assert(Work(both, 3.0f, {.sight = Module::NatoSight, .sightMode = -kBright, .sightHolding = -kBright}, true) == 1 && both.gain == 0 && both.palette == Palette::WhiteHot);
-    assert(Work(both, 2.0f, {.sight = Module::NatoSight, .sightMode = 1}) == 1 && both.gain == 0 && both.palette == Palette::BlackHot && both.pressed == 0);
+    assert(Work(both, 2.0f, {.sight = Module::NatoSight, .sightMode = 1}) == 1 && both.gain == 0 && both.palette == Palette::BlackHot && both.pressed[kModes] == 1 && both.pressed[kDown] == -1);
     Work(both, 0.5f, {.sight = Module::NatoSight, .sightMode = kBright, .sightHolding = kBright}, true);
     assert(both.press > 0.0f && Work(both, 2.0f, {.sight = Module::NatoSight, .sightMode = 1}) == 1 && both.gain == 0 && both.palette == Palette::WhiteHot);
+    // Each has a key of its own, and the finger slides from one to the next without a jump. Only the one it is at is pressed.
+    SightControls keys;
+    assert(Work(keys, 1.0f, {.sight = Module::Thermal, .sightMode = 1, .sightHolding = 1}, true) >= 1 && keys.part == kModes && keys.slid == 1.0f);
+    bool slides = false;
+    Keys up{.sight = Module::Thermal, .sightMode = kBright};
+    for (float t = 0; t < 1.2f; t += 0.01f, up.sightMode = 0) {
+        const SightControls last = keys;
+        keys.Tick(0.01f, up);
+        assert(keys.part == last.part || (last.press == 0.0f && keys.from == last.part && keys.slid < 0.1f));
+        assert(keys.slid >= 1.0f || keys.press == 0.0f);
+        slides |= keys.slid > 0.0f && keys.slid < 1.0f && keys.reach == 1.0f;
+        assert(keys.Seen(kModes).press == (keys.part == kModes ? keys.press : 0.0f) && keys.Seen(kDown).press == 0.0f);
+    }
+    assert(slides && keys.part == kUp && keys.gain == 2);
+    assert(Work(keys, 2.0f, {.sight = Module::Thermal, .sightMode = -kBright}) == 1 && keys.part == kDown && keys.gain == 1);
+    // Asked for from the gun, it goes straight there.
+    assert(keys.reach == 0.0f && Work(keys, 0.2f, {.sight = Module::NatoSight, .sightMode = 1}) == 0 && keys.part == kModes && keys.slid == 1.0f);
     // In slowed time it takes as much longer.
     SightControls slow;
     assert(Work(slow, 1.5f, {.sight = Module::Thermal, .sightMode = 1, .pace = 0.25f}) == 0 && slow.reach > 0.9f);
@@ -142,6 +189,7 @@ static void CheckHandling() {
 
 int main() {
     CheckSight();
+    CheckParts();
     CheckHandling();
     // Clear air by day and by night, and rain as it was before there was any other weather.
     const auto near = [](float a, float b) { return std::fabs(a - b) < 0.002f; };
@@ -240,8 +288,8 @@ int main() {
         Run(spam, two, 0.05f, tap);
         Run(spam, two, 0.05f);
     }
-    const int made = spam.pressed;
-    assert(made >= c.pressed + 2 && made <= c.pressed + 5);
+    const int made = spam.pressed[0];
+    assert(made >= c.pressed[0] + 2 && made <= c.pressed[0] + 5);
     // Pressed again and again, as fast as such pressing is, the hand stays at the button from the first press to the last. Then it goes at once.
     for (const float apart : {0.1f, 0.25f, 0.35f, 0.45f}) {
         Controls often = c;
@@ -269,25 +317,25 @@ int main() {
         assert(!once.pressing && once.reach < 1.0f);
     }
     Run(spam, two, 2.0f);
-    assert(spam.pressed <= made + 1 && !spam.pressing && spam.reach == 0.0f);
+    assert(spam.pressed[0] <= made + 1 && !spam.pressing && spam.reach == 0.0f);
     // Held it goes on, and let go of before the next has changed the picture it stops there, the button back out.
     Controls on = c;
     Run(on, two, 1.3f, tap);
-    assert(on.pressed == c.pressed + 2 && on.again && on.press > 0.0f && on.press < 0.5f && on.palette == Palette::RedHot);
-    assert(Run(on, two, 2.0f) == Event::None && on.pressed == c.pressed + 2 && on.palette == Palette::RedHot && on.press == 0.0f && on.reach == 0.0f);
+    assert(on.pressed[0] == c.pressed[0] + 2 && on.again && on.press > 0.0f && on.press < 0.5f && on.palette == Palette::RedHot);
+    assert(Run(on, two, 2.0f) == Event::None && on.pressed[0] == c.pressed[0] + 2 && on.palette == Palette::RedHot && on.press == 0.0f && on.reach == 0.0f);
     // The other key goes back the same way, from the first to the last too, and takes the knob back with it.
     Controls round = c;
     for (const Palette palette : {Palette::Ironbow, Palette::RedHot, Palette::BlackHot, Palette::WhiteHot}) {
         assert(Run(round, two, 2.0f, {.palette = -1}) == Event::Palette && round.palette == palette && round.reach == 0.0f);
     }
-    assert(round.pressed == c.pressed - 4);
+    assert(round.pressed[0] == c.pressed[0] - 4);
     // Held it goes on, back too; and what turns has no jump in it, a turn back being one forward backwards.
     Controls turned = c;
     for (const Keys& keys : {back, tap, back}) {
         Run(turned, two, 0.01f, keys);
-        for (float t = 0.0f, was = static_cast<float>(turned.Seen().turns) + turned.Seen().press; t < 0.7f; t += 0.01f) {
+        for (float t = 0.0f, was = static_cast<float>(turned.Seen(kModes).turns) + turned.Seen(kModes).press; t < 0.7f; t += 0.01f) {
             Run(turned, two, 0.01f, {.holding = keys.holding});
-            const float now = static_cast<float>(turned.Seen().turns) + turned.Seen().press;
+            const float now = static_cast<float>(turned.Seen(kModes).turns) + turned.Seen(kModes).press;
             assert(std::fabs(now - was) < 0.03f);
             was = now;
         }
@@ -299,7 +347,7 @@ int main() {
         const bool changed = sorry.palette == Palette::BlackHot;
         assert(changed == (after > 0.69f));
         assert(Run(sorry, two, 3.0f, {.palette = -1}) == Event::Palette && sorry.reach == 0.0f && !sorry.pressing);
-        assert(sorry.palette == (changed ? Palette::WhiteHot : Palette::Ironbow) && sorry.pressed == c.pressed - (changed ? 0 : 1));
+        assert(sorry.palette == (changed ? Palette::WhiteHot : Palette::Ironbow) && sorry.pressed[0] == c.pressed[0] - (changed ? 0 : 1));
     }
     // It waits for a reload as for the goggles.
     Run(c, two, 2.0f, {.palette = 1});

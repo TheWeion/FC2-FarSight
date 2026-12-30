@@ -59,7 +59,7 @@ bool Turning::Work(float moved, int holding, bool modes) {
     const bool changed = !half && press >= 0.5f;
     if (press >= 1.0f) {
         press = 0.0f;
-        pressed += way > 0 ? 1 : -1;
+        pressed[part] += way > 0 ? 1 : -1;
         again = next == way && holding != 0;
         pressing = again || next != way;
         next = again ? holding : next;
@@ -79,6 +79,12 @@ bool SightControls::Tick(float seconds, const Keys& keys) {
     } else if (keys.sightMode != 0 && (Can(keys.sightMode, modes) || press > 0.0f)) {
         Ask(keys.sightMode);
     }
+    if (pressing && press <= 0.0f && (reach <= 0.0f || slid >= 1.0f) && part != PartOf(keys.sight, next)) {
+        from = part;
+        part = PartOf(keys.sight, next);
+        slid = 0.0f;
+    }
+    slid = reach <= 0.0f ? 1.0f : slid;
     stay = std::max(stay - seconds, 0.0f);
     const float moved = seconds * keys.pace;
     waited = Wanted() && reach <= 0.0f && keys.busy ? waited + moved : 0.0f;
@@ -86,6 +92,10 @@ bool SightControls::Tick(float seconds, const Keys& keys) {
         reach = std::clamp(reach + (Wanted() ? moved : -moved) / kReach, 0.0f, 1.0f);
     }
     if (reach < 1.0f || !pressing) {
+        return false;
+    }
+    if (slid < 1.0f) {
+        slid = std::min(slid + moved / kSlide, 1.0f);
         return false;
     }
     const bool changed = Work(moved, keys.sightHolding, modes);
@@ -189,10 +199,13 @@ Controls::Event Controls::Tick(float seconds, const Keys& keys, uint32_t carried
     const bool there = Wanted();
     const bool wanted = moving || there || seated < 1.0f;
     const auto bagged = [](Device device) { return 1.0f + kRummage / HandlingOf(device).stow; };
+    // From one of them to another it goes by the housing.
+    const int to = pressing && press <= 0.0f ? PartOf(wearing, next) : part;
     if (reach <= 0.0f) {
         going = -1.0f;
         latched = 0.0f;
         across = there ? 1.0f : 0.0f;
+        part = to;
     }
     // Not for ever, should the game call something busy that never ends.
     waited = wanted && reach <= 0.0f && keys.busy ? waited + moved : 0.0f;
@@ -203,8 +216,9 @@ Controls::Event Controls::Tick(float seconds, const Keys& keys, uint32_t carried
         reach = std::clamp(reach + (wanted ? moved : -moved) / kReach, 0.0f, 1.0f);
     }
     if (reach >= 1.0f && wanted) {
-        across = std::clamp(across + (there ? moved : -moved) / kAcross, 0.0f, 1.0f);
+        across = std::clamp(across + (there && to == part ? moved : -moved) / kAcross, 0.0f, 1.0f);
     }
+    part = across <= 0.0f ? to : part;
     if (reach >= 1.0f && pressing && across >= 1.0f) {
         if (Work(moved, keys.holding, modes)) {
             if (!IsBrightness(way)) {
