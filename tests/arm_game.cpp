@@ -173,7 +173,7 @@ int main() {
     PoseDetour(g_fakeSkeleton);
     assert(std::fabs(own.m[14] - At(kLeftHand).m[14] - 0.1f) < 0.02f);
     g_seen = false;
-    // To what is on the gun: the wrist to where a finger is on its key, wherever the gun is by its own root and its bone, and the right hand not at all.
+    // To what is on the gun: the finger on its key, however the wrist has eased, wherever the gun is by its own root and its bone, and the right hand not at all.
     const ArmPose::Motion toGoggles = g_motion;
     g_motion.held = ArmPose::Held::Sight;
     g_motion.across = 1.0f;
@@ -185,10 +185,12 @@ int main() {
         PoseDetour(g_fakeSkeleton);
         *at = At(kLeftHand);
         assert(At(kRightHand) == Animated(kRightHand) && !(At(kLeftHand) == Animated(kLeftHand)));
-        float key[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.092f, 0.111f, -0.054f, 1}, root[16], place[16];
+        float key[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.1f, 0.05f, 1}, root[16], place[16];
         ArmPose::Times(key, g_gunRoot.m, root);
         ArmPose::Times(root, Animated(g_gun).m, place);
-        assert(Apart(at->m, place) < 1e-3f);
+        const ArmPose::Vec to = ArmPose::Row(place, 3) - ArmPose::Row(at->m, 3);
+        assert(std::fabs(Length(to) - 0.1393f) < 1e-3f && std::fabs(Dot(to, ArmPose::Row(at->m, 0)) - 0.1189f) < 1e-3f);
+        assert(g_motion.loose == (at == &onHand));
     }
     assert(Apart(onHand.m, onCamera.m) > 0.2f);
     g_gun = kCount; // no bone of his

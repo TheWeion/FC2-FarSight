@@ -61,6 +61,7 @@ namespace {
         const float (&at)[3] = own ? control.own : control.at;
         Motion motion = {argv[4][0] == 'g' ? Held::Gun : argv[4][0] == 'p' ? Held::Paper : argv[4][0] == 's' ? Held::Sight : Held::Wheel, number(6), number(7),
                          control.knob, {at[0], at[1], at[2]}, number(8), number(9)};
+        motion.loose = sight && argc > 10 && argv[10][0] == 'l';
         if (own) {
             motion.turned = {control.turned[0], control.turned[1], control.turned[2]};
         }
@@ -113,7 +114,7 @@ int main(int argc, char** argv) {
     assert(Near(AxisAngle(About({0, 1, 0}, -2.0f)), {0, -2, 0}));
     assert(Near(Between({0, 0, 2}, {1, 0, 0}, {0, 3, 0}, {1, 0, 0})({0, 0, 1}), {0, 1, 0}));
 
-    // Two arms on a chest: each a shoulder, an elbow, a twist bone half way, a wrist and fifteen finger joints.
+    // Two arms on a chest: each a shoulder, an elbow, a twist bone two thirds on, a wrist and fifteen finger joints.
     std::vector<std::string> names = {"Spine2"};
     std::vector<int> parents = {-1};
     std::vector<Bone> posed = {At(0, 0, 1.3f)};
@@ -131,7 +132,7 @@ int main(int argc, char** argv) {
         const Vec wrist = side == 'L' ? Vec{-0.02f, 0.40f, 1.36f} : Vec{0.12f, 0.14f, 1.33f};
         const int fore = add(start + "Forearm", upper, elbow);
         add(start + "Elbow", 0, elbow); // not the arm's, as the game has it
-        add(start + "D Forearm twist U", fore, Mix(elbow, wrist, 0.5f));
+        add(start + "D Forearm twist U", fore, Mix(elbow, wrist, 2.0f / 3.0f));
         const int hand = add(start + "Hand", fore, wrist);
         // The palm up under the gun, as the game's axes have it: along the fingers, off the palm.
         const auto lie = [&](int bone) {
@@ -229,6 +230,30 @@ int main(int argc, char** argv) {
             }
             const Vec held0 = Row(posed[arms[0].hand].m, 3) - Row(posed[arms[1].hand].m, 3);
             assert(clear > 0.95f * Length({held0.x, 0, held0.z}));
+        }
+    }
+    // A hand that only twists: the bone a watch hangs from turns with it.
+    {
+        std::vector<Bone> now = posed;
+        const int fore = arms[0].fore, hand = arms[0].hand, watch = find("L D Forearm twist U");
+        const Turn twist = About(Unit(Row(posed[hand].m, 3) - Row(posed[fore].m, 3), {}), 1.0f);
+        Bend(arms[0], left, {Row(posed[hand].m, 3), twist, {}, 0.0f}, [&](int i) { return now[i].m; });
+        assert(Near(Row(now[watch].m, 1), twist(Row(posed[watch].m, 1)), 1e-3f) && Near(Row(now[fore].m, 1), Row(posed[fore].m, 1), 1e-3f));
+    }
+    // A sight's button at hand, and a module's farther ahead than the arm is long: the wrist stays all but straight, and from the hip the
+    // gun comes in until the finger is there, but one before the eye stays.
+    for (const float ahead : {0.0f, 0.45f}) {
+        for (const bool loose : {true, false}) {
+            const Bone gun = At(0.12f, 0.24f + ahead, 1.40f);
+            std::vector<Bone> now = posed;
+            Motion motion = {Held::Sight, 1.0f, 0.0f, false, {-0.013f, 0.0f, 0.04f}, 1.0f};
+            motion.loose = loose;
+            motion.turned = {1.3f, -0.2f, 0.5f};
+            Reach(arms, left, right, gun.m, motion, [&](int i) { return now[i].m; });
+            const auto place = [&](int i) { return Row(now[i].m, 3); };
+            const Vec fore = Unit(place(arms[0].hand) - place(arms[0].fore), {}), brought = place(arms[1].hand) - Row(posed[arms[1].hand].m, 3);
+            assert(Dot(fore, Row(now[arms[0].hand].m, 0)) > std::cos(kWristBends + 0.02f) - (ahead > 0.0f && !loose ? 0.1f : 0.0f));
+            assert(loose && ahead > 0.0f ? Length(brought) > 0.05f && Length(brought) < 0.35f && brought.y < 0.0f : Length(brought) < 1e-4f);
         }
     }
     // Seen by others: whatever the head does, the hand goes to where the housing on it is, up and down, and to the very button or knob.

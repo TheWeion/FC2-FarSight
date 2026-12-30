@@ -84,7 +84,7 @@ constexpr Control ControlOf(Device device) {
 // the others.
 constexpr Control ControlOf(Module module) {
     return module == Module::NightVision ? Control{true, {-0.048f, 0.038f, -0.020f}, {-1, 0, 0}, {}, {0, -0.137f, 3.139f}}
-           : module == Module::Thermal   ? Control{false, {-0.013f, 0.032f, 0.0384f}, {0, 0, 1}, {}, {0.5f, 0, 0}}
+           : module == Module::Thermal   ? Control{false, {-0.013f, 0.032f, 0.0384f}, {0, 0, 1}, {}, {1.3f, -0.2f, 0.5f}}
            : module == Module::NatoSight ? Control{false, {0, -0.041f, 0.0223f}, {0, 0, 1}, {}, {}}
                                          : Control{false, {0, -0.0404f, 0.0232f}, {0, 0, 1}, {}, {}};
 }

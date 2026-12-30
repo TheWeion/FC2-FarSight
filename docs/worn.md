@@ -32,6 +32,10 @@ after a single press it goes at once. The button goes in 2 mm under the finger, 
 hand and stays there. Back is the same turn backwards (`Turning::Seen`). What is on the gun is worked in the same way by `.` and `,`: see
 [scope.md](scope.md).
 
+The hand turns about what it touches until the wrist is bent by no more than 26 degrees (`kWristBends`). At 70, as it was, the skin was
+dragged up to 33 mm through what is worn on the wrist, as Wristwatch's watch is; now by 12 at most, where the game's own poses have 9. That
+watch hangs from the last but one of the forearm's twist bones, so those are turned by the shares the game gives them.
+
 `src/arm.cpp` hooks the two functions that pose a skeleton, `0x003322C0` and the job `0x0064EC50`. Once the player's is posed, both
 arms are turned (`src/arm_pose.h`), and before it is posed again each bone that still is as it was left gets its own pose back, so
 neither the game nor Aiming Overhaul, which turns the same bones in the same place, builds on it.

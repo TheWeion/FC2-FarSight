@@ -208,6 +208,7 @@ namespace {
         if (g_gun >= 0) {
             // The button or knob is told in the gun's axes, and all that the hand does there with it.
             ArmPose::Times(g_gunRoot.m, Posed(g_gun).m, view.m);
+            g_motion.loose = g_gun == g_arms[1].hand;
         } else if (g_seen && g_head >= 0) {
             ArmPose::Times(g_eyes, Posed(g_head).m, view.m);
         }

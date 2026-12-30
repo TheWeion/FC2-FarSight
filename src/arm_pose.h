@@ -141,27 +141,44 @@ struct Goal {
     Turn hand;
     Vec elbow;
     float share = 0.0f;
+    Vec brought{}; // how far what the right hand holds comes in to meet it
 };
+
+// An arm as the game has it, and where it bends to get to a goal.
+struct Crook {
+    Vec shoulder, elbow, wrist;
+    float upper, fore;
+    Vec straight, was;        // from the shoulder to the wrist, and off that line to the elbow
+    Vec along, side, to, bend; // the same once it is there, then the wrist and the elbow
+    bool Whole() const { return upper >= 0.01f && fore >= 0.01f; }
+};
+template <class Bone>
+Crook CrookOf(const Arm& arm, const Goal& goal, Bone bone) {
+    Crook c = {Row(bone(arm.upper), 3), Row(bone(arm.fore), 3), Row(bone(arm.hand), 3), 0.0f, 0.0f, {}, {}, {}, {}, {}, {}};
+    c.upper = Length(c.elbow - c.shoulder);
+    c.fore = Length(c.wrist - c.elbow);
+    c.straight = Unit(c.wrist - c.shoulder, {0, 0, -1});
+    // No farther than the arm is long nor nearer than it folds.
+    c.along = Unit(goal.wrist - c.shoulder, c.straight);
+    const float far = std::clamp(Length(goal.wrist - c.shoulder), std::fabs(c.upper - c.fore) + 0.02f, 0.995f * (c.upper + c.fore));
+    c.to = c.shoulder + c.along * far;
+    // The elbow, out to its side of the line.
+    c.was = Unit((c.elbow - c.shoulder) - c.straight * Dot(c.elbow - c.shoulder, c.straight), Unit(goal.elbow, {0, 0, -1}));
+    const Vec wants = Mix(c.was, Unit(goal.elbow, c.was), goal.share);
+    c.side = Unit(wants - c.along * Dot(wants, c.along), c.was);
+    const float cosine = std::clamp((c.upper * c.upper + far * far - c.fore * c.fore) / (2.0f * c.upper * far), -1.0f, 1.0f);
+    c.bend = c.shoulder + (c.along * cosine + c.side * std::sqrt(1.0f - cosine * cosine)) * c.upper;
+    return c;
+}
 
 // Bends the arm. `limbs` says of each bone what it moves with, and `bone(i)` is its matrix.
 template <class Bone>
 void Bend(const Arm& arm, std::span<const Limb> limbs, const Goal& goal, Bone bone) {
-    const Vec shoulder = Row(bone(arm.upper), 3), elbow = Row(bone(arm.fore), 3), wrist = Row(bone(arm.hand), 3);
-    const float upper = Length(elbow - shoulder), fore = Length(wrist - elbow);
-    const Vec straight = Unit(wrist - shoulder, {0, 0, -1});
-    if (upper < 0.01f || fore < 0.01f) {
+    const Crook crook = CrookOf(arm, goal, bone);
+    if (!crook.Whole()) {
         return;
     }
-    // No farther than the arm is long nor nearer than it folds.
-    const Vec along = Unit(goal.wrist - shoulder, straight);
-    const float far = std::clamp(Length(goal.wrist - shoulder), std::fabs(upper - fore) + 0.02f, 0.995f * (upper + fore));
-    const Vec to = shoulder + along * far;
-    // The elbow, out to its side of the line.
-    const Vec was = Unit((elbow - shoulder) - straight * Dot(elbow - shoulder, straight), Unit(goal.elbow, {0, 0, -1}));
-    const Vec wants = Mix(was, Unit(goal.elbow, was), goal.share);
-    const Vec side = Unit(wants - along * Dot(wants, along), was);
-    const float cosine = std::clamp((upper * upper + far * far - fore * fore) / (2.0f * upper * far), -1.0f, 1.0f);
-    const Vec bend = shoulder + (along * cosine + side * std::sqrt(1.0f - cosine * cosine)) * upper;
+    const auto& [shoulder, elbow, wrist, upper, fore, straight, was, along, side, to, bend] = crook;
 
     // Both limbs turn with the plane they bend in.
     const Vec hinge = Cross(straight, was), hingeTo = Cross(along, side);
@@ -187,7 +204,9 @@ void Bend(const Arm& arm, std::span<const Limb> limbs, const Goal& goal, Bone bo
         case Limb::Upper: move(m, turnUpper, shoulder, shoulder); break;
         case Limb::Elbow: move(m, turnElbow, elbow, bend); break;
         case Limb::Fore: {
-            const float share = std::clamp(Dot(Row(m, 3) - elbow, reach) / (fore * fore), 0.0f, 1.0f);
+            // The game's own shares: a quarter to each of its four bones, a sixth of the way apart, so that from two thirds on the
+            // skin turns with the hand. Any less there, and a watch on the last of them cuts into the wrist.
+            const float share = std::clamp(1.5f * Dot(Row(m, 3) - elbow, reach) / (fore * fore), 0.0f, 1.0f);
             move(m, Then(turnFore, About(axis, twist * share)), elbow, bend);
             break;
         }
@@ -326,7 +345,10 @@ struct Motion {
     Manner manner{};
     // Through working the catch and setting them before the eyes, and 0 on the head to 1 in the bag; past that the hand is down in it.
     float latched = 0.0f, seated = 0.0f, stow = 0.0f;
+    bool loose = false; // a gun not before the eye, which can be brought nearer
 };
+// How far a wrist bends, in radians, and how much of its length an arm reaches out to at ease.
+inline constexpr float kWristBends = 0.45f, kAtEase = 0.97f;
 
 // The right hand's turn about its wrist and the wrist's way. `camera` is the wearer's view: right, ahead and up, then between his eyes.
 struct Carry {
@@ -362,9 +384,10 @@ inline Carry ToBag(const float* view, const Manner& how, float stow) {
     return {About(Unit(along(how.rolls), {1, 0, 0}), Length(how.rolls) * turned), along(shift)};
 }
 
-// Where the left wrist goes, and how its hand lies. `fingers` and `palm` are the hand's as the game has it; `wrist` is already
-// `carried` along with what the right hand holds.
-inline Goal ToGoggles(const float* camera, const Motion& motion, Vec wrist, Vec fingers, Vec palm, const Turn& carried) {
+// Where the left `arm`'s wrist goes, and how its hand lies. `wrist` is where it is, already `carried` along with what the right hand holds.
+template <class Bone>
+Goal ToGoggles(const Arm& arm, const float* camera, const Motion& motion, Vec wrist, const Turn& carried, Bone bone) {
+    const Vec fingers = Row(bone(arm.hand), 0), palm = Row(bone(arm.hand), 1);
     const auto view = [&](float x, float y, float z) { return Row(camera, 0) * x + Row(camera, 1) * y + Row(camera, 2) * z; };
     const auto turned = [](Turn turn, Vec v, Vec about) { return about + turn(v - about); };
     const float way = Smooth(motion.reach), over = Smooth(motion.across);
@@ -388,9 +411,7 @@ inline Goal ToGoggles(const float* camera, const Motion& motion, Vec wrist, Vec 
     const Vec atControl = control + lies(motion.knob ? view(0.025f, 0.097f, -0.098f) : view(-0.092f, 0.011f, -0.104f));
     Vec grip = Mix(atHousing, atControl, over);
     if (motion.knob) {
-        // Round with the knob, and back with the fingers loose.
-        const float turn = Smooth(motion.press / kTurned) - Smooth((motion.press - kTurned) / (1.0f - kTurned));
-        const Turn round = About(lies(Row(camera, 0)), (kDetent * turn - 0.45f) * over);
+        const Turn round = About(lies(Row(camera, 0)), (0.5f * kDetent - 0.45f) * over);
         fingersTo = round(fingersTo);
         palmTo = round(palmTo);
         grip = turned(round, grip, control);
@@ -404,20 +425,50 @@ inline Goal ToGoggles(const float* camera, const Motion& motion, Vec wrist, Vec 
     const Carry bag = ToBag(camera, how, motion.stow);
     const Turn all = Then(works, bag.turn);
     grip = turned(bag.turn, grip, Row(camera, 3)) + bag.shift;
+    const Vec touch = turned(bag.turn, Mix(housing + as(how.seat) * set, control, over), Row(camera, 3)) + bag.shift;
     fingersTo = all(fingersTo);
     palmTo = all(palmTo);
+    Goal goal;
+    goal.elbow = Row(camera, 0) * -0.62f + Vec{0, 0, -0.78f} + Row(camera, 1) * 0.10f;
+    // The hand turns about what it touches until its wrist is not bent too far: past that the skin is dragged through a watch, and how
+    // far a control lies ahead differs with each gun.
+    const Crook at = CrookOf(arm, {grip, {}, goal.elbow, 1.0f}, bone);
+    for (int i = 0; i < 16; i++) {
+        const Crook crook = CrookOf(arm, {grip, {}, goal.elbow, 1.0f}, bone);
+        const Vec fore = Unit(crook.to - crook.bend, fingersTo);
+        const float over = std::acos(std::clamp(Dot(fingersTo, fore), -1.0f, 1.0f)) - kWristBends;
+        if (over <= 0.01f) {
+            break;
+        }
+        // By halves, as the forearm follows and would take it past.
+        const Turn eased = About(Unit(Cross(fingersTo, fore), fingersTo), 0.5f * over);
+        fingersTo = eased(fingersTo);
+        palmTo = eased(palmTo);
+        grip = turned(eased, grip, touch);
+    }
+    if (motion.knob) {
+        // Round with the knob, from half a turn short of that to half past it, and back with the fingers loose.
+        const float turn = Smooth(motion.press / kTurned) - Smooth((motion.press - kTurned) / (1.0f - kTurned));
+        const Turn round = About(lies(Row(camera, 0)), kDetent * (turn - 0.5f) * over);
+        fingersTo = round(fingersTo);
+        palmTo = round(palmTo);
+        grip = turned(round, grip, touch);
+    }
+    // And a gun whose control is still too far is brought in.
+    const float lacks = Length(grip - at.shoulder) - kAtEase * (at.upper + at.fore);
+    goal.brought = Unit(at.shoulder - grip, {}) * (motion.loose ? std::max(lacks, 0.0f) : 0.0f);
+    grip = grip + goal.brought;
     // First clear of what the right hand holds, down from under a gun or out past a page's edge, then up from the outside.
     const Vec off = wrist + (motion.held == Held::Paper   ? view(-0.24f, -0.02f, -0.03f)
                              : motion.held == Held::Wheel ? view(-0.05f, -0.10f, 0.05f)
                                                           : view(-0.12f, 0.0f, -0.20f));
     const Vec under = grip + view(-0.13f, 0.08f, -0.17f) * (1.0f - Smooth(motion.stow));
     const float left = 1.0f - way;
-    Goal goal;
     goal.wrist = wrist * (left * left * left) + off * (3.0f * left * left * way) + under * (3.0f * left * way * way) + grip * (way * way * way);
     // Each turn on its own: together they can pass half a turn, where the short way round flips over.
     goal.hand = Then(Part(Between(fingers, palm, fingersTo, palmTo), way), Part(carried, 1.0f - way));
-    goal.elbow = Row(camera, 0) * -0.62f + Vec{0, 0, -0.78f} + Row(camera, 1) * 0.10f;
     goal.share = way;
+    goal.brought = goal.brought * way;
     return goal;
 }
 
@@ -432,10 +483,9 @@ void Reach(const Arm (&arms)[2], std::span<const Limb> left, std::span<const Lim
     const Carry carry = Lower(camera, motion.held, reach, motion.lowered);
     // The left hand starts on what it held, wherever that has got to.
     const Vec at = from + carry.shift + carry.turn(wrist - from);
-    const float* hand = bone(arms[0].hand);
-    const Goal goal = ToGoggles(camera, motion, at, Row(hand, 0), Row(hand, 1), carry.turn);
-    if (!Stays(motion.held)) {
-        Bend(arms[1], right, {from + carry.shift, carry.turn, {}, 0.0f}, bone);
+    const Goal goal = ToGoggles(arms[0], camera, motion, at, carry.turn, bone);
+    if (!Stays(motion.held) || Length(goal.brought) > 0.0f) {
+        Bend(arms[1], right, {from + carry.shift + goal.brought, carry.turn, {}, 0.0f}, bone);
     }
     Bend(arms[0], left, goal, bone);
     // The fingers let go at once, open widest on the way and close as they arrive.

@@ -43,7 +43,8 @@ A thermal pair shows the lens and its reticle on the same display as the rest: a
   [AN/PVS-22](https://www.knightarmco.com/wp-content/uploads/2018/04/AN-PVS-22-A1-4-12-18.pdf). It has a stop at either end.
 
 The left hand goes there off the gun (0.4 s), works it as it does the goggles' (0.36 s) and goes back, by the same rules (see
-[worn.md](worn.md)), but the right one keeps the gun where it is and the sights stay up, so that the change is seen. The way is worked out
+[worn.md](worn.md)), but the right one keeps the gun where it is and the sights stay up, so that the change is seen. With the gun at the
+hip a long one's module is out of the arm's reach: then the gun comes in by what is missing, for a Dragunov's 4 cm to the night vision module and 15 to the thermal one (`Goal::brought`). The way is worked out
 in the gun's own axes, from the bone it hangs from, `R Hand` or, down the sights, `Camera`, and its own first bone, so it is the same in both
 views. The place is `ControlOf` in `src/devices.h`; the key or knob is a model of its own there (`_switch`), as the goggles' is. The modes are
 not saved.
