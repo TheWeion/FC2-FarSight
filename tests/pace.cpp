@@ -36,19 +36,14 @@ int main(int argc, char** argv) {
     assert(argc >= 2);
     g_base = reinterpret_cast<uint8_t*>(LoadLibraryExA(argv[1], nullptr, DONT_RESOLVE_DLL_REFERENCES));
     assert(g_base != nullptr);
-    // Each is the start of an update, reached through its class's table alone, that leaves at once for too short a time.
-    const struct {
-        uint32_t rva, table;
-        uint8_t start[8];
-    } updates[] = {{0x0A0D40, 0xE16A9C, {0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF0, 0xB8, 0x54}},
-                   {0x0ACCA0, 0xE17364, {0xF3, 0x0F, 0x10, 0x05, 0x68, 0x12, 0xEB, 0x10}}};
-    const ptrdiff_t moved = g_base - reinterpret_cast<uint8_t*>(0x10000000);
-    for (const auto& [rva, table, start] : updates) {
-        assert(Field<uint8_t*>(g_base, table) == g_base + rva && g_base[rva - 1] == 0xCC);
-        // The loader may have moved the address in the second one.
-        assert(std::equal(start, start + (rva == 0x0A0D40 ? 8 : 4), g_base + rva));
-        assert(rva == 0x0A0D40 || Field<uint32_t>(g_base, rva + 4) == 0x10EB1268 + static_cast<uint32_t>(moved));
-    }
+    // The first is the start of an update, reached through its class's table alone; the other is called by the third person's with
+    // the seconds that one is given.
+    constexpr uint8_t kFirst[] = {0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF0, 0xB8, 0x54}, kThird[] = {0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF0, 0x81, 0xEC};
+    assert(Field<uint8_t*>(g_base, 0xE16A9C) == g_base + 0x0A0D40 && std::equal(std::begin(kFirst), std::end(kFirst), g_base + 0x0A0D40));
+    // fld [esp+8], push ecx, mov ecx, esi, fstp [esp], call.
+    constexpr uint8_t kCall[] = {0xD9, 0x44, 0x24, 0x08, 0x51, 0x8B, 0xCE, 0xD9, 0x1C, 0x24, 0xE8};
+    assert(Field<uint8_t*>(g_base, 0xE17364) == g_base + 0x0ACCA0 && std::equal(std::begin(kThird), std::end(kThird), g_base + 0x0AC190));
+    assert(std::equal(std::begin(kCall), std::end(kCall), g_base + 0x0ACCE8) && g_base + 0x0ACCF7 + Field<int32_t>(g_base, 0x0ACCF3) == g_base + 0x0AC190);
 
     FCSE_PluginAPI api = {};
     api.apiVersion = FCSE_API_VERSION;
@@ -87,15 +82,15 @@ int main(int argc, char** argv) {
     assert(Near(Pace::Now(), 1.0f));
     // The world at 30%, the player at 60%: his own, in first person and out of it, and nobody else's.
     scale = 0.3;
-    for (const uint32_t rva : {0x0A0D40u, 0x0ACCA0u}) {
+    for (const uint32_t rva : {0x0A0D40u, 0x0AC190u}) {
         Animate(rva, g_playerPawn, 0.012f);
-        Animate(0x0ACCA0, g_other, 0.006f);
+        Animate(0x0AC190, g_other, 0.006f);
         assert(Near(Pace::Now(), 0.6f));
     }
     // Both of them at once, and a frame in two halves.
     for (int half = 0; half < 2; half++) {
         Animate(0x0A0D40, g_playerPawn, 0.006f);
-        Animate(0x0ACCA0, g_playerPawn, 0.006f);
+        Animate(0x0AC190, g_playerPawn, 0.006f);
     }
     assert(Near(Pace::Now(), 0.6f));
     // Not animated, he is as slow as the world; and what is no speed is none that is used.

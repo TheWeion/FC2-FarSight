@@ -10,11 +10,11 @@
 namespace {
     using namespace NightVision;
 
-    // CPawnBeautifierFirst's and CPawnBeautifierThird's Update, called for each pawn from its own task, with the seconds
-    // that task is given. The player's are both called, in first person too.
+    // CPawnBeautifierFirst's Update, and what CPawnBeautifierThird's calls with its seconds, as FCSE does not know that one
+    // itself. Each pawn's own task calls them with the seconds it is given; the player's calls both, in first person too.
     using AnimateFn = void(__fastcall*)(uint8_t* beautifier, void* unused, float seconds);
     FCSE::Relocation<AnimateFn> g_first{FCSE::Uplay(0x000A0D40)};
-    FCSE::Relocation<AnimateFn> g_third{FCSE::Uplay(0x000ACCA0)};
+    FCSE::Relocation<AnimateFn> g_third{FCSE::Uplay(0x000AC190)};
     AnimateFn g_originalFirst = nullptr;
     AnimateFn g_originalThird = nullptr;
     constexpr ptrdiff_t kPawn = 0x10;
