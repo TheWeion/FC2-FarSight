@@ -640,7 +640,7 @@ namespace {
     FCSE::Relocation<uint8_t**> g_shaders{FCSE::Uplay(0x01609834)};
     constexpr ptrdiff_t kPermutation = 0x30;
     enum : uint32_t { kAaa = 1, kAaaLeaf = 2, kBigLeaf = 46, kCloth = 47, kGrass = 49, kHair = 50, kSkin = 53,
-                      kVehicle = 55, kWeapon = 56, kParticle = 57, kTrunk = 71, kWater = 83, kRiver = 85 };
+                      kUnlit = 54, kVehicle = 55, kWeapon = 56, kParticle = 57, kTrunk = 71, kWater = 83, kRiver = 85 };
     constexpr uint64_t Bit(int bit) { return 1ull << bit; }
     constexpr uint64_t kShadowPass = Bit(8), kDepthPass = Bit(15), kSkinning = Bit(20);
     constexpr uint64_t kEyes = Bit(40);
@@ -902,6 +902,13 @@ namespace {
         device->SetScissorRect(&scissor);
     }
 
+    // The case of a watch on his wrist, Wristwatch's or the game's own, by its triangles; where it is, and the view it was laid with. Its
+    // glass, dial and strap are blended, so that they come with the colour, after the sky: without them the wrist shows through it.
+    constexpr uint32_t kWatchCases[] = {1234, 1654};
+    constexpr float kWatchReach = 0.05f;
+    Vec g_watch = {};
+    float g_watchView[16] = {};
+
     // The thermal sight on the gun looks past its own housing and the gun's irons, where the gun's depth would keep the world from being
     // drawn. So before the first of the world's draws against that depth it is cleared, all of it, as a kick moves the gun from one
     // frame to the next: the gun's colour comes later and needs none of it.
@@ -976,19 +983,20 @@ namespace {
             g_smokes = ProvidersOf(g_seen.smokes);
             g_sprays = ProvidersOf(g_seen.sprays);
         }
-        Kind kind;
-        if (!KindOf(permutation, kind) || (g_main.depth != nullptr && !g_ended && kind != Kind::Water) || g_draws.size() >= kMostDraws) {
+        const bool onWatch = g_held && g_placed && (shader == kAaa || shader == kUnlit) && Distance(g_place, g_watch) < kWatchReach &&
+                             State(device, D3DRS_ALPHABLENDENABLE) != FALSE;
+        Kind kind = Kind::Thing;
+        if ((!onWatch && (!KindOf(permutation, kind) || (g_main.depth != nullptr && !g_ended && kind != Kind::Water))) || g_draws.size() >= kMostDraws) {
             return;
         }
         D3DVIEWPORT9 viewport;
         device->GetViewport(&viewport);
-        const bool first = viewport.MaxZ < kSqueezed;
+        const bool first = onWatch || viewport.MaxZ < kSqueezed;
         if (kind == Kind::Thing && !first && !(g_placed && NearSpot(g_place))) {
             return;
         }
         // The first person's colour is drawn too late, after the sky, so that is taken from the pass that lays its depth.
-        if (((permutation & kDepthPass) != 0) != first ||
-            (kind != Kind::Water && State(device, D3DRS_ALPHABLENDENABLE) != FALSE)) {
+        if (!onWatch && (((permutation & kDepthPass) != 0) != first || (kind != Kind::Water && State(device, D3DRS_ALPHABLENDENABLE) != FALSE))) {
             return;
         }
         const IDirect3DSurface9* depth = WorldDepth(device);
@@ -1032,8 +1040,12 @@ namespace {
             g_constants.resize(draw.constants);
             return;
         }
-        if (first && g_viewKnown) {
-            std::copy_n(g_view[0], 16, &g_constants[draw.constants + kViewProjection * 4]);
+        if (first && (onWatch || g_viewKnown)) {
+            std::copy_n(onWatch ? g_watchView : g_view[0], 16, &g_constants[draw.constants + kViewProjection * 4]);
+        }
+        if (first && std::find(std::begin(kWatchCases), std::end(kWatchCases), count) != std::end(kWatchCases)) {
+            g_watch = g_place;
+            std::copy_n(&g_constants[draw.constants + kViewProjection * 4], 16, g_watchView);
         }
         if (const Module sight = Scope::FittedNow(); first && IsSight(sight) && g_placed) {
             const SightSpec& spec = SightOf(sight);
@@ -1325,7 +1337,7 @@ namespace {
         std::copy_n(constants[0], std::size(constants) * 4, g_heldView[0]);
     }
 
-    // Draws to g_mask against g_near, which nothing is in yet: neither is the scene's. False where the card has none.
+    // Draws to g_mask against g_near, which nothing is in yet unless g_held: neither is the scene's. False where the card has none.
     template <class Fn>
     bool Aside(IDirect3DDevice9* device, Fn draw) {
         Ref<IDirect3DSurface9> target, scene, own, mask;
@@ -1337,7 +1349,9 @@ namespace {
         device->SetDepthStencilSurface(nullptr);
         device->SetRenderTarget(0, mask);
         device->SetDepthStencilSurface(own);
-        device->Clear(0, nullptr, D3DCLEAR_ZBUFFER, 0, 1.0f, 0);
+        if (!g_held) {
+            device->Clear(0, nullptr, D3DCLEAR_ZBUFFER, 0, 1.0f, 0);
+        }
         device->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
         draw();
         device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
@@ -1357,7 +1371,7 @@ namespace {
         device->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
     }
 
-    // Lays all that is in the first person's hands by itself: its depth, and what heat each thing has.
+    // Lays all that is in the first person's hands by itself: its depth, and what heat each thing has. Then what comes late of a watch.
     void LayNear(IDirect3DDevice9* device) {
         const Draw* told = nullptr;
         const Spot* hottest = nullptr;
@@ -1376,7 +1390,10 @@ namespace {
         if (told == nullptr) {
             return;
         }
-        DescribeNear(*told, hottest);
+        if (!g_held) {
+            DescribeNear(*told, hottest);
+        }
+        g_composed = false;
         g_held = Aside(device, [&] {
             for (const Draw& draw : g_draws) {
                 if (draw.first && draw.depth == g_main.depth) {

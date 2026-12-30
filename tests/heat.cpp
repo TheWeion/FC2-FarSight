@@ -680,6 +680,8 @@ namespace {
 
     constexpr float kFlameX = 2.0f;
     // The frame's passes in the engine's order.
+    Vec Watch() { return FromEye(0.21f, 0.355f, -0.265f); }
+
     void Frame(const View& main, const View& reflection, const View& scope, const View& late) {
         Begin(reflection, 0.0f, 1.0f, true);
         World(0);
@@ -694,6 +696,8 @@ namespace {
                 // Its rear sight, well above the barrel.
                 Box(56 | Bit(15), g_gunThing.place, {-0.02f, -0.1f, 0.04f}, {0.02f, -0.08f, 0.07f}, {0.1f, 0.1f, 0.1f, 1}, g_flat);
                 Box(53 | kSkinning | Bit(15), FromEye(0.25f, 0.45f, -0.25f), {-0.05f, -0.08f, -0.05f}, {0.05f, 0.08f, 0.05f}, {0.4f, 0.25f, 0.2f, 1}, g_flat);
+                // The case of the watch on its wrist, by itself a ring.
+                Box(1 | Bit(15), Watch(), {-0.011f, 0.0f, -0.011f}, {-0.005f, 0.01f, 0.011f}, {0.1f, 0.1f, 0.1f, 1}, g_flat, 1234);
                 if (g_sight != Module::None) {
                     // Its housing, all round where it looks.
                     Box(1 | Bit(15), SightPlace(), {-0.03f, -0.07f, -0.03f}, {0.03f, 0.01f, 0.03f}, {0.1f, 0.1f, 0.1f, 1}, g_flat, SightOf(g_sight).body);
@@ -771,6 +775,16 @@ namespace {
             Box(57 | Bit(32), FromEye(kFlameX, 8.5f, -0.6f), {-0.5f, 0.0f, -0.6f}, {0.5f, 0.001f, 0.6f}, {2.0f, 0.9f, 0.2f, 1}, g_flame);
             Box(57 | Bit(32) | Bit(40), FromEye(-2.0f, 20.0f, 3.0f), {-1, 0, -1}, {1, 0.001f, 1}, {2.0f, 0.9f, 0.2f, 1}, g_flame);
             EndPass();
+            if (view == &main) {
+                // The watch's dial and strap, which are blended, so that they come with the colour: from nearer the eye as well.
+                Begin(main, 0.0f, 1.0f, false, 0.01f);
+                g_device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+                Box(54, Watch(), {-0.005f, 0.004f, -0.011f}, {0.003f, 0.006f, 0.011f}, {0.1f, 0.1f, 0.1f, 1}, g_flat, 240);
+                Box(1, Watch(), {0.003f, 0.004f, -0.011f}, {0.011f, 0.006f, 0.011f}, {0.1f, 0.1f, 0.1f, 1}, g_flat, 80);
+                // A dot that hangs in a sight's glass.
+                Box(54, FromEye(0.25f, 0.34f, -0.17f), {-0.01f, 0.0f, -0.01f}, {0.01f, 0.001f, 0.01f}, {2.0f, 0.1f, 0.1f, 1}, g_flat);
+                EndPass();
+            }
             if (view == &main && g_sight != Module::None) {
                 // The gun's colour, and its depth again with it: not squeezed any more, but from nearer the eye than the world's. Its stencil
                 // is its own as well.
@@ -983,6 +997,9 @@ namespace {
         Expect("a barrel after 30 rounds", picture.At(Beside(g_gunThing, 0, 0.5f, 0.02f)), 0.6f, 1.0f);
         Expect("the gun's receiver", picture.At(Beside(g_gunThing, 0, 0.0f, 0.02f)), 0.2f, 0.52f);
         Expect("the hand that holds it", picture.At(FromEye(0.25f, 0.4f, -0.25f)), 0.85f, 1.0f);
+        for (const auto& [what, x] : {std::pair{"its watch's case", -0.008f}, {"and dial", -0.001f}, {"and strap", 0.007f}}) {
+            Expect(what, picture.At(FromEye(0.21f + x, 0.355f, -0.265f)), 0.2f, 0.62f);
+        }
         Expect("a bullet's ring in the sky, bending a face", picture.At(FromEye(1.5f, 7.0f, 1.5f)), 0.85f, 1.0f);
         Expect("and behind the wall", picture.At(FromEye(1.5f, 7.0f, 0.0f)), 0.28f, 0.52f);
         const auto beside = [&](const Vec& at) { return picture.At(at) - picture.At({at.x - 0.1f, at.y, at.z}); };
