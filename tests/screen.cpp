@@ -1167,7 +1167,7 @@ int main(int argc, char** argv) {
         if (part(2)) {
             Run(to + "bare" + size + ".png", scene, 0.1f, {});
             const uint32_t bare = PixelAt(width / 2, height * 148 / 720);
-            g_prompt = "[4] Night vision module: fitted";
+            g_prompt = "4  Scope module: night vision";
             Run(to + "prompt" + size + ".png", scene, 0.1f, {});
             assert(bare != PixelAt(width / 2, height * 148 / 720));
             g_prompt = nullptr;
