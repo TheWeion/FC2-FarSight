@@ -226,6 +226,41 @@ int main() {
     g_motion.reach = 0.0f;
     PoseDetour(g_fakeSkeleton);
     assert(At(kLeftHand) == Animated(kLeftHand) && At(kRightHand) == Animated(kRightHand) && g_turned.empty());
+    // With a sight on the gun where the game's own hand goes, that is led out of it, whichever bone the gun hangs from, and by the same whether
+    // it is animated anew or not; and with nothing there, or once that is off the gun, it is where the game has it.
+    for (const int bone : {kRightHand, 1}) {
+        float inverse[16];
+        const Matrix hangs = Animated(bone);
+        for (int i = 0; i < 16; i++) {
+            inverse[i] = i % 5 == 0 ? 1.0f : 0.0f;
+        }
+        const ArmPose::Vec wrist = ArmPose::Row(Animated(kLeftHand).m, 3) - ArmPose::Row(hangs.m, 3);
+        ArmPose::SetRow(inverse, 3, {Dot(wrist, ArmPose::Row(hangs.m, 0)), Dot(wrist, ArmPose::Row(hangs.m, 1)), Dot(wrist, ArmPose::Row(hangs.m, 2))});
+        g_clear.bone = bone;
+        std::copy_n(inverse, 16, g_clear.root.m);
+        g_clear.bars = BarsOf({Module::NatoNight, nullptr, {0.0f, 0.0f, -0.02f}});
+        g_clear.led = {};
+        for (int i = 0; i < 40; i++) {
+            g_animates = i % 3 != 1;
+            g_clear.last -= std::chrono::milliseconds(16);
+            PoseDetour(g_fakeSkeleton);
+        }
+        const float led = Apart(At(kLeftHand).m, Animated(kLeftHand).m);
+        assert(led > 0.02f && led < 0.13f && At(kRightHand) == Animated(kRightHand));
+        g_animates = false;
+        g_clear.last -= std::chrono::milliseconds(16);
+        PoseDetour(g_fakeSkeleton);
+        assert(std::fabs(Apart(At(kLeftHand).m, Animated(kLeftHand).m) - led) < 0.004f);
+        g_animates = true;
+        g_clear.bars = BarsOf({Module::NatoNight, nullptr, {0.0f, 1.0f, 0.0f}});
+        g_clear.led = {};
+        PoseDetour(g_fakeSkeleton);
+        assert(At(kLeftHand) == Animated(kLeftHand));
+        g_clear.bars = BarsOf({});
+        assert(g_clear.bars.empty());
+        PoseDetour(g_fakeSkeleton);
+        assert(At(kLeftHand) == Animated(kLeftHand));
+    }
     // A body that is not a man's stays as it is.
     g_motion.reach = 1.0f;
     Field<uint32_t>(g_fakeBones + kLeftHand * kBoneSize, kBoneName) = 1;

@@ -310,6 +310,41 @@ int main(int argc, char** argv) {
             }
         }
     }
+    // The game's own hand, on its way past what is on the gun: led round it, whichever side it comes from, and no farther off than it
+    // has to be. A hand that is clear is left alone.
+    for (const float height : {0.10f, 0.02f, 0.045f, -0.03f}) {
+        const Bar bar = {0.0f, 0.0f, -0.09f, 0.03f, 0.0235f};
+        std::vector<Bone> now = posed;
+        // The gun's origin so far under the hand's middle finger.
+        const Vec finger = Row(now[arms[0].digits[2][1]].m, 3);
+        const Bone gun = At(finger.x, finger.y + 0.03f, finger.z - height);
+        const auto deepest = [&] {
+            float in = -1.0f;
+            for (const auto& digit : arms[0].digits) {
+                for (int j = 0; j < 3; j++) {
+                    const Vec at = Row(now[digit[j]].m, 3) - Row(gun.m, 3);
+                    in = std::max(in, bar.radius + kFinger[j] - Length(at - Vec{bar.x, std::clamp(at.y, bar.back, bar.front), bar.z}));
+                }
+            }
+            return in;
+        };
+        const float before = deepest();
+        Led led;
+        bool moves = false;
+        for (int frame = 0; frame < 30; frame++) {
+            now = posed;
+            moves = KeepClear(arms[0], left, gun.m, std::span(&bar, 1), 1.0f / 60, led, [&](int i) { return now[i].m; });
+        }
+        assert(moves == (Length(led.by) > 0.0f) && Length(led.by) <= 0.12f);
+        assert(before > 0.0f ? moves && deepest() < 0.002f : true);
+        assert(height < 0.1f || (!moves && Length(led.by) < 2e-4f));
+        // Gone from the gun, the hand goes back to where it is by itself.
+        for (int frame = 0; frame < 60; frame++) {
+            now = posed;
+            KeepClear(arms[0], left, gun.m, {}, 1.0f / 60, led, [&](int i) { return now[i].m; });
+        }
+        assert(Length(led.by) < 2e-4f && Length(Row(now[arms[0].hand].m, 3) - Row(posed[arms[0].hand].m, 3)) < 1e-3f);
+    }
     // Seen by others: whatever the head does, the hand goes to where the housing on it is, up and down, and to the very button or knob.
     for (int device = 0; device < 7; device++) {
         const NightVision::Worn::Hinge& hinge = NightVision::Worn::kHinges[device];

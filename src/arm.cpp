@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <iterator>
 #include <mutex>
 #include <optional>
@@ -124,6 +125,14 @@ namespace {
     // While the hand is for what is on the gun: the bone it hangs from, his hand's or down the sights the camera's, and its own root.
     int g_gun = -1;
     Matrix g_gunRoot;
+    // While the hand is the game's: what is on the gun in it, the bone that hangs from and its own root, and how the hand is led round it.
+    struct {
+        std::vector<ArmPose::Bar> bars;
+        int bone = -1;
+        Matrix root;
+        ArmPose::Led led;
+        std::chrono::steady_clock::time_point last;
+    } g_clear;
     // Whether this reach shows: settled as it starts.
     bool g_shown = false;
     const uint8_t* g_pawn = nullptr; // whose gun is down meanwhile, only ever compared
@@ -193,8 +202,47 @@ namespace {
         g_turned.clear();
     }
 
+    // How much room what is on a gun takes, from where its model is: art/devices.py. A module has the scope behind it.
+    std::vector<ArmPose::Bar> BarsOf(const Scope::Mount& mount) {
+        const float x = mount.at[0], y = mount.at[1], z = mount.at[2];
+        switch (mount.module) {
+        case Module::None: return {};
+        case Module::NightVision: return {{x, z + 0.0065f, y - 0.014f, y + 0.076f, 0.0255f}, {x, z, y - 0.100f, y, 0.020f}};
+        case Module::Thermal: return {{x, z + 0.0065f, y - 0.014f, y + 0.086f, 0.0255f}, {x, z, y - 0.100f, y, 0.020f}};
+        default: break;
+        }
+        // A sight and its foot.
+        const float back = y - (IsNight(mount.module) ? 0.092f : 0.080f), front = y + (IsNight(mount.module) ? 0.024f : 0.010f);
+        return {{x, z, back, front, 0.0235f}, {x, z - 0.026f, back, front, 0.017f}};
+    }
+
+    // The game's own animations, as a reload, know nothing of what is on the gun.
+    void KeepClear() {
+        const auto now = std::chrono::steady_clock::now();
+        const float seconds = std::clamp(std::chrono::duration<float>(now - std::exchange(g_clear.last, now)).count(), 0.0f, 1.0f);
+        for (int i = 0; i < g_count; i++) {
+            if (g_limbs[0][static_cast<size_t>(i)] != Limb::None) {
+                g_turned.push_back({i, Posed(i), {}});
+            }
+        }
+        float gun[16];
+        ArmPose::Times(g_clear.root.m, Posed(g_clear.bone).m, gun);
+        if (!ArmPose::KeepClear(g_arms[0], g_limbs[0], gun, g_clear.bars, seconds, g_clear.led, [](int i) { return Posed(i).m; })) {
+            g_turned.clear();
+        }
+        for (Turned& turned : g_turned) {
+            turned.left = Posed(turned.bone);
+        }
+    }
+
     void TurnArms(const uint8_t* skeleton) {
-        if (g_motion.reach <= 0.0f || !Know(skeleton) || g_gun >= g_count) {
+        if (!Know(skeleton)) {
+            return;
+        }
+        if (g_motion.reach <= 0.0f && !g_clear.bars.empty() && g_clear.bone >= 0 && g_clear.bone < g_count) {
+            KeepClear();
+        }
+        if (g_motion.reach <= 0.0f || g_gun >= g_count) {
             return;
         }
         for (int i = 0; i < g_count; i++) {
@@ -251,7 +299,7 @@ namespace {
         const std::lock_guard lock(g_mutex);
         const int bone = Field<int32_t>(child, kChildBone);
         float* placed = &Field<float>(child, kChildMatrix);
-        if (!g_turned.empty() && g_motion.held == ArmPose::Held::Paper && bone == g_arms[0].hand) {
+        if (!g_turned.empty() && g_motion.reach > 0.0f && g_motion.held == ArmPose::Held::Paper && bone == g_arms[0].hand) {
             ArmPose::Times(g_paper.m, matrix, placed);
         } else if (g_bones != nullptr && bone == g_camera && child == g_cameraBinding) {
             constexpr float kNowhere[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
@@ -350,7 +398,11 @@ void NightVision::Arm::Update(const Controls& controls, const SightControls& sig
     if (g_pawn != nullptr && !atGun) {
         Field<uint8_t>(Player::Data(pawn), kDesiredFlags) &= static_cast<uint8_t>(~kIronSights);
     }
-    if (shown <= 0.0f && g_motion.reach <= 0.0f) {
+    std::vector<ArmPose::Bar> bars;
+    if (shown <= 0.0f && bone >= 0 && graphic != nullptr && Holds(pawn) == ArmPose::Held::Gun) {
+        bars = BarsOf(mount);
+    }
+    if (shown <= 0.0f && g_motion.reach <= 0.0f && bars.empty() && g_clear.bars.empty()) {
         return;
     }
     const Control control = ControlOf(controls.wearing, controls.part);
@@ -379,6 +431,13 @@ void NightVision::Arm::Update(const Controls& controls, const SightControls& sig
         g_skeleton = skeleton;
     }
     g_viewAge++;
+    if (bars.empty()) {
+        g_clear.led = {};
+    } else {
+        g_clear.bone = bone;
+        g_clear.root = Field<Matrix>(BoneAt(root, 0), kBonePosed);
+    }
+    g_clear.bars = std::move(bars);
     if (atGun && bone >= 0) {
         const Control on = ControlOf(mount.module, sight.part), from = ControlOf(mount.module, sight.from);
         const auto at = [&](int i) { return std::lerp(from.at[i], on.at[i], ArmPose::Smooth(sight.slid)) + mount.at[i]; };
@@ -411,6 +470,7 @@ void NightVision::Arm::Unload() {
     Forget();
     g_skeleton = nullptr;
     g_motion = {};
+    g_clear = {};
     g_gun = -1;
     g_shown = false;
     g_pawn = nullptr;

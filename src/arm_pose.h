@@ -308,6 +308,97 @@ inline void Along(const float* thing, const float* was, const float* now, float*
     Times(in, now, out);
 }
 
+// Something on a gun that a hand can run into: a bar along it, by its middle right and up of the gun's own origin, its ends and how thick.
+struct Bar {
+    float x, z, back, front, radius;
+};
+// How thick an arm is about its bones, metres: the hand, the fingers from the knuckle to the tip, and the forearm at the wrist and halfway
+// up, sleeve or watch and all.
+inline constexpr float kPalm = 0.024f, kFinger[] = {0.013f, 0.011f, 0.010f, 0.008f}, kWrist = 0.030f, kSleeve = 0.043f;
+// From how near on it begins to give way, so that it does so gently.
+inline constexpr float kShy = 0.006f;
+// How far under a bar the wrist is of a hand that holds the gun from below, and at most of one that is over it.
+inline constexpr float kUnderGun = 0.095f, kOverGun = 0.060f;
+
+// How far a wrist is led out of the way, and its hand turned for it, an axis times its angle: in the gun's axes.
+struct Led {
+    Vec by{}, turn{};
+};
+
+// Keeps an arm out of what is on the gun, whose animations know nothing of it. The hand goes round by no more than it takes and turns
+// about its fingers as it does, so that they keep their hold on what is beyond. `gun` is the gun's matrix, `led` how the arm was led
+// `seconds` ago. False, and nothing is moved, where it is clear by itself.
+template <class Bone>
+bool KeepClear(const Arm& arm, std::span<const Limb> limbs, const float* gun, std::span<const Bar> bars, float seconds, Led& led, Bone bone) {
+    const Turn turn = {Row(gun, 0), Row(gun, 1), Row(gun, 2)};
+    const auto place = [&](int i) { return Back(turn)(Row(bone(i), 3) - Row(gun, 3)); };
+    const auto turned = [](Vec by) { return About(Unit(by, {0, 0, 1}), Length(by)); };
+    // Balls all along it: of the hand from the wrist, of the forearm by how much goes along with the wrist.
+    struct Ball {
+        Vec at;
+        float radius, share;
+        bool hand;
+    };
+    std::vector<Ball> balls;
+    const Vec wrist = place(arm.hand), elbow = place(arm.fore), grip = place(arm.digits[2][2]) - wrist;
+    for (const float up : {0.12f, 0.24f, 0.36f, 0.5f}) {
+        balls.push_back({Mix(wrist, elbow, up), kWrist + (kSleeve - kWrist) * 2.0f * up, 1.0f - up, false});
+    }
+    balls.push_back({{}, kWrist, 1.0f, true});
+    for (const auto& digit : arm.digits) {
+        const Vec joints[] = {place(digit[0]) - wrist, place(digit[1]) - wrist, place(digit[2]) - wrist};
+        balls.push_back({joints[0] * 0.55f, kPalm, 1.0f, true});
+        for (int j = 0; j < 3; j++) {
+            balls.push_back({joints[j], kFinger[j], 1.0f, true});
+        }
+        balls.push_back({joints[2] + (joints[2] - joints[1]) * 0.8f, kFinger[3], 1.0f, true});
+    }
+    // How readily the hand turns instead of moving: as if it were a rod so long.
+    constexpr float kLever = 0.08f * 0.08f;
+    // And how far at most either goes: past that he would rather touch it than look broken.
+    constexpr float kMostBy = 0.12f, kMostTurn = 0.6f;
+    Led to;
+    for (int round = 0; round < 12; round++) {
+        to.by = to.by * (kMostBy / (std::max)(Length(to.by), kMostBy));
+        to.turn = to.turn * (kMostTurn / (std::max)(Length(to.turn), kMostTurn));
+        if (round < 9) {
+            const Vec now = turned(to.turn)(grip);
+            to.turn = to.turn + Cross(now, grip - now - to.by) * (0.5f / (std::max)(Dot(grip, grip), 1e-6f));
+        }
+        for (const Ball& ball : balls) {
+            const Vec arms = ball.hand ? turned(to.turn)(ball.at) : Vec{};
+            const Vec at = ball.hand ? wrist + to.by + arms : ball.at + to.by * ball.share;
+            for (const Bar& bar : bars) {
+                const Vec off = at - Vec{bar.x, std::clamp(at.y, bar.back, bar.front), bar.z};
+                const float all = bar.radius + ball.radius;
+                if (all - Length(off) <= -kShy) {
+                    continue;
+                }
+                // Out of it, and over the top, or under it with the whole hand, rather than through to the other side.
+                const float side = 2.0f * Smooth((wrist.z - bar.z + kUnderGun) / (kUnderGun - kOverGun)) - 1.0f;
+                const Vec over = Unit({off.x, 0.0f, off.z + all * side}, {0, 0, 1});
+                const float along = Dot(off, over), wide = all + kShy;
+                const float in = std::sqrt((std::max)(along * along + wide * wide - Dot(off, off), 0.0f)) - along;
+                const float by = in < 2.0f * kShy ? in * in / (4.0f * kShy) : in - kShy;
+                const Vec about = Cross(arms, over);
+                const float moves = by / (ball.share * ball.share + Dot(about, about) / kLever);
+                to.by = to.by + over * (moves * ball.share);
+                to.turn = to.turn + about * (moves / kLever);
+            }
+        }
+    }
+    to.by = to.by * (kMostBy / (std::max)(Length(to.by), kMostBy));
+    to.turn = to.turn * (kMostTurn / (std::max)(Length(to.turn), kMostTurn));
+    // Out of the way at once and back at leisure, however the animation jumps.
+    const float share = 1.0f - std::exp(-seconds / (Length(to.by) > Length(led.by) ? 0.015f : 0.07f));
+    led = {Mix(led.by, to.by, share), Mix(led.turn, to.turn, share)};
+    if (Length(led.by) < 2e-4f && Length(led.turn) < 2e-3f) {
+        return false;
+    }
+    Bend(arm, limbs, {turn(wrist + led.by) + Row(gun, 3), Then(Then(Back(turn), turned(led.turn)), turn), {}, 0.0f}, bone);
+    return true;
+}
+
 // What the right hand holds meanwhile. At a wheel or a mounted gun it stays where it is, as it does with a gun whose sight the other
 // one works.
 enum class Held : uint8_t { Gun, Paper, Wheel, Sight };
