@@ -31,6 +31,7 @@ struct Look {
     Palette sightPalette = Palette::WhiteHot; // of a thermal module or sight on the gun
     int sightGain = 1, gain = 1; // how bright that is turned, and the goggles
     int part = kModes;           // which of the buttons and knobs that hand is at
+    float torch = 0.0f;          // 1 with the player's flashlight lit by night, less at dusk
 };
 
 // How far down the housing's tilt switch turns the pair on, and off again on the way up: as it comes into view.

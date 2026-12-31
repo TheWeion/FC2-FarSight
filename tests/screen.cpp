@@ -307,7 +307,7 @@ namespace {
                            limb(0.12f, 0.76f, 0.02f, 0.62f, 0.032f), limb(0.0f, 0.91f, 0.0f, 0.93f, 0.06f)});
     }
 
-    enum Scene { kLandscape, kLamp, kFire, kPerson, kDay };
+    enum Scene { kLandscape, kLamp, kFire, kPerson, kDay, kTorch };
     // At a place in screen heights from the middle.
     Pixel Draw(Scene scene, float x, float y) {
         const float light = scene == kDay ? 9.0f : 1.0f;
@@ -356,7 +356,9 @@ namespace {
             const float straw = Noise(x * 120.0f, y * 24.0f);
             p = {0.06f + 0.05f * straw, 0.055f + 0.045f * straw, 0.04f + 0.03f * straw, 0.22f};
         }
-        p.r *= light, p.g *= light, p.b *= light;
+        // A flashlight's beam as the game has it, which makes what it falls on some forty times as bright to a tube.
+        const float beam = scene == kTorch && y > ridge ? Mix(1.0f, 5.4f, Smooth(0.36f, 0.12f, Length(x, y))) : 1.0f;
+        p.r *= light * beam, p.g *= light * beam, p.b *= light * beam;
 
         // A light at a place: its glow in the air, on what is about it, and itself.
         const auto shine = [&](float lx, float ly, float size, float reach, float r, float g, float b, float heat) {
@@ -661,7 +663,7 @@ int main(int argc, char** argv) {
         return look;
     };
     const char* const names[kDevices] = {"gen1", "gen2", "gen3", "gen3dual", "thermallow", "thermalhigh", "fusion"};
-    const char* const scenes[] = {"landscape", "lamp", "fire", "person", "day"};
+    const char* const scenes[] = {"landscape", "lamp", "fire", "person", "day", "torch"};
 
     for (const auto& [width, height] : {std::pair{1920u, 1080u}, std::pair{3840u, 1600u}}) {
         if (pictures > 0) {
@@ -679,10 +681,12 @@ int main(int argc, char** argv) {
         }
         const std::string size = "-" + std::to_string(width);
         std::vector<Images> images;
-        for (int scene = kLandscape; scene <= (width == 1920 ? kDay : kLamp); scene++) {
+        for (int scene = kLandscape; scene <= (width == 1920 ? kTorch : kLamp); scene++) {
             images.push_back(Paint(static_cast<Scene>(scene), width, height));
             for (size_t i = 0; part(1) && i < kDevices; i++) {
-                Run(to + names[i] + "-" + scenes[scene] + size + ".png", images.back(), 2.5f, wear(static_cast<Device>(i)));
+                Screen::Look look = wear(static_cast<Device>(i));
+                look.torch = scene == kTorch ? 1.0f : 0.0f;
+                Run(to + names[i] + "-" + scenes[scene] + size + ".png", images.back(), 2.5f, look);
             }
         }
         for (int i = kLandscape; part(1) && i < static_cast<int>(images.size()); i++) {
@@ -1005,6 +1009,20 @@ int main(int argc, char** argv) {
                             mean[0], mean[1], mean[2], most, behind.size());
                 assert(lit[1] > lit[0] + 20 && lit[2] > lit[1] + 10 && mean[1] > mean[0] * 5 / 4 && mean[2] > mean[1] * 9 / 8 && most * 20 < static_cast<int>(behind.size()));
             }
+            // Under a flashlight the Russian one's picture surges and drops, and the American's gated tube holds it.
+            for (const Module sight : {Module::NatoNight, Module::SovietNight}) {
+                Aim(sight, 0);
+                int least = 255, most = 0;
+                Run(to + "sight-torch-" + (sight == Module::NatoNight ? "nato" : "soviet") + size + ".png", images.back(), 3.5f, {.torch = 1.0f}, [&](Screen::Look&, float at) {
+                    if (at > 1.5f) {
+                        const int now = static_cast<int>(PixelAt(static_cast<UINT>(mid[0] - 0.2f * tall), static_cast<UINT>(mid[1] + 0.2f * tall)) >> 8 & 0xFF);
+                        least = (std::min)(least, now), most = (std::max)(most, now);
+                    }
+                });
+                g_onGun = Module::None;
+                std::printf("  a night vision sight by a flashlight: from %d to %d\n", least, most);
+                assert(width != 1920 || (sight == Module::NatoNight ? most - least < 40 : most - least > 60));
+            }
             // And a hand before its right half hides that half, bare and through goggles.
             IDirect3DSurface9 *deep = nullptr, *had = nullptr;
             assert(SUCCEEDED(g_device->CreateTexture(width, height, 1, D3DUSAGE_DEPTHSTENCIL, static_cast<D3DFORMAT>(MAKEFOURCC('I', 'N', 'T', 'Z')), D3DPOOL_DEFAULT, &g_near, nullptr)));
@@ -1194,6 +1212,43 @@ int main(int argc, char** argv) {
             }
             std::printf("  by day: %d %d %d %d, and the last by night %d\n", lit[0], lit[1], lit[2], lit[3], night);
             assert(lit[0] > 230 && lit[1] > 230 && lit[1] >= lit[2] && lit[2] >= lit[3] && lit[3] > night + 40);
+            // In a flashlight's beam the more burns out the earlier the tube, and round it all goes dark but in the first, which nothing turns
+            // down. Shone at nothing it does nothing.
+            int burnt[4] = {};
+            for (size_t i = 0; i < 4; i++) {
+                int round[3] = {};
+                for (int with = 0; with < 3; with++) {
+                    Screen::Look look = wear(static_cast<Device>(i));
+                    look.torch = with > 0 ? 1.0f : 0.0f;
+                    Run(to + "torch-round" + size + ".png", images[with == 2 ? kTorch : kLandscape], 2.0f, look);
+                    for (UINT j = 0; j < 400; j++) {
+                        const UINT x = j % 20 * height / 100, y = j / 20 * height / 100;
+                        burnt[i] += with == 2 && (PixelAt(width / 2 - height / 10 + x, height / 2 + y) >> 8 & 0xFF) > 225;
+                        round[with] += static_cast<int>(PixelAt(width / 2 - height * 2 / 5 + x / 2, height * 7 / 10 + y / 2) >> 8 & 0xFF);
+                    }
+                }
+                std::printf("  by a flashlight, %s: %d of 400 burnt out; round it %d for %d, and %d with nothing lit\n", SpecOf(static_cast<Device>(i)).id,
+                            burnt[i], round[2] / 400, round[0] / 400, round[1] / 400);
+                assert(std::abs(round[1] - round[0]) < 400 * 6 && (i == 0 ? round[2] > round[0] : round[2] < round[0] * 4 / 5));
+            }
+            // Thermal does not see it at all: each spot over a second, for its noise, is as bright.
+            std::vector<int> seen[2] = {std::vector<int>(1600), std::vector<int>(1600)};
+            for (int with = 0; with < 2; with++) {
+                Screen::Look look = wear(Device::Fusion, Mode::Thermal);
+                look.torch = static_cast<float>(with);
+                Run(to + "torch-thermal" + size + ".png", images[kPerson], 2.0f, look, [&](Screen::Look&, float at) {
+                    for (UINT j = 0; at > 1.0f && j < 1600; j++) {
+                        seen[with][j] += static_cast<int>(PixelAt(width / 2 - height / 5 + j % 40 * height / 100, height / 2 - height / 5 + j / 40 * height / 100) >> 8 & 0xFF);
+                    }
+                });
+            }
+            int apart = 0;
+            for (size_t i = 0; i < seen[0].size(); i++) {
+                apart += std::abs(seen[1][i] - seen[0][i]) / 60;
+            }
+            std::printf("  by a flashlight, thermal: %d apart in %zu places\n", apart, seen[0].size());
+            assert(apart < 400);
+            assert(burnt[0] > burnt[1] && burnt[1] > burnt[2] && burnt[2] > burnt[3] && burnt[3] < 40);
         }
         for (Images& each : images) {
             Release(each.picture);
@@ -1221,7 +1276,9 @@ int main(int argc, char** argv) {
         const std::string name = to + "own" + std::to_string(i - 1) + "-";
         g_heatKnown = false;
         for (size_t device = 0; device < kDevices; device++) {
-            Run(name + names[device] + ".png", own, 2.5f, wear(static_cast<Device>(device)));
+            Screen::Look look = wear(static_cast<Device>(device));
+            look.torch = std::strstr(argv[i], "night") != nullptr ? 1.0f : 0.0f;
+            Run(name + names[device] + ".png", own, 2.5f, look);
         }
         Release(own.heat);
         Release(own.picture);

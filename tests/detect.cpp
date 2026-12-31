@@ -233,9 +233,15 @@ namespace {
         Detect::Beam torch = {1, 1, {}, {}, 25, 0.8f};
         g_plugin("Flashlight", &torch, sizeof(torch), nullptr);
         assert(Look() == glow && g_sent.empty());
+        // It is the more to the goggles the darker it is.
+        for (const auto& [time, share] : {std::pair{1.0f, 1.0f}, {5.25f, 0.75f}, {12.0f, 0.0f}, {18.5f, 0.5f}, {23.0f, 1.0f}}) {
+            Field<float>(g_environment, 0x260) = time;
+            assert(Detect::Torch() == share);
+        }
+        Field<float>(g_environment, 0x260) = 1;
         torch.lit = 0;
         g_plugin("Flashlight", &torch, sizeof(torch), nullptr);
-        assert(Look() == glow && g_sent.size() == messages);
+        assert(Look() == glow && g_sent.size() == messages && Detect::Torch() == 0.0f);
         g_sent.clear();
         Detect::Unload();
         assert(Look() == 30 && g_sent.empty());

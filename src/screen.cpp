@@ -96,6 +96,16 @@ namespace {
         {0.003f, 1.24f, 0.2f, 0.04f},
     }};
 
+    // And what a flashlight by night does to a tube: how bright its beam still is, where 0.26 is right for a night and 1 burns out; how well
+    // gating keeps what there is to see in it; how much sharpness the tube loses, in its own blur; and how much its plate's honeycomb shows.
+    struct Strong {
+        float held, gated, soft, comb;
+        bool surges = false; // brightens and drops again, over and over
+    };
+    constexpr std::array<Strong, kDevices> kStrong = {{{2.2f, 0, 0, 0}, {0.55f, 0, 2.5f, 0.12f}, {0.26f, 0.25f, 1.5f, 0.12f}, {0.2f, 1.2f, 0, 0.06f}, {}, {}, {0.2f, 1.2f, 0, 0.06f}}};
+    // The module's tube and the NATO sight's are gated too.
+    constexpr Strong StrongOf(Module module) { return IsSoviet(module) ? Strong{0.35f, 0, 1.5f, 0.12f, true} : kStrong[static_cast<size_t>(Device::Gen3Dual)]; }
+
     // The constants every shader shares, by register.
     using Float4 = std::array<float, 4>;
     struct Constants {
@@ -117,6 +127,7 @@ namespace {
         Float4 lens;     // a scope's with a module's picture in it, seen through the goggles: its middle likewise, its radius
         Float4 slow;     // how far into bullet time, and the pulse as it starts
         Float4 work;     // where the hand is at the button or knob, in heights from the middle; how much is seen there, and how far round it
+        Float4 torch;    // the sharpness a tube loses to the flashlight, the honeycomb, the light that is wholly too much, gating
     } g_constants;
 
     // The render thread's, made on first use and let go as the device resets.
@@ -174,6 +185,7 @@ namespace {
     Eye* g_eye = &g_goggles; // the one being drawn
     float g_seconds = 0.0f;
     Screen::Lens g_lens; // this frame's
+    float g_torch = 0.0f;
     float g_picker = 0.0f; // its opacity
 
     template <class T>
@@ -636,7 +648,7 @@ namespace {
 
     // Fills in what the shaders are told about a device. `glow` is the picture's brightness and `settled` how far its
     // voltages have come up; `radius` is in screen heights.
-    void Describe(const D3DSURFACE_DESC& desc, const Spec& spec, Mode mode, Palette palette, float radius, float middleX,
+    void Describe(const D3DSURFACE_DESC& desc, const Spec& spec, const Strong& strong, Mode mode, Palette palette, float radius, float middleX,
                   float middleY, float glow, float settled, float seconds) {
         const float aspect = static_cast<float>(desc.Width) / static_cast<float>(desc.Height);
         const float pixel = 1.0f / static_cast<float>(desc.Height);
@@ -654,6 +666,12 @@ namespace {
                    256.0f * (std::max)(1.1f * line, pixel)};
         // The latest tubes gate their voltage and show something by day; with no automatic gain to speak of, an early one is swamped.
         c.phosphor = {spec.phosphor[0], spec.phosphor[1], spec.phosphor[2], 1.0f + 2.8f * spec.bloom * spec.bloom};
+        // Slower than three times a second, which can bring on a fit.
+        const float surge = strong.surges ? 1.0f + 0.7f * std::sin(g_seconds * 8.0f) * std::sin(g_seconds * 5.0f) : 1.0f;
+        const float torch = thermal ? 0.0f : g_torch;
+        c.phosphor[3] += torch * (strong.held * surge - c.phosphor[3]);
+        // A beam covers but a part of what is measured, where the day covers it all.
+        c.torch = {torch * strong.soft * c.optics[0], torch * strong.comb, 0.15f - 0.09f * torch, torch * strong.gated};
         if (thermal) {
             c.phosphor = {1.0f, 1.0f, 1.0f};
         }
@@ -708,7 +726,7 @@ namespace {
         if (tube) {
             // As the module's, with a phosphor whose colour the eyepiece gives it.
             const Spec& third = SpecOf(Device::Gen3);
-            Describe(desc, third, Mode::NightVision, palette, 0.5f * tall / height, (g_window->aim[0] - 0.5f * width) / height, g_window->aim[1] / height - 0.5f,
+            Describe(desc, third, StrongOf(g_onGun), Mode::NightVision, palette, 0.5f * tall / height, (g_window->aim[0] - 0.5f * width) / height, g_window->aim[1] / height - 0.5f,
                      Brightness(gain, false), 1.0f, seconds);
             for (int i = 0; i < 3; i++) {
                 g_constants.phosphor[static_cast<size_t>(i)] = 1.0f;
@@ -928,7 +946,7 @@ namespace {
         }
 
         const float radius = (std::min)(0.48f * spec.fieldOfView / 40.0f, 0.49f);
-        Describe(desc, spec, look.mode, look.palette, radius, 0.0f, 0.0f, g_eye->carried.glow * Brightness(look.gain, thermal), settled, seconds);
+        Describe(desc, spec, kStrong[static_cast<size_t>(look.device)], look.mode, look.palette, radius, 0.0f, 0.0f, g_eye->carried.glow * Brightness(look.gain, thermal), settled, seconds);
         // Down from the forehead on a hinge: it comes in from above, seen from below its edge.
         const float down = Smooth(look.lowered);
         g_constants.centre = {0.0f, -1.05f * (1.0f - down), spec.tubes == 2 ? 0.36f * radius : 0.0f, radius};
@@ -962,7 +980,7 @@ namespace {
         const float radius = lens.radius / height;
         g_eye->carried.lens += seconds;
         g_eye->carried.glow = Smooth(g_eye->carried.lens / 0.2f);
-        Describe(desc, spec, thermal ? Mode::Thermal : Mode::NightVision, look.sightPalette, radius, x, y, g_eye->carried.glow, 1.0f, seconds);
+        Describe(desc, spec, StrongOf(lens.module), thermal ? Mode::Thermal : Mode::NightVision, look.sightPalette, radius, x, y, g_eye->carried.glow, 1.0f, seconds);
         g_constants.power[0] *= Brightness(look.sightGain, thermal);
         g_constants.centre = {x, y, 0.0f, radius};
         g_constants.eye = {1.0f, 0.015f, 1.0f, 0.0f};
@@ -1118,6 +1136,7 @@ namespace {
         shown.prompt = Scope::Prompt();
         shown.worn = look.device < Device::Count && look.lowered > 0.0f;
         g_lens = Scope::FrameLens();
+        g_torch = look.torch;
         // The next picture starts afresh, not from what the last one saw.
         if (!shown.worn) {
             Restart(g_goggles.carried);

@@ -8,6 +8,7 @@ float4 phosphor : register(c5); // w how bright it all is by day
 float4 random : register(c6);   // two places in the noise
 float4 middle : register(c14);  // the picture's middle in heights from the screen's, its radius, the inside of a halo
 float4 lens : register(c15);    // a scope's with a picture of its own: its middle in heights from the screen's, its radius
+float4 torch : register(c18);   // the sharpness lost to the wearer's flashlight; z the light that is wholly too much; w how well gating holds what is lit
 sampler2D scene : register(s0);
 sampler2D meter : register(s1);
 sampler2D halo : register(s2);
@@ -26,8 +27,13 @@ float4 main(float2 uv : TEXCOORD0) : COLOR
     float2 place = (uv - 0.5) * float2(screen.x, 1.0);
     float2 fromMiddle = (place - middle.xy) / middle.z;
 
-    // As sharp as the tube resolves, less so toward the rim and until the voltages settle.
-    float radius = optics.x * (1.0 + 1.5 * tube.w * dot(fromMiddle, fromMiddle)) + power.y;
+    // By night the automatic gain holds the picture even. Daylight and a flashlight are more than it can turn down, and wash out.
+    float lit = tex2D(meter, 0.5).r;
+    float strong = smoothstep(0.03, torch.z, lit);
+    float gain = min(lerp(0.26, phosphor.w, strong) / (lit + 0.0004), tube.x);
+
+    // As sharp as the tube resolves, less so toward the rim, until the voltages settle, and with those turned down against a strong light.
+    float radius = optics.x * (1.0 + 1.5 * tube.w * dot(fromMiddle, fromMiddle)) + power.y + torch.x * strong;
     float2 across = radius * float2(1.0 / screen.x, 1.0);
     float seen = Response(tex2D(scene, uv).rgb) * 1.5;
     float2 taps[8] = {float2(0.7, 0.0),  float2(-0.7, 0.0), float2(0.0, 0.7),   float2(0.0, -0.7),
@@ -37,9 +43,6 @@ float4 main(float2 uv : TEXCOORD0) : COLOR
     }
     seen /= 7.9;
 
-    // By night the automatic gain holds the picture even. Daylight is more than it can turn down, and all washes out.
-    float lit = tex2D(meter, 0.5).r;
-    float gain = min(lerp(0.26, phosphor.w, smoothstep(0.03, 0.15, lit)) / (lit + 0.0004), tube.x);
     float strained = sqrt(gain / 60.0); // the harder it works, the fewer photons make each point
 
     // A module's picture in a scope is lit for the eye already.
@@ -58,6 +61,8 @@ float4 main(float2 uv : TEXCOORD0) : COLOR
     // An ion now and then flashes white.
     light += smoothstep(1.0 - 0.012 * tube.y, 1.0, fine.b) * tube.y * strained * 1.4;
 
+    float over = max(light - 0.3, 0.0);
+    light -= over - over / (1.0 + torch.w * over);
     light = (1.0 - exp(-1.5 * pow(max(light, 0.0), 1.2))) * power.x;
     float before = tex2D(last, uv).a;
     light = lerp(light, before * before, optics.w);

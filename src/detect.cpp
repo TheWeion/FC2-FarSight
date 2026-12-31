@@ -6,6 +6,7 @@
 #include "engine.h"
 #include "player.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstring>
 #include <mutex>
@@ -30,6 +31,9 @@ namespace {
     constexpr ptrdiff_t kSensesKnowledge = 0x24;
     constexpr ptrdiff_t kSensesNightLoss = 0x40;
     // The context's target is still the last one's here; its eye and view are this soldier's.
+    // The environment's clock, and when dawn and dusk begin, each followed by when it ends, all in seconds from midnight.
+    FCSE::Relocation<uint8_t**> g_environment{FCSE::Uplay(0x00FE4174)};
+    constexpr ptrdiff_t kTime = 0x260, kDawn = 0x4DC, kDusk = 0x4E4;
     constexpr ptrdiff_t kContextEye = 0x10;
     constexpr ptrdiff_t kContextView = 0x28;
     constexpr ptrdiff_t kAgentId = 0x0C;
@@ -197,11 +201,11 @@ namespace {
 }
 
 bool Install() {
+    FCSE::ApiPointer()->Listen(kChannel, &OnBeam, nullptr);
     if (!g_knowledge || !Player::g_terminal || !Player::g_activeCamera || !Player::g_sceneCamera || !Hook(g_adjust, &AdjustDetour, &g_original)) {
         FCSE::Logf("detection: the soldiers' sight was not found in this build, so night vision gives no one away");
         return false;
     }
-    FCSE::ApiPointer()->Listen(kChannel, &OnBeam, nullptr);
     return true;
 }
 
@@ -226,6 +230,24 @@ void Unload() {
     g_on = false;
     const std::lock_guard lock(g_lock);
     g_seen.clear();
+}
+
+float Torch() {
+    {
+        const std::lock_guard lock(g_lock);
+        if (!g_channel.flashlight) {
+            return 0.0f;
+        }
+    }
+    const uint8_t* environment = g_environment ? *g_environment.get() : nullptr;
+    if (environment == nullptr) {
+        return 0.0f;
+    }
+    const auto since = [&](ptrdiff_t begins) {
+        const float from = Field<float>(environment, begins), to = Field<float>(environment, begins + 4);
+        return std::clamp((Field<float>(environment, kTime) - from) / (std::max)(to - from, 0.01f), 0.0f, 1.0f);
+    };
+    return 1.0f - since(kDawn) + since(kDusk);
 }
 
 }

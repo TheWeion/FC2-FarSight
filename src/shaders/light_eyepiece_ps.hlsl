@@ -12,6 +12,7 @@ float4 stage : register(c13);  // 1 for a display, which moves with the housing;
 float4 middle : register(c14);
 float4 slow : register(c16);  // how far into bullet time, and the pulse as it starts
 float4 work : register(c17);  // where the hand is at the button or knob, in heights from the middle; how much is seen there, how far round it
+float4 torch : register(c18); // y how much of the honeycomb a flashlight's beam brings out
 sampler2D scene : register(s0);
 sampler2D picture : register(s1);
 sampler2D around : register(s2);
@@ -19,13 +20,13 @@ sampler2D pattern : register(s3);
 
 float2 ToUv(float2 place) { return place / float2(screen.x, 1.0) + 0.5; }
 
-// One tube: its picture's share here, and what its fibre bundle and burnt spots leave of the light.
-float2 Tube(float2 q, bool other)
+// One tube: its picture's share here, and what its fibre bundle, by how much that shows, and burnt spots leave of the light.
+float2 Tube(float2 q, bool other, float comb)
 {
     float r = length(q);
     float2 rim = smoothstep(eye.y, -eye.y, float2(r - 1.0, max(abs(q.x) - box.x, abs(q.y) - box.y)));
     float2 fixed_ = tex2D(pattern, (other ? q.yx : q) * 0.5 + 0.5).rg;
-    float kept = (1.0 - 0.45 * tube.w * fixed_.r) * (1.0 - 0.95 * saturate((fixed_.g + tube.w - 1.0) * 5.0));
+    float kept = (1.0 - comb * fixed_.r) * (1.0 - 0.95 * saturate((fixed_.g + tube.w - 1.0) * 5.0));
     return float2(rim.x * rim.y, kept * (1.0 - optics.z * r * r * r * r));
 }
 
@@ -53,8 +54,9 @@ float4 main(float2 uv : TEXCOORD0) : COLOR
     seen *= seen;
 
     float2 offset = float2(centre.z / centre.w, 0.0);
-    float2 left = Tube(q + offset, false);
-    float2 right = Tube(q - offset, true);
+    float comb = 0.45 * tube.w + torch.y * saturate(seen.g);
+    float2 left = Tube(q + offset, false, comb);
+    float2 right = Tube(q - offset, true, comb);
     // Each eye has its own; where both see, they are fused, and the rim of each shows a little.
     float both = left.x + right.x;
     float share = max(left.x, right.x);

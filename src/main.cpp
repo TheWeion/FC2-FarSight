@@ -134,7 +134,7 @@ namespace {
         const bool soon = g_controls.wearing != kNone && (g_controls.reach > 0.0f || g_controls.lowered > 0.0f);
         Heat::Want((soon && g_controls.mode != Mode::NightVision) || Scope::NeedsHeat());
         Screen::Set({g_controls.wearing, g_controls.lowered, g_controls.mode, g_controls.palette, g_controls.picking,
-                     g_controls.pick, carried, g_seconds, kKeyNames[g_dropKey], g_on, Gear::Aimed(), Worn::Working(), g_sight.palette, g_sight.gain, g_controls.gain, g_controls.part});
+                     g_controls.pick, carried, g_seconds, kKeyNames[g_dropKey], g_on, Gear::Aimed(), Worn::Working(), g_sight.palette, g_sight.gain, g_controls.gain, g_controls.part, Detect::Torch()});
     }
 
     void __fastcall UpdateDetour(void* game, void* unused) {
