@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <mutex>
 #include <utility>
@@ -1910,7 +1911,15 @@ namespace {
         }
     }
 
-    // A hitch cannot be seen from a test, so the log tells what its frame had to draw. A load is one too.
+    // How long the plugin's own drawing has kept the game waiting, since that was last asked.
+    std::chrono::steady_clock::duration g_spent{};
+    struct Spending {
+        std::chrono::steady_clock::time_point from = std::chrono::steady_clock::now();
+        ~Spending() { g_spent += std::chrono::steady_clock::now() - from; }
+    };
+
+    // A hitch cannot be seen from a test, so the log tells what its frame had to draw. A load is one too. And of a slow second it tells how
+    // much was the plugin's: the processor's share, as the card's is not to be had without waiting for it.
     void ReportSlow() {
         static ULONGLONG last = 0;
         static int said = 0;
@@ -1918,6 +1927,19 @@ namespace {
         if (took > 250 && took < 10000 && said < 40) {
             said++;
             FCSE::Logf("heat: a frame took %u ms, with %d flames and flashes", static_cast<unsigned>(took), g_glows);
+        }
+        static ULONGLONG since = 0;
+        static int frames = 0, slow = 0;
+        frames++;
+        if (now - since >= 1000) {
+            if (now - since < 1250 && frames < 45 && slow < 20) {
+                slow++;
+                FCSE::Logf("heat: %d frames in a second, %d ms of it for the heat, with %d flames and flashes", frames,
+                           static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(g_spent).count()), g_glows);
+            }
+            since = now;
+            frames = 0;
+            g_spent = {};
         }
     }
 
@@ -2019,6 +2041,7 @@ void NightVision::Heat::PassEnded(IDirect3DDevice9* device) {
         }
         return;
     }
+    const Spending spending;
     Ref<IDirect3DSurface9> scene, back;
     device->GetRenderTarget(0, scene.Out());
     device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, back.Out());

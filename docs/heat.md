@@ -218,6 +218,7 @@ Each has a line in `bin\fcse.log`, written once:
 | `the first hot spot is drawn, N m ahead` | vehicles' and guns' draws are found by place |
 | `ready for what is past a scope, a WxH picture, ...` | the second view was found: half the screen's width |
 | `a frame took N ms, with N flames and flashes` | a hitch while a thermal picture was up, and whether fire was in it. A load is one too |
+| `N frames in a second, N ms of it for the heat, ...` | a second below 45 frames with a thermal picture up, 20 times at most, and how long the plugin's own drawing kept the processor. What the card needs for it is not in that |
 | `... came from another thread and is left out` | the game thread was assumed wrongly |
 
 The levels themselves, and how bright fire looks at each time of day, need an eye on the game too.
