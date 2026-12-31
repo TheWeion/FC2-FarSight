@@ -94,8 +94,10 @@ has a third, `_switch`, its button or knob, and those with thermal a fourth, `_d
 in `ControlOf`: beside the picture, so farther out for a pair with two tubes, whose picture is wider and would show them. The
 X200xp's dial is too far from its buttons for one piece, so it is on another, `_rest`. Whatever is on one piece has the same place on it in
 `own`, so the piece stays where it is as the hand goes from one to the next. At a mounted gun or a wheel the engine draws his arms with the
-world, in a view about 1.5 times as wide that begins 10 cm from the eye: piece and hand are then 1.5 times as far off and moved
-out by as much as the view is wider (`Worn::Beside`), and the light about them is smaller, as the hand is cut off behind them. The dark beside the picture is lit softly
+world, in a view 1.35 times as wide at a field of view of 92 degrees, that begins 10 cm from the eye: piece and hand are then 1.5 times as far
+off and moved out by as much as the view is wider (`Worn::Beside`). How wide it is comes from the player's own camera (`+0x108`), which has a
+seat's angle and any zoom in it. The scene camera's angle has been widened for the screen's shape by then, 1.8 times on a 21:9 one, and taken
+from there it put the piece at the screen's edge. The light about them is smaller there, as the hand is cut off behind them. The dark beside the picture is lit softly
 there meanwhile (`work` in `light_eyepiece_ps.hlsl`), or he would see none of it. On the way to the bag and back he sees the harness and the
 housing in his hand, two more on the bone `Camera`, moved by the same `Carried` as those on his head and as the hand itself. The
 housing turns about its hinge as the goggles are lowered; the hinges are in `src/worn_data.h`, which `art/` writes.

@@ -17,8 +17,8 @@ Only while a thermal picture is wanted:
    tested, never written. So whatever hides a man in the picture hides him here, at each sample.
 4. **Flames.** Additive particles come after the sky. Each is drawn a second time at once, red only, into the heat; at most 128
    in a frame, which an explosion near by would pass.
-   **Falling water** and **smoke** are particles too, blended by their alpha. Drawn again they only take from the heat's alpha, as much as
-   they cover. At the pass's end, or when one follows the other, the water's level is laid over by that, or the smoke's added.
+   **Falling water**, **smoke** and **blood** are particles too, blended by their alpha. Drawn again they only take from the heat's alpha, as
+   much as they cover. At the pass's end, or when one follows the other, the water's or blood's level is laid over by that, or the smoke's added.
    Only what the game shows counts: drawn by index, in colour, nearer than the sky and into the scene. In 0.2.0-test9 flat sheets whose
    sides were upright in the world lay over the sky, which the game's own picture did not have. What drew them is not known.
 5. **Put together.** `Heat::Texture()` lays the first person's arms and gun over the world's heat, and fits a scope's lens to it.
@@ -30,6 +30,8 @@ Only while a thermal picture is wanted:
 | Plants | `aaaleaf`, `mesh_bigleaf`, `mesh_grass`, `realtreetrunk` | 0.25 to 0.34 |
 | Water, falls, foam, wakes and spray | `water`, `waterriver`; `particle` with one of six textures, or of a fall's system | 0.34 to 0.26 |
 | Smoke of engines, fires, explosions and rockets | `particle` of one of 75 systems | up to 0.42 over what is behind it |
+| Blood out of a wound | `particle` of one of six systems | 1, as it comes from within the body |
+| Syrettes, syringes, pills and their bottle, a shard of glass | see-through `aaa`, by their triangles | 0.05 over the ground's |
 | Bare skin, hides of animals | `mesh_skin`, eyes | 0.94 |
 | Clothing, hair, hats; chickens and birds | skinned `mesh_cloth`, `mesh_hair`, skinned `aaa` | 0.60 to 0.76 |
 | Engine, exhausts | the vehicle's surface near the `EngineSmoke` and `Exhaust` bones, once it runs, smokes or burns | from the ground's up to 0.8 and 1 of what is left to white |
@@ -88,6 +90,16 @@ What is see-through to the engine is not in that depth pass, and glass is left o
 its glass, dial and strap are blended, and without them the warm wrist showed through its case. They come with the first person's colour,
 after the sky, and are laid over the rest as they do, with the view its case had, as the colour is projected from nearer the eye. The case is
 known by its triangles (`kWatchCases`: Wristwatch's and the game's own), the others by where they are.
+
+So it is with what heals. A syrette and its cap, a syringe, the shard drawn out of a wound, a malaria pill and its bottle have materials with
+`AlphaBlendEnabled`, and were left out with the glass: the hand held nothing. The other props of tending a wound or a fallen buddy (knife,
+pliers, matches, lighter, bandages, gauze, splinters, nails) are solid and were always there. The engine hangs all of them on the hand by one
+function (`0x0012CAC0`), which gives a prop the hand's own nearness, so they come with the first person's colour as the watch's glass does and
+are laid with the view the hands had. They are known by their triangles too (`kClear`), so that the glass of a gun's sight stays out. One in
+someone else's hand, or lying about, is drawn as water is, after the world.
+
+As the hands are laid over the world's heat, a match's flame or blood before them would be hidden by them. If the game draws it with the first
+person's projection, it is drawn on them once more, against their own depth (`BeforeHands`).
 
 They go over the world last, whatever the scene's depth says: nothing is nearer, and Aiming Overhaul leaves the gun out of that
 depth while it is brought to the eye, when grass showed through it.
@@ -173,7 +185,10 @@ Each has a line in `bin\fcse.log`, written once:
 | `a frame of N skin, N clothing, ...; N know their place, N in first person, ...` | the permutations and transforms read right. No line with skin while a man is in sight refutes the first, `0 know their place` the second |
 | `the first falling water is drawn` | its textures are found in memory, and in a particle's draw |
 | `the first smoke is drawn` | a system's emitters are found by its name, and in a particle's draw |
-| `smoke by shader S, N triangles, blended A to B` | what else is taken for smoke or falling water, each kind of draw once |
+| `smoke by shader S, N triangles, blended A to B` | what else is taken for smoke, blood or falling water, each kind of draw once |
+| `the first blood is drawn` | a wound's particles are found |
+| `the first see-through thing in the player's hand is drawn` / `in the world` | syrettes and the like are found by their triangles |
+| `the first flame or blood before the player's own hands is drawn on them` | the game draws some of it with the first person's projection |
 | `passed over what has a particle's shader, as ...` | something the game does not show was kept out |
 | `the first engine smokes, and is hot` | the smoke's switch is hooked |
 | `the first flame or flash is drawn` | fire is an additive particle, after the sky |
