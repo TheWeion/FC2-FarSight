@@ -51,7 +51,7 @@ namespace {
         std::vector<Body> dead;
         std::vector<Spot> spots;
         std::array<const void*, 6> falls = {}; // the textures of falling water, compared, never used
-        std::vector<uint32_t> smokes, sprays;  // by their emitters' numbers
+        std::vector<uint32_t> smokes, sprays, bloods; // by their emitters' numbers
     };
     std::mutex g_mutex; // over g_world alone
     World g_world;
@@ -216,6 +216,10 @@ namespace {
         "weapons.malfunction.mounted_overheat_high"});
     constexpr auto kSprays = Named({"environment.waterfall_gen.waterfall_crash_thin", "environment.waterfall_gen.waterfall_crash_mid",
                                     "environment.waterfall_gen.waterfall_crash_large"});
+    // Out of a wound, as the player tends his own or a round or a blade makes one.
+    constexpr auto kBloods = Named({"healing_effects.heal.large_blood", "healing_effects.heal.medium_blood", "healing_effects.heal.blood_ribs",
+                                    "misc_animation.scripted_event.large_blood_jack_greet", "bullet_impact.bullet_impact.b_imp_flesh",
+                                    "machete_impact.slash.m_imp_flesh"});
     // In a system's resource its parameters, which begin with its emitters and how many; and in each of those a pointer to the number
     // the engine keeps it by.
     constexpr ptrdiff_t kSystemParameters = 0x38;
@@ -616,8 +620,9 @@ namespace {
         Thing,   // for the hot spots on it, or in the first person's hands
         Plant,
         Water,
+        Clear, // held or lying about, and see-through to the eye alone
     };
-    constexpr int kKinds = 6;
+    constexpr int kKinds = 7;
 
     // The vertex constants as a draw had them, four floats each.
     constexpr UINT kConstants = 256;
@@ -652,8 +657,8 @@ namespace {
     constexpr size_t kMostDraws = 6000;
 
     World g_seen; // the render thread's copy
-    // What a particle is. Of the last two only how much they cover is known, and what that means is laid over at the pass's end.
-    enum class Cloud : uint8_t { None, Flame, Water, Smoke };
+    // What a particle is. Of the last three only how much they cover is known, and what that means is laid over at the pass's end.
+    enum class Cloud : uint8_t { None, Flame, Water, Smoke, Blood };
     // A view's heat, and what it is drawn with that has the view's shape.
     struct Canvas {
         D3DSURFACE_DESC shape = {};
@@ -727,6 +732,7 @@ namespace {
     constexpr uint64_t kAdditive = Bit(32) | Bit(35), kDistortion = Bit(40); // a particle's
     // How much warmer smoke makes what is seen through it, where it is thickest. Our own: it is soot in hot gas, thin to a long wave.
     constexpr float kSmokeAdds = 0.42f;
+    constexpr float kBlood = 1.0f; // from within the body, so warmer than skin; heat_view_ps.hlsl has it too
     // shortcut: a frame's flames past these are left out, as so many are white hot already; raise it if a big fire looks thin.
     constexpr int kMostGlows = 128;
     int g_glows = 0;
@@ -751,7 +757,7 @@ namespace {
     FCSE::Relocation<uint8_t*> g_emitters{FCSE::Uplay(0x00F974F8)};
     FCSE::Relocation<uint32_t*> g_pass{FCSE::Uplay(0x016090EC)};
     constexpr ptrdiff_t kEmitterTable = 0x0C, kMaterials = 0x04, kMaterialProvider = 0x10;
-    std::vector<const uint8_t*> g_smokes, g_sprays; // that, of this frame's
+    std::vector<const uint8_t*> g_smokes, g_sprays, g_bloods; // that, of this frame's
 
     // Registers every vertex shader has: the view and projection from the camera, by rows, the projection by itself, and the camera's
     // place in two parts.
@@ -896,7 +902,7 @@ namespace {
         const auto given = [](const std::vector<const uint8_t*>& ones) {
             return std::find_first_of(g_providers, g_providers + g_providerCount, ones.begin(), ones.end()) != g_providers + g_providerCount;
         };
-        return given(g_smokes) ? Cloud::Smoke : given(g_sprays) || IsFall(device) ? Cloud::Water : Cloud::None;
+        return given(g_smokes) ? Cloud::Smoke : given(g_bloods) ? Cloud::Blood : given(g_sprays) || IsFall(device) ? Cloud::Water : Cloud::None;
     }
 
     void Render(IDirect3DDevice9* device, Canvas& canvas, IDirect3DSurface9* scene, bool whole);
@@ -925,7 +931,54 @@ namespace {
         device->SetRenderState(D3DRS_STENCILENABLE, stencil);
     }
 
-    // Draws a flame, flash or spark again as it is, into the heat: its light adds up there as in the picture. Of water and smoke
+    template <class Fn>
+    bool Aside(IDirect3DDevice9* device, Fn draw);
+
+    // What the first person holds is shown over all of the world's heat, so a flame or blood before his hands is drawn on them too, against
+    // their own depth. That is projected as the world's is, and his colour, which this goes with, from nearer the eye: it is told theirs.
+    template <class Again>
+    void BeforeHands(IDirect3DDevice9* device, const D3DVIEWPORT9& viewport, Again again) {
+        constexpr UINT kTold[] = {kViewProjection + 2, kProjection + 2}; // what makes the depth, and after it how far ahead that is
+        float had[std::size(kTold)][2][4];
+        Ref<IDirect3DBaseTexture9> second;
+        device->GetTexture(1, second.Out());
+        const std::pair<D3DRENDERSTATETYPE, DWORD> states[] = {{D3DRS_ZWRITEENABLE, FALSE}, {D3DRS_ZFUNC, D3DCMP_LESSEQUAL}, {D3DRS_STENCILENABLE, FALSE}};
+        DWORD before[std::size(states)];
+        for (size_t i = 0; i < std::size(states); i++) {
+            before[i] = State(device, states[i].first);
+        }
+        Aside(device, [&] {
+            D3DVIEWPORT9 whole = viewport;
+            whole.MinZ = 0.0f;
+            whole.MaxZ = 1.0f;
+            device->SetViewport(&whole);
+            device->SetTexture(1, second);
+            for (const auto& [name, value] : states) {
+                device->SetRenderState(name, value);
+            }
+            for (size_t i = 0; i < std::size(kTold); i++) {
+                device->GetVertexShaderConstantF(kTold[i], had[i][0], 2);
+                float told[4];
+                for (int k = 0; k < 4; k++) {
+                    told[k] = g_heldView[1][0] * had[i][1][k] + (k == 3 ? g_heldView[1][1] : 0.0f);
+                }
+                device->SetVertexShaderConstantF(kTold[i], told, 1);
+            }
+            again();
+            for (size_t i = 0; i < std::size(kTold); i++) {
+                device->SetVertexShaderConstantF(kTold[i], had[i][0], 1);
+            }
+        });
+        for (size_t i = 0; i < std::size(states); i++) {
+            device->SetRenderState(states[i].first, before[i]);
+        }
+        device->SetTexture(1, second);
+        g_composed = false;
+        static bool said = false;
+        Once(said, "heat: the first flame or blood before the player's own hands is drawn on them");
+    }
+
+    // Draws a flame, flash or spark again as it is, into the heat: its light adds up there as in the picture. Of water, smoke and blood
     // only how much it covers is wanted, whatever its colour. At once, as it needs all of its own state; the depth is complete by now.
     template <class Again>
     void AddParticle(IDirect3DDevice9* device, Canvas& canvas, Cloud cloud, Again again) {
@@ -963,13 +1016,17 @@ namespace {
                 device->SetRenderState(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_RED);
             }
             PastGun(device, again);
+            if (g_held && &canvas == &g_main && (cloud == Cloud::Flame || cloud == Cloud::Blood) && FirstPersons(device)) {
+                BeforeHands(device, viewport, again);
+            }
             for (size_t i = 0; i < std::size(alphas); i++) {
                 device->SetRenderState(alphas[i].first, had[i]);
             }
             canvas.changed = true;
             canvas.covered = covers ? cloud : canvas.covered;
-            static bool said[4] = {};
+            static bool said[5] = {};
             Once(said[static_cast<int>(cloud)], cloud == Cloud::Water   ? "heat: the first falling water is drawn"
+                                                : cloud == Cloud::Blood ? "heat: the first blood is drawn"
                                                 : cloud == Cloud::Smoke ? "heat: the first smoke is drawn"
                                                                         : "heat: the first flame or flash is drawn");
         }
@@ -988,6 +1045,20 @@ namespace {
     constexpr float kWatchReach = 0.05f;
     Vec g_watch = {};
     float g_watchView[16] = {};
+
+    // What the engine blends of what is held and is no glass of a gun's, which one must see through: a syrette and its cap, a syringe, a
+    // shard out of a wound, a pill and the bottle they come in. By their triangles, as the watch's case.
+    constexpr uint32_t kClear[] = {264, 48, 756, 56, 64, 208};
+    float g_handView[16] = {}; // the view the first person's things were laid with
+
+    // How far ahead what is drawn begins to be seen.
+    float NearestOf(IDirect3DDevice9* device) {
+        float rows[2][4] = {};
+        device->GetVertexShaderConstantF(kViewProjection + 2, rows[0], 2);
+        const auto along = [&](const float (&row)[4]) { return row[0] * rows[1][0] + row[1] * rows[1][1] + row[2] * rows[1][2]; };
+        const float a = along(rows[0]) / along(rows[1]);
+        return rows[1][3] - rows[0][3] / a;
+    }
 
     // The thermal sight on the gun looks past its own housing and the gun's irons, where the gun's depth would keep the world from being
     // drawn. So before the first of the world's draws against that depth it is cleared, all of it, as a kick moves the gun from one
@@ -1047,7 +1118,8 @@ namespace {
                     const auto free = std::find_if(std::begin(said), std::end(said), [&](uint64_t one) { return one == permutation || one == 0; });
                     if (cloud != Cloud::Flame && free != std::end(said) && *free == 0) {
                         *free = permutation;
-                        FCSE::Logf("heat: %s by shader %08X%08X, %u triangles, blended %u to %u", cloud == Cloud::Smoke ? "smoke" : "falling water",
+                        FCSE::Logf("heat: %s by shader %08X%08X, %u triangles, blended %u to %u",
+                                   cloud == Cloud::Smoke ? "smoke" : cloud == Cloud::Blood ? "blood" : "falling water",
                                    static_cast<unsigned>(permutation >> 32), static_cast<unsigned>(permutation), static_cast<unsigned>(count),
                                    static_cast<unsigned>(State(device, D3DRS_SRCBLEND)), static_cast<unsigned>(State(device, D3DRS_DESTBLEND)));
                     }
@@ -1062,21 +1134,29 @@ namespace {
             }
             g_smokes = ProvidersOf(g_seen.smokes);
             g_sprays = ProvidersOf(g_seen.sprays);
+            g_bloods = ProvidersOf(g_seen.bloods);
         }
         const bool onWatch = g_held && g_placed && (shader == kAaa || shader == kUnlit) && Distance(g_place, g_watch) < kWatchReach &&
                              State(device, D3DRS_ALPHABLENDENABLE) != FALSE;
-        Kind kind = Kind::Thing;
-        if ((!onWatch && (!KindOf(permutation, kind) || (g_main.depth != nullptr && !g_ended && kind != Kind::Water))) || g_draws.size() >= kMostDraws) {
+        const bool clear = !onWatch && shader == kAaa && g_placed && (permutation & (kSkinning | kDepthPass)) == 0 &&
+                           std::find(std::begin(kClear), std::end(kClear), count) != std::end(kClear) &&
+                           State(device, D3DRS_ALPHABLENDENABLE) != FALSE;
+        Kind kind = clear ? Kind::Clear : Kind::Thing;
+        if ((!onWatch && !clear && (!KindOf(permutation, kind) || (g_main.depth != nullptr && !g_ended && kind != Kind::Water))) || g_draws.size() >= kMostDraws) {
             return;
         }
         D3DVIEWPORT9 viewport;
         device->GetViewport(&viewport);
-        const bool first = onWatch || viewport.MaxZ < kSqueezed;
+        const bool inHand = clear && NearestOf(device) < kGunNearest;
+        const bool first = onWatch || inHand || viewport.MaxZ < kSqueezed;
+        if (inHand && !g_held) {
+            return;
+        }
         if (kind == Kind::Thing && !first && !(g_placed && NearSpot(g_place))) {
             return;
         }
         // The first person's colour is drawn too late, after the sky, so that is taken from the pass that lays its depth.
-        if (!onWatch && (((permutation & kDepthPass) != 0) != first || (kind != Kind::Water && State(device, D3DRS_ALPHABLENDENABLE) != FALSE))) {
+        if (!onWatch && !clear && (((permutation & kDepthPass) != 0) != first || (kind != Kind::Water && State(device, D3DRS_ALPHABLENDENABLE) != FALSE))) {
             return;
         }
         const IDirect3DSurface9* depth = WorldDepth(device);
@@ -1120,8 +1200,15 @@ namespace {
             g_constants.resize(draw.constants);
             return;
         }
-        if (first && (onWatch || g_viewKnown)) {
-            std::copy_n(onWatch ? g_watchView : g_view[0], 16, &g_constants[draw.constants + kViewProjection * 4]);
+        if (first && (onWatch || inHand || g_viewKnown)) {
+            std::copy_n(onWatch ? g_watchView : inHand ? g_handView : g_view[0], 16, &g_constants[draw.constants + kViewProjection * 4]);
+        }
+        if (first && kind == Kind::Skin) {
+            std::copy_n(&g_constants[draw.constants + kViewProjection * 4], 16, g_handView);
+        }
+        if (clear) {
+            static bool said[2] = {};
+            Once(said[inHand], inHand ? "heat: the first see-through thing in the player's hand is drawn" : "heat: the first see-through thing in the world is drawn");
         }
         if (first && std::find(std::begin(kWatchCases), std::end(kWatchCases), count) != std::end(kWatchCases)) {
             g_watch = g_place;
@@ -1395,6 +1482,7 @@ namespace {
         case Kind::Plant: return {levels.plant, 0.0f};
         case Kind::Water: return {levels.water, 0.0f};
         case Kind::Thing:
+        case Kind::Clear:
         case Kind::Skinned: break;
         }
         // What is carried is a little warmer than what lies about.
@@ -1406,7 +1494,7 @@ namespace {
     // What the shader is told of the first person's view, by one of its draws: its shape, and where the barrel's heat is.
     void DescribeNear(const Draw& draw, const Spot* hottest) {
         const Eye eye(draw);
-        float constants[6][4] = {{}, {}, {}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 1.0f, 0.0f},
+        float constants[6][4] = {{}, {}, {0.0f, 0.0f, 0.0f, g_seen.levels.ground}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 1.0f, 0.0f},
                                  {static_cast<float>(g_main.shape.Width), static_cast<float>(g_main.shape.Height),
                                   (std::max)(1.0f, std::round(static_cast<float>(draw.viewport.Height) / 700.0f)), 1.0f}};
         eye.Describe(draw.viewport, reinterpret_cast<float(&)[2][4]>(constants));
@@ -1477,6 +1565,8 @@ namespace {
             DescribeNear(*told, hottest);
         }
         g_composed = false;
+        const DWORD writes = State(device, D3DRS_COLORWRITEENABLE);
+        device->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF); // alpha too, from which blood on it takes
         g_held = Aside(device, [&] {
             for (const Draw& draw : g_draws) {
                 if (draw.first && draw.depth == g_main.depth) {
@@ -1488,6 +1578,7 @@ namespace {
                 }
             }
         });
+        device->SetRenderState(D3DRS_COLORWRITEENABLE, writes);
     }
 
     // The heat of what is on a hot spot, over that of what it is made of; and of the dead's trunks, over that of their limbs.
@@ -1605,7 +1696,8 @@ namespace {
             }
             DrawQuad(device, canvas, D3DCMP_EQUAL, g_seen.levels.sky, 0.02f);
         }
-        const auto rest = [](const Draw& draw) { return draw.kind != Kind::Plant && draw.kind != Kind::Water; };
+        const auto late = [](const Draw& draw) { return draw.kind == Kind::Water || draw.kind == Kind::Clear; };
+        const auto rest = [&](const Draw& draw) { return draw.kind != Kind::Plant && !late(draw); };
         lay([&](const Draw& draw) { return rest(draw) && !draw.first; });
         if (!g_held) {
             DrawSpots(device, canvas);
@@ -1614,7 +1706,7 @@ namespace {
             LayNear(device);
         }
         lay([&](const Draw& draw) { return rest(draw) && draw.first; });
-        lay([](const Draw& draw) { return draw.kind == Kind::Water; }); // covers what is under it
+        lay(late); // covers what is under it
         std::erase_if(g_draws, [&](const Draw& draw) { return draw.depth == canvas.depth; });
         if (g_draws.empty()) {
             g_constants.clear();
@@ -1638,7 +1730,7 @@ namespace {
                    static_cast<unsigned>(g_seen.spots.size()));
     }
 
-    // Lays the water's level over the heat as far as falling water covers it, or adds the smoke's own to what is seen through it, and
+    // Lays the water's level, or blood's, over the heat as far as it covers that, or adds the smoke's own to what is seen through it, and
     // marks it as uncovered again.
     void Cover(IDirect3DDevice9* device, const Canvas& canvas, Cloud cloud) {
         const bool smoke = cloud == Cloud::Smoke;
@@ -1650,7 +1742,9 @@ namespace {
             device->SetRenderState(name, value);
         }
         SetWhole(device, canvas);
-        DrawQuad(device, canvas, D3DCMP_ALWAYS, smoke ? kSmokeAdds : g_seen.levels.water, 0.0f, smoke ? 0.4f * kSmokeAdds : 0.0f);
+        const bool blood = cloud == Cloud::Blood;
+        DrawQuad(device, canvas, D3DCMP_ALWAYS, smoke ? kSmokeAdds : blood ? kBlood : g_seen.levels.water, 0.0f,
+                 smoke ? 0.4f * kSmokeAdds : blood ? kBlood - g_seen.levels.ground : 0.0f);
     }
 
     // Draws the heat of what was kept, over a new sky and ground when `whole`, and falling water or smoke over that. All of the device's state is as it was after.
@@ -1798,6 +1892,7 @@ void NightVision::Heat::Want(bool on) {
         if (resources != nullptr) {
             world.smokes = EmittersOf(resources, kSmokes);
             world.sprays = EmittersOf(resources, kSprays);
+            world.bloods = EmittersOf(resources, kBloods);
         }
         for (const Life& life : g_lives) {
             if (life.dead >= 0.0f) {

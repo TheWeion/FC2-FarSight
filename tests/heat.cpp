@@ -219,14 +219,14 @@ namespace {
     // Two textures in memory, of a waterfall and of smoke, and the chain to the first from its path.
     IDirect3DTexture9 *g_fall, *g_smokeCloud;
     uint8_t g_resource[0x30], g_engineTexture[0x10], g_deviceTexture[0x20];
-    // An engine's smoke and a fall's spray, each system with two emitters of which the second draws, and from their numbers what they
+    // An engine's smoke, a fall's spray and a wound's blood, each system with two emitters of which the second draws, and from their numbers what they
     // give a draw in the engine's second pass.
     constexpr uint32_t kPass = 1;
     struct System {
         alignas(4) uint8_t resource[0x40], parameters[0x10], emitters[2 * 0x1C], emitter[8], materials[0x10], material[0x40];
         uint32_t numbers[2];
     };
-    System g_systems[2];
+    System g_systems[3];
     const uint8_t* g_table[8];
     const uint8_t* const* g_tableHeld = g_table;
     void PutSystem(System& system, uint32_t number) {
@@ -247,6 +247,7 @@ namespace {
         return *path == FCSE::Crc32("graphics\\gfx\\waterfall\\gfx_waterfall_2_brown.xbt") ? g_resource
                : *path == FCSE::Crc32("vehicles.motors.wrangler_smoke")                        ? g_systems[0].resource
                : *path == FCSE::Crc32("environment.waterfall_gen.waterfall_crash_mid")         ? g_systems[1].resource
+               : *path == FCSE::Crc32("healing_effects.heal.large_blood")                      ? g_systems[2].resource
                                                                                                 : nullptr;
     }
     int g_freed = 0;
@@ -686,6 +687,8 @@ namespace {
     constexpr float kFlameX = 2.0f;
     // The frame's passes in the engine's order.
     Vec Watch() { return FromEye(0.21f, 0.355f, -0.265f); }
+    // What is seen so far beside the middle of the gun's near end, 30 cm away, but is so far ahead.
+    Vec OnGun(float x, float ahead) { return FromEye((0.25f + x) * ahead / 0.3f, ahead, -0.2f * ahead / 0.3f); }
 
     void Frame(const View& main, const View& reflection, const View& scope, const View& late) {
         Begin(reflection, 0.0f, 1.0f, true);
@@ -751,6 +754,12 @@ namespace {
                 Box(57, FromEye(x, 12.0f, 4.0f), {-0.5f, 0.0f, -0.6f}, {0.5f, 0.001f, 0.6f}, {0.1f, 0.1f, 0.1f, 0.5f}, g_flat);
             }
             Box(57, FromEye(2.6f, 5.0f, -1.3f), {-0.3f, 0.0f, -0.2f}, {0.3f, 0.001f, 0.2f}, {0.1f, 0.1f, 0.1f, 0.9f}, g_flat);
+            // Blood out of his chest, before the ground too; and a syringe before him, see-through and so drawn as late, and a pane that is no such thing.
+            g_emitting = g_systems[2].material;
+            Box(57, Beside(g_alive, 0.42f, -0.5f, 0.95f), {-0.12f, 0.0f, -0.05f}, {0.12f, 0.001f, 0.05f}, {0.3f, 0.0f, 0.0f, 0.9f}, g_flat);
+            Box(1, Beside(g_alive, -0.1f, -0.5f, 0.95f), {-0.04f, 0.0f, -0.04f}, {0.04f, 0.001f, 0.04f}, {0.9f, 0.9f, 0.9f, 0.5f}, g_flat, 756);
+            Box(1, Beside(g_alive, 0.1f, -0.5f, 0.95f), {-0.04f, 0.0f, -0.04f}, {0.04f, 0.001f, 0.04f}, {0.9f, 0.9f, 0.9f, 0.5f}, g_flat);
+            g_emitting = g_systems[0].material;
             // With the smoke's shader and all, what the game never shows: without colour, not as puffs are drawn, or into another picture.
             const auto unseen = [](float x, uint32_t triangles) {
                 Box(57, FromEye(x, 12.0f, 4.0f), {-0.2f, 0.0f, -0.6f}, {0.2f, 0.001f, 0.6f}, {0.1f, 0.1f, 0.1f, 0.5f}, g_flat, triangles);
@@ -786,6 +795,25 @@ namespace {
                 g_device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
                 Box(54, Watch(), {-0.005f, 0.004f, -0.011f}, {0.003f, 0.006f, 0.011f}, {0.1f, 0.1f, 0.1f, 1}, g_flat, 240);
                 Box(1, Watch(), {0.003f, 0.004f, -0.011f}, {0.011f, 0.006f, 0.011f}, {0.1f, 0.1f, 0.1f, 1}, g_flat, 80);
+                // A syrette before the hand, and a pane that is no such thing: both farther from the watch than what is on that.
+                Box(1, FromEye(0.212f, 0.3f, -0.222f), {-0.007f, 0.0f, -0.007f}, {0.007f, 0.001f, 0.007f}, {0.9f, 0.9f, 0.9f, 0.5f}, g_flat, 264);
+                Box(1, FromEye(0.2f, 0.3f, -0.2f), {-0.003f, 0.0f, -0.003f}, {0.003f, 0.001f, 0.003f}, {0.9f, 0.9f, 0.9f, 0.5f}, g_flat);
+                // Before the gun's near end blood and a flame, and a flame beyond all of the gun.
+                g_device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+                g_device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+                g_device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+                const auto puff = [](uint64_t permutation, const Vec& at, IDirect3DPixelShader9* pixel) {
+                    Box(permutation, at, {-0.004f, 0.0f, -0.004f}, {0.004f, 0.0001f, 0.004f}, {2.0f, 0.9f, 0.2f, 0.9f}, pixel);
+                };
+                g_emitting = g_systems[2].material;
+                puff(57, OnGun(0.01f, 0.28f), g_flat);
+                g_emitting = nullptr;
+                g_device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
+                g_device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
+                puff(57 | Bit(32), OnGun(-0.01f, 0.28f), g_flame);
+                puff(57 | Bit(32), OnGun(0.0f, 1.5f), g_flame);
+                g_device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+                g_device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
                 // A dot that hangs in a sight's glass.
                 Box(54, FromEye(0.25f, 0.34f, -0.17f), {-0.01f, 0.0f, -0.01f}, {0.01f, 0.001f, 0.01f}, {2.0f, 0.1f, 0.1f, 1}, g_flat);
                 EndPass();
@@ -1042,6 +1070,15 @@ namespace {
         for (const auto& [what, x] : {std::pair{"its watch's case", -0.008f}, {"and dial", -0.001f}, {"and strap", 0.007f}}) {
             Expect(what, picture.At(FromEye(0.21f + x, 0.355f, -0.265f)), 0.2f, 0.62f);
         }
+        Expect("a syrette in the hand", picture.At(FromEye(0.212f, 0.3f, -0.222f)), 0.2f, 0.62f);
+        Expect("the hand behind a pane", picture.At(FromEye(0.2f, 0.3f, -0.2f)), 0.85f, 1.0f);
+        Expect("the gun's near end", picture.At(OnGun(0.0f, 0.3f)), 0.35f, 0.58f);
+        Expect("a flame before it", picture.At(OnGun(-0.01f, 0.28f)), 0.9f, 1.0f);
+        Expect("blood before it", picture.At(OnGun(0.01f, 0.28f)), 0.95f, 1.0f);
+        Expect("blood before the ground", picture.At(Beside(g_alive, 0.42f, -0.5f, 0.95f)), 0.95f, 1.0f);
+        Expect("and as warm for the outline", picture.Over(Beside(g_alive, 0.42f, -0.5f, 0.95f)), 0.5f, 0.7f);
+        Expect("a syringe before a man", picture.At(Beside(g_alive, -0.1f, -0.5f, 0.95f)), 0.35f, 0.55f);
+        Expect("the man behind a pane", picture.At(Beside(g_alive, 0.1f, -0.5f, 0.95f)), 0.6f, 0.82f);
         Expect("a bullet's ring in the sky, bending a face", picture.At(FromEye(1.5f, 7.0f, 1.5f)), 0.85f, 1.0f);
         Expect("and behind the wall", picture.At(FromEye(1.5f, 7.0f, 0.0f)), 0.28f, 0.52f);
         const auto beside = [&](const Vec& at) { return picture.At(at) - picture.At({at.x - 0.1f, at.y, at.z}); };
@@ -1252,6 +1289,7 @@ int main(int argc, char** argv) {
     *At<void**>(0xFE4174) = g_weather;
     PutSystem(g_systems[0], 3);
     PutSystem(g_systems[1], 5);
+    PutSystem(g_systems[2], 6);
     *At<const void**>(0xF974F8 + 0x0C) = &g_tableHeld;
     *At<uint32_t*>(0x16090EC) = kPass;
     Field<float>(g_weather, 0x260) = 13.0f * 3600.0f;
