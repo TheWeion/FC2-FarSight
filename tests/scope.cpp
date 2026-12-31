@@ -296,8 +296,8 @@ namespace {
         uint32_t& Count() { return Field<uint32_t>(binding, 0x30); }
     };
     // What is spawned: a brightness key beside the rest has its own.
-    Thing g_player, g_rifle, g_other, g_pickup, g_model, g_up, g_down, g_theirs;
-    std::vector<Thing*> g_all = {&g_player, &g_rifle, &g_other, &g_pickup, &g_model, &g_up, &g_down, &g_theirs};
+    Thing g_player, g_rifle, g_other, g_pickup, g_model, g_up, g_down, g_theirs, g_fast;
+    std::vector<Thing*> g_all = {&g_player, &g_rifle, &g_other, &g_pickup, &g_model, &g_up, &g_down, &g_theirs, &g_fast};
     Thing& Of(const void* entity) {
         for (Thing* thing : g_all) {
             if (thing->entity == entity) {
@@ -343,17 +343,17 @@ namespace {
     // The rifle's parts, a scope and its holographic sight, and whether each is drawn; and the same two as an M249's cover carries them.
     uint8_t g_parts[2][0x34];
     uint8_t* g_partList[2] = {g_parts[0], g_parts[1]};
-    bool g_shown[2] = {true, true}, g_carried[2] = {};
+    bool g_shown[2] = {true, true}, g_carried[2] = {}, g_carriedFast[2] = {};
     // And a sight's: itself and its three feet in each of its states.
     uint8_t g_sightParts[16][0x34];
     uint8_t* g_sightPartList[16];
     bool g_sightShown[16];
     bool __fastcall FakeShowPart(uint8_t* graphic, void*, uint32_t index, bool visible) {
-        assert(index < (graphic == g_model.graphic ? 16u : 2u) && (graphic == g_rifle.graphic || graphic == g_model.graphic || graphic == g_theirs.graphic));
+        assert(index < (graphic == g_model.graphic ? 16u : 2u) && (graphic == g_rifle.graphic || graphic == g_model.graphic || graphic == g_theirs.graphic || graphic == g_fast.graphic));
         // Weapon Customization has this call, and draws its parts on nothing but the player's own gun, whoever asks.
         const uint32_t name = Field<uint32_t>(Field<uint8_t**>(graphic, 0x30)[index], 0x04);
         const bool theirs = name == FCSE::Crc32("HOLO_LOD0") || name == FCSE::Crc32("SCOPE_AR16_LOD0");
-        (graphic == g_rifle.graphic ? g_shown : graphic == g_theirs.graphic ? g_carried : g_sightShown)[index] = visible && (graphic == g_rifle.graphic || !theirs);
+        (graphic == g_rifle.graphic ? g_shown : graphic == g_theirs.graphic ? g_carried : graphic == g_fast.graphic ? g_carriedFast : g_sightShown)[index] = visible && (graphic == g_rifle.graphic || !theirs);
         return true;
     }
     float g_left = 1000.0f;
@@ -383,23 +383,24 @@ namespace {
     uint8_t* __cdecl FakeTerminal() { return g_terminal; }
     const uint8_t* __cdecl FakeClasses() { return g_classes; }
     void __fastcall FakeWait(uint8_t* entity) { Of(entity); }
-    // The materials of what the M249's cover carries, made when asked for, and what rust they were last given and how often.
+    // The materials of what the M249's cover carries, and of the same fast to the gun, made when asked for, and what rust they were last given and how often.
     uint8_t g_materials[0x2C];
-    bool g_made = false;
+    bool g_made[2] = {};
     float g_rust = -1.0f;
     int g_rusted = 0;
     uint8_t* __fastcall FakeMakeMaterials(uint8_t* entity) {
-        assert(entity == g_theirs.entity && !std::exchange(g_made, true));
+        assert((entity == g_theirs.entity || entity == g_fast.entity) && !std::exchange(g_made[entity == g_fast.entity], true));
         return g_materials;
     }
     void __fastcall FakeSetRust(const void* pickup, void*, float left) {
-        assert(Field<const void*>(pickup, 8) == g_theirs.proxy && g_made);
+        const bool fast = Field<const void*>(pickup, 8) == g_fast.proxy;
+        assert((fast || Field<const void*>(pickup, 8) == g_theirs.proxy) && g_made[fast]);
         g_rust = Field<uint32_t>(g_materials, 0x24) != 0 ? left : g_rust;
         g_rusted++;
     }
     uint8_t* __fastcall FakeComponent(uint8_t* entity, void*, const uint32_t* type) {
         if (*type == FCSE::Crc32("CCustomMaterialComponent")) {
-            return entity == g_theirs.entity && g_made ? g_materials : nullptr;
+            return (entity == g_theirs.entity && g_made[0]) || (entity == g_fast.entity && g_made[1]) ? g_materials : nullptr;
         }
         if (*type == 0xCAFE) {
             return entity == g_player.entity ? g_pawn : nullptr;
@@ -445,7 +446,7 @@ namespace {
     void __fastcall FakeSpawn(void* system, void*, uint8_t** proxy, const uint8_t* name, const uint32_t* layer) {
         assert(system == g_entitySystem && *layer == 9 && Field<uint32_t>(name, 0x18) >= 16);
         g_spawned.assign(Field<const char*>(name, 4), Field<uint32_t>(name, 0x14));
-        Thing& made = g_spawned.ends_with("_up") ? g_up : g_spawned.ends_with("_down") ? g_down : g_spawned.ends_with("Optics") ? g_theirs : g_model;
+        Thing& made = g_spawned.ends_with("_up") ? g_up : g_spawned.ends_with("_down") ? g_down : g_spawned.ends_with("Optics") ? (Field<void*>(g_theirs.proxy, 0xC) != nullptr && (Field<uint32_t>(g_theirs.entity, 0x70) & 0x400) != 0 ? g_fast : g_theirs) : g_model;
         made.Count() = 0;
         Field<uint32_t>(made.entity, 0x70) = 0x100;
         Field<int32_t>(made.proxy, 8) = 2; // the engine's own and ours
@@ -453,8 +454,8 @@ namespace {
         *proxy = made.proxy;
     }
     Thing& Made(uint32_t low) {
-        assert(low >= 77 && low < 81);
-        return low == 77 ? g_model : low == 78 ? g_up : low == 79 ? g_down : g_theirs;
+        assert(low >= 77 && low < 82);
+        return low == 77 ? g_model : low == 78 ? g_up : low == 79 ? g_down : low == 80 ? g_theirs : g_fast;
     }
     void __cdecl FakeLayer(uint32_t* layer) { *layer = 9; }
     void __fastcall FakeRemove(void* system, void*, uint32_t low, uint32_t) {
@@ -678,6 +679,7 @@ int main(int argc, char** argv) {
     Field<uint32_t>(g_up.entity, 8) = 78;
     Field<uint32_t>(g_down.entity, 8) = 79;
     Field<uint32_t>(g_theirs.entity, 8) = 80;
+    Field<uint32_t>(g_fast.entity, 8) = 81;
     Field<uint32_t>(g_rifle.graphic, 0x12C) = 1;
 
     static const FCSE_EntityDataAPI data = {&EntityOf, &Get<int32_t>, &Get<float>, &GetStringFn, &SetIntFn, &SetFloatFn, nullptr, nullptr, nullptr};
@@ -836,6 +838,8 @@ int main(int argc, char** argv) {
     Field<uint32_t>(g_parts[1], 4) = FCSE::Crc32("HOLO_LOD0");
     Field<void*>(g_theirs.graphic, 0x30) = g_partList;
     Field<uint32_t>(g_theirs.graphic, 0x34) = 2;
+    Field<void*>(g_fast.graphic, 0x30) = g_partList;
+    Field<uint32_t>(g_fast.graphic, 0x34) = 2;
     Field<void*>(g_model.graphic, 0x30) = g_sightPartList;
     Field<uint32_t>(g_model.graphic, 0x34) = 16;
     for (int i = 0; i < 16; i++) {
@@ -1009,7 +1013,7 @@ int main(int argc, char** argv) {
         assert(mount.cover && mount.module == Module::Thermal && on(g_model, mount.at) && on(g_theirs, {0, -0.06f, 0}) && Near(mount.space[0], 1) && Near(mount.space[14] * 100, 0));
         // The scope has gone back on the cover for the module to have the rail, and Aiming Overhaul is told, once.
         assert(Near(mount.at[1] * 100, (ocular - 0.06f + 0.0925f) * 100) && Near(g_rifle.values["AimingOverhaul.ScopeOcularY"] * 100, (ocular - 0.06f) * 100) && g_changed == 1);
-        assert(Shown(foot) == 0 && foot == 2 && !g_shown[0] && seen(g_theirs) && g_carried[0] && !g_carried[1] && g_rifle.Count() == 2);
+        assert(Shown(foot) == 0 && foot == 2 && !g_shown[0] && seen(g_theirs) && g_carried[0] && !g_carried[1] && g_rifle.Count() == 3 && !seen(g_fast));
         // It has the gun's rust as soon as its model is in, and again only as the gun gets worse.
         assert(g_rust < 0);
         Field<uint32_t>(g_materials, 0x24) = 2;
@@ -1020,7 +1024,7 @@ int main(int argc, char** argv) {
         assert(Near(g_rust * 100, 90) && g_rusted == rusted);
         g_left = 750.0f;
         Scope::Tick();
-        assert(Near(g_rust * 100, 75) && g_rusted == rusted + 1);
+        assert(Near(g_rust * 100, 75) && g_rusted == rusted + 2);
         // Set up anew, it goes back again.
         g_rifle.values["AimingOverhaul.ScopeOcularY"] = ocular;
         g_shown[0] = true;
@@ -1036,6 +1040,17 @@ int main(int argc, char** argv) {
         g_rifle.values["NightVision.ScopeModule"] = fitted;
         Scope::Tick();
         assert(!g_shown[0] && seen(g_theirs) && g_carried[0] && !g_carried[1] && Near(mount.space[0], open[4]) && !Near(mount.space[14], 0) && g_changed == 2);
+        // While he looks through it, it stays where the lens is, as he does when the gun jams and its cover flies open; and as soon as he does not,
+        // the cover has it.
+        direct3D->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(quad[0]));
+        Present();
+        Scope::Tick();
+        const float back[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.06f, 0, 1};
+        assert(seen(g_fast) && !seen(g_theirs) && g_carriedFast[0] && !g_carriedFast[1] && !g_shown[0]);
+        assert(g_fast.bone == 0xB0B0 && std::equal(back, back + 16, g_fast.matrix, [](float a, float b) { return std::fabs(a - b) < 1e-5f; }));
+        Present();
+        Scope::Tick();
+        assert(!seen(g_fast) && seen(g_theirs));
         std::copy_n(shut, 16, posed(1));
         // Its holographic sight likewise, but not one that ours stands in for.
         g_rifle.values["AimingOverhaul.Holo"] = 1;
@@ -1050,7 +1065,7 @@ int main(int argc, char** argv) {
         std::copy_n(shut, 16, posed(1));
         Scope::Tick();
         Scope::Tick();
-        assert(g_spawned == "NightVision.ScopeModuleThermal" && g_rifle.Count() == 2 && seen(g_theirs) && g_carried[0] && g_changed == 2);
+        assert(g_rifle.Count() == 3 && seen(g_theirs) && !seen(g_fast) && g_carried[0] && g_changed == 2);
     }
     std::puts("on a cover: ok");
 

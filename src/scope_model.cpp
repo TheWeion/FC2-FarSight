@@ -16,7 +16,7 @@ namespace {
         {"NightVision.ThermalSightSoviet_switch", "NightVision.ThermalSightSoviet_up", "NightVision.ThermalSightSoviet_down"},
         {"NightVision.NightSightNato_switch"},
         {"NightVision.NightSightSoviet_switch"}};
-    NightVision::Attachment g_attachment, g_switch[NightVision::kParts], g_theirs;
+    NightVision::Attachment g_attachment, g_switch[NightVision::kParts], g_theirs[2], g_probe;
 
     // The M249's cover, and what takes a place on the gun to one on that bone while it is shut.
     constexpr uint32_t kCover = FCSE::Crc32("CASING");
@@ -41,8 +41,15 @@ uint8_t* NightVision::Scope::ShowModel(const Mount& mount) {
     return entity;
 }
 
-uint8_t* NightVision::Scope::ShowTheirs(uint8_t* gun, float back) {
-    return Hang(g_theirs, gun, "NightVision.CoverOptics", true, {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -back, 0, 1});
+bool NightVision::Scope::ModelsThere() {
+    constexpr float kAnywhere[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    static const bool there = g_probe.Put(kArchetypes[1], kAnywhere) != nullptr;
+    g_probe.Put(nullptr, kAnywhere);
+    return there;
+}
+
+uint8_t* NightVision::Scope::ShowTheirs(uint8_t* gun, float back, bool fast) {
+    return Hang(g_theirs[fast], gun, "NightVision.CoverOptics", !fast, {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -back, 0, 1});
 }
 
 bool NightVision::Scope::SpaceOf(uint8_t* gun, bool cover, float (&space)[16]) {
@@ -73,7 +80,8 @@ void NightVision::Scope::ShowSwitches(const Mount& mount, const Turning& worked)
 
 void NightVision::Scope::ForgetModel() {
     g_attachment.Forget();
-    g_theirs.Forget();
+    g_theirs[0].Forget();
+    g_theirs[1].Forget();
     for (Attachment& one : g_switch) {
         one.Forget();
     }

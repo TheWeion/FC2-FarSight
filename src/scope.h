@@ -30,6 +30,8 @@ void ShowControl(const Turning& worked);
 Screen::Lens Lens();
 // Whether what is on the gun in hand needs the heat's draws: for its picture, or, a night vision sight's, for where that goes.
 bool NeedsHeat();
+// Whether there is a player to use them, both those mods and the layer with their models.
+bool Ready();
 // Whether Weapon Customization's selector is open, for which the gun is held up.
 bool Selecting();
 // Whether a sight shows how worn its gun is.

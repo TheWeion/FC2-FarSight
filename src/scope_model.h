@@ -26,8 +26,11 @@ bool InstallModel();
 uint8_t* ShowModel(const Mount& mount);
 // Its buttons or knob, which move by themselves.
 void ShowSwitches(const Mount& mount, const Turning& worked);
-// Theirs, as the cover of `gun` has them, so many metres farther back than on the gun, unseen until shown; a null gun takes them off.
-uint8_t* ShowTheirs(uint8_t* gun, float back = 0.0f);
+// Whether the layer that has them is installed, told by asking for one: with a player there, and once for good.
+bool ModelsThere();
+// Theirs, as the cover of `gun` has them or, `fast` to it, the gun itself, so many metres farther back than on the gun, unseen until shown; a
+// null gun takes them off.
+uint8_t* ShowTheirs(uint8_t* gun, float back, bool fast);
 // The gun's space in its skeleton's, by its root or by its cover.
 bool SpaceOf(uint8_t* gun, bool cover, float (&space)[16]);
 // Lets go of all as the world, which frees it, unloads.

@@ -211,9 +211,12 @@ namespace {
     }
 
     // Gives a copy of a gun's parts the gun's rust. The engine sees to the gun's own alone, and what nobody tells is all rust.
-    void RustAs(uint8_t* copy, float left) {
-        static uint8_t* done = nullptr;
-        static float was = 0.0f;
+    void RustAs(uint8_t* copy, float left, bool fast) {
+        static struct {
+            uint8_t* done = nullptr;
+            float was = 0.0f;
+        } copies[2];
+        auto& [done, was] = copies[fast];
         if (copy == nullptr) {
             done = nullptr;
         } else if ((copy != done || left != was) && g_makeMaterials && g_setRust) {
@@ -256,25 +259,36 @@ namespace {
 
     // Weapon Customization has its optics fast to the gun, where the M249's cover would open through them and a module has no rail: while
     // that is open, or they are to be farther back, the cover has them. `part` is the one on the gun now, 0 where that is ours or none.
+    // Aiming Overhaul has a scope's picture where that is with the cover shut, and a jam throws the cover open while he still looks through
+    // it. So for as long as he does, a second one that is fast to the gun has its place.
     // Whether the cover can have them yet.
     bool CarryTheirs(uint8_t* weapon, uint8_t* gun, uint32_t part, float back = 0.0f) {
         const bool cover = gun != nullptr && FootOf(gun).cover;
-        uint8_t* carried = Scope::ShowTheirs(cover ? gun : nullptr, back);
-        RustAs(carried, cover ? LeftOf(weapon) : 0.0f);
+        uint8_t* const copies[] = {Scope::ShowTheirs(cover ? gun : nullptr, back, false), Scope::ShowTheirs(cover && back > 0.0f ? gun : nullptr, back, true)};
+        const float left = cover ? LeftOf(weapon) : 0.0f;
+        RustAs(copies[0], left, false);
+        RustAs(copies[1], left, true);
         float shut[16], now[16];
-        if (carried == nullptr || !Scope::SpaceOf(gun, false, shut) || !Scope::SpaceOf(gun, true, now)) {
+        if (copies[0] == nullptr || !Scope::SpaceOf(gun, false, shut) || !Scope::SpaceOf(gun, true, now)) {
             return false;
         }
         const bool there = part != 0 && (back > 0.0f || !std::equal(shut, shut + 16, now, [](float a, float b) { return std::fabs(a - b) < 1e-3f; }));
         if (part != 0) {
             ShowPart(gun, part, !there);
         }
-        for (const uint32_t one : {Scope::kTheirDot, Scope::kTheirScope}) {
-            ShowPart(carried, one, one == part, true);
-        }
-        Attachment::DrawAs(gun, carried);
-        if (!there) {
-            Attachment::SetVisible(carried, false);
+        const bool fast = copies[1] != nullptr && Scope::LastLens().radius > 0.0f;
+        for (uint8_t* copy : copies) {
+            if (copy == nullptr) {
+                continue;
+            }
+            for (const uint32_t one : {Scope::kTheirDot, Scope::kTheirScope}) {
+                ShowPart(copy, one, one == part, true);
+            }
+            if (there && copy == copies[fast]) {
+                Attachment::DrawAs(gun, copy);
+            } else {
+                Attachment::SetVisible(copy, false);
+            }
         }
         return true;
     }
@@ -357,7 +371,7 @@ namespace {
         if (players) {
             // Off before its gun is gone; the next frame puts it on the gun that is then in hand.
             TakeOff();
-            Scope::ShowTheirs(nullptr);
+            CarryTheirs(nullptr, nullptr, 0);
         }
         uint8_t* pickup = g_originalDrop(inventory, unused, weapon, flag);
         if (pickup != nullptr && saved != Fitting{}) {
@@ -471,6 +485,8 @@ void NightVision::Scope::ShowControl(const Turning& worked) { ShowSwitches(g_mou
 NightVision::Screen::Lens NightVision::Scope::Lens() { return LastLens(); }
 
 bool NightVision::Scope::NeedsHeat() { return IsSight(FittedNow()) || (FittedNow() == Module::Thermal && LastLens().radius > 0.0f); }
+
+bool NightVision::Scope::Ready() { return g_on && Both() && ::Player() != nullptr && ModelsThere(); }
 
 bool NightVision::Scope::Selecting() { return g_open; }
 

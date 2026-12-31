@@ -103,7 +103,7 @@ While it is fitted, once a frame, as Weapon Customization sets the gun up anew w
 The model has its housing four times, `BODY` and `BODY1` to `BODY3`, each more worn than the last, and one is shown: by how much is left
 of the gun's reliability (`0x0012E9F0`, over its most at `+0x24`, `+0x10`), from three quarters, half and a quarter down. Scratches and
 chips come first, then dents and rust, on steel alone: the castings are aluminium and take a pale bloom instead, and rubber neither. With
-`Thermal sights wear with the gun` off it is always the first. NATO's two clamp onto a Picatinny rail. The AR-16 and the M249 have
+`Sights wear with the gun` off it is always the first. NATO's two clamp onto a Picatinny rail. The AR-16 and the M249 have
 their own, one lower under the holographic sight's window and one higher: there it is `LOW` or `HIGH`. Weapon Customization's window is nearer the eye on the AR-16
 than on any other gun, so there the sight goes 25 mm farther on, which leaves it 19 cm from the eye. The others get `RAIL`, which brings a rail along, where Weapon Customization's red dot had its own.
 All are there in the same states, and `FootOn` in `src/scope_rules.h` says which is for what gun. The engine hides and
@@ -192,6 +192,10 @@ call for it, so `ShowPart` takes the name away for as long as that lasts; Weapon
 Its scope stands at the very front of that rail, which left a module ahead of it in the air. So the scope is 60 mm farther back, four of the
 rail's slots (`Foot::back`), with a module or without: it is the copy on the cover that is seen, shut or open, and `AimingOverhaul.ScopeOcularY` says where, on which Aiming Overhaul puts
 the eye as far behind it as ever. `WeaponCustomization.ScopeOcularY` keeps the scope's own place, where it is until the copy has loaded. Aiming Overhaul's iron sights need nothing.
+
+A jam throws the cover open too, by 65 degrees within its first 70 ms and all the way after that, while the sights take a few frames to go down; and with the gun
+jammed he may aim again, the cover ajar by 4 to 14 degrees. Aiming Overhaul draws the scope's picture where the scope is with the cover shut, so the picture hung
+in the air beside it. For as long as there is a picture (`LastLens`), a second copy that is fast to the gun is drawn and not the cover's.
 
 ## Tests
 
