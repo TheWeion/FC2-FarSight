@@ -54,7 +54,7 @@ namespace {
         Levels levels;
         std::vector<Body> dead;
         std::vector<Spot> spots;
-        std::vector<Emitter> smokes, waters, bloods;
+        std::vector<Emitter> smokes, waters, bloods, thrown;
     };
     std::mutex g_mutex; // over g_world alone
     World g_world;
@@ -221,6 +221,53 @@ namespace {
         "vehicles.boats.side_watersmash", "bullet_impact.bullet_impact.b_imp_water", "grenade_impact.grenade_impact.gre_imp_water",
         "misc_animation.swim.out_hand_mvt", "misc_animation.swim.out_hand_stand", "misc_animation.swim.out_chest_mvt",
         "misc_animation.swim.out_diving", "misc_animation.swim.in_diving", "destructibility.objects.waterpump_explo_loop"});
+    // Dust, shards and splashes that a round, a blast or a blade throws up. Those of water are above too, for what of them shines.
+    constexpr auto kThrown = Named({
+        "bullet_impact.bullet_impact.b_imp_bulletproof_glass", "bullet_impact.bullet_impact.b_imp_bush",
+        "bullet_impact.bullet_impact.b_imp_carpet", "bullet_impact.bullet_impact.b_imp_concrete",
+        "bullet_impact.bullet_impact.b_imp_electronic_stuff", "bullet_impact.bullet_impact.b_imp_fruit",
+        "bullet_impact.bullet_impact.b_imp_glass", "bullet_impact.bullet_impact.b_imp_grass",
+        "bullet_impact.bullet_impact.b_imp_ground_hard", "bullet_impact.bullet_impact.b_imp_leather",
+        "bullet_impact.bullet_impact.b_imp_metal", "bullet_impact.bullet_impact.b_imp_mud", "bullet_impact.bullet_impact.b_imp_peeble",
+        "bullet_impact.bullet_impact.b_imp_plastic", "bullet_impact.bullet_impact.b_imp_plastic_sheet",
+        "bullet_impact.bullet_impact.b_imp_sand", "bullet_impact.bullet_impact.b_imp_straw", "bullet_impact.bullet_impact.b_imp_tile",
+        "bullet_impact.bullet_impact.b_imp_vegetation", "bullet_impact.bullet_impact.b_imp_water",
+        "bullet_impact.bullet_impact.b_imp_wood_hard", "bullet_impact.bullet_impact.b_imp_wood_light",
+        "grenade_impact.grenade_impact.gre_imp_carpet", "grenade_impact.grenade_impact.gre_imp_grass",
+        "grenade_impact.grenade_impact.gre_imp_ground_hard", "grenade_impact.grenade_impact.gre_imp_mud",
+        "grenade_impact.grenade_impact.gre_imp_peeble", "grenade_impact.grenade_impact.gre_imp_sand",
+        "grenade_impact.grenade_impact.gre_imp_straw", "grenade_impact.grenade_impact.gre_imp_water",
+        "grenade_impact.grenade_impact.gre_imp_wood", "bombshell_impact.bombshell_impact.bs_peeble",
+        "machete_impact.bounce.bo_imp_carpet", "machete_impact.bounce.bo_imp_concrete", "machete_impact.bounce.bo_imp_electronic_stuff",
+        "machete_impact.bounce.bo_imp_glass", "machete_impact.bounce.bo_imp_metal", "machete_impact.bounce.bo_imp_peeble",
+        "machete_impact.bounce.bo_imp_plastic", "machete_impact.bounce.bo_imp_tile", "machete_impact.bounce.bo_imp_wood_hard",
+        "machete_impact.slash.m_imp_bush", "machete_impact.slash.m_imp_carpet", "machete_impact.slash.m_imp_concrete",
+        "machete_impact.slash.m_imp_default", "machete_impact.slash.m_imp_electronic_stuff", "machete_impact.slash.m_imp_fruit",
+        "machete_impact.slash.m_imp_glass", "machete_impact.slash.m_imp_grass", "machete_impact.slash.m_imp_ground_hard",
+        "machete_impact.slash.m_imp_leather", "machete_impact.slash.m_imp_metal", "machete_impact.slash.m_imp_mud",
+        "machete_impact.slash.m_imp_peeble", "machete_impact.slash.m_imp_plastic", "machete_impact.slash.m_imp_sand",
+        "machete_impact.slash.m_imp_straw", "machete_impact.slash.m_imp_tile", "machete_impact.slash.m_imp_vegetation",
+        "machete_impact.slash.m_imp_water", "machete_impact.slash.m_imp_wood_hard", "destructibility.objects.bottle",
+        "destructibility.objects.bottle_coca", "destructibility.objects.bottle_liquid", "destructibility.objects.bottle_liquid_brown",
+        "destructibility.objects.bottle_liquid_trans", "destructibility.objects.cardboard_box",
+        "destructibility.objects.electronic_stuff_big", "destructibility.objects.electronic_stuff_little",
+        "destructibility.objects.electronic_stuff_med", "destructibility.objects.garbage_explo", "destructibility.objects.grains",
+        "destructibility.objects.junction_box", "destructibility.objects.kiln_explo", "destructibility.objects.lightbulb_on",
+        "destructibility.objects.mango_explo", "destructibility.objects.nitrous_valve_cut",
+        "destructibility.objects.nitrous_valve_cut_short", "destructibility.objects.paper_box", "destructibility.objects.plant_pot",
+        "destructibility.objects.platewood", "destructibility.objects.potery_bowl_explo", "destructibility.objects.potery_explo",
+        "destructibility.objects.sheet_paper_pieces", "destructibility.objects.sorghumbasket", "destructibility.objects.straw_roof",
+        "destructibility.objects.wall_pieces", "destructibility.objects.wall_pieces_low", "destructibility.objects.waterpump_filets",
+        "destructibility.smash.fridge_smash", "destructibility.smash.large_window", "destructibility.smash.large_window_borders",
+        "destructibility.smash.little_window", "destructibility.wood.barrier_heavy", "destructibility.wood.barrier_light",
+        "destructibility.wood.buddy_table", "destructibility.wood.cover_wall", "destructibility.wood.cover_wall_up",
+        "destructibility.wood.jungle_hut_3pieces_a", "destructibility.wood.jungle_hut_3pieces_b", "destructibility.wood.pallet_explo",
+        "destructibility.wood.savanah_hut_3pieces_a", "destructibility.wood.shanty_explosion", "destructibility.wood.table_round",
+        "destructibility.wood.watchtowerfence", "destructibility.wood.watchtowermarche", "destructibility.wood.watchtowerpallier",
+        "destructibility.wood.watchtowerplancher", "destructibility.wood.wood_box", "destructibility.wood.wood_chair",
+        "destructibility.wood.wood_door_a", "destructibility.wood.wood_door_b", "destructibility.wood.wood_door_blue_a",
+        "destructibility.wood.wood_fishing_door_a", "destructibility.wood.wood_fishing_door_b", "destructibility.wood.wood_large_window",
+        "destructibility.wood.wood_shutter_blue_a", "destructibility.wood.wood_shutter_red_a", "destructibility.wood.wood_small_window"});
     // Out of a wound, as the player tends his own or a round or a blade makes one.
     constexpr auto kBloods = Named({"healing_effects.heal.large_blood", "healing_effects.heal.medium_blood", "healing_effects.heal.blood_ribs",
                                     "misc_animation.scripted_event.large_blood_jack_greet", "bullet_impact.bullet_impact.b_imp_flesh",
@@ -661,8 +708,8 @@ namespace {
     constexpr size_t kMostDraws = 6000;
 
     World g_seen; // the render thread's copy
-    // What a particle is. Of the last three only how much they cover is known, and what that means is laid over at the pass's end.
-    enum class Cloud : uint8_t { None, Flame, Water, Smoke, Blood };
+    // What a particle is. Of the last four only how much they cover is known, and what that means is laid over at the pass's end.
+    enum class Cloud : uint8_t { None, Flame, Water, Smoke, Blood, Thrown };
     // A view's heat, and what it is drawn with that has the view's shape.
     struct Canvas {
         D3DSURFACE_DESC shape = {};
@@ -736,6 +783,7 @@ namespace {
     constexpr uint64_t kAdditive = Bit(32) | Bit(35), kDistortion = Bit(40); // a particle's
     // How much warmer smoke makes what is seen through it, where it is thickest. Our own: it is soot in hot gas, thin to a long wave.
     constexpr float kSmokeAdds = 0.42f;
+    constexpr float kThrownAdds = 0.25f; // our own guess too: warmed by the blow, and seen in life
     constexpr float kBlood = 1.0f; // from within the body, so warmer than skin; heat_view_ps.hlsl has it too
     // shortcut: a frame's flames past these are left out, as so many are white hot already; raise it if a big fire looks thin.
     constexpr int kMostGlows = 128;
@@ -762,7 +810,7 @@ namespace {
     FCSE::Relocation<uint8_t*> g_emitters{FCSE::Uplay(0x00F974F8)};
     FCSE::Relocation<uint32_t*> g_pass{FCSE::Uplay(0x016090EC)};
     constexpr ptrdiff_t kEmitterTable = 0x0C, kNumbers = 0x04, kTurns = 0x0C, kMaterials = 0x04, kMaterialProvider = 0x10;
-    std::vector<const uint8_t*> g_smokes, g_waters, g_bloods; // that, of this frame's
+    std::vector<const uint8_t*> g_smokes, g_waters, g_bloods, g_thrown; // that, of this frame's
     // Whether they are an earlier frame's. Between two frames emitters come and go, and one has the memory of another.
     bool g_emittersOld = true;
 
@@ -904,7 +952,7 @@ namespace {
         return providers;
     }
 
-    // What a particle is. Dust is no warmer than the ground it is of, and left out; so is water that shines.
+    // What a particle is. Dust that no blow threw up is no warmer than the ground it is of, and left out; so is water that shines.
     Cloud CloudOf(IDirect3DDevice9* device, bool adds) {
         const auto given = [](const std::vector<const uint8_t*>& ones) {
             return std::find_first_of(g_providers, g_providers + g_providerCount, ones.begin(), ones.end()) != g_providers + g_providerCount;
@@ -914,6 +962,7 @@ namespace {
             return water ? Cloud::None : Cloud::Flame;
         }
         return State(device, D3DRS_DESTBLEND) != D3DBLEND_INVSRCALPHA ? Cloud::None
+               : given(g_thrown)                                      ? Cloud::Thrown
                : water                                                ? Cloud::Water
                : given(g_smokes)                                      ? Cloud::Smoke
                : given(g_bloods)                                      ? Cloud::Blood
@@ -1039,10 +1088,11 @@ namespace {
             }
             canvas.changed = true;
             canvas.covered = covers ? cloud : canvas.covered;
-            static bool said[5] = {};
+            static bool said[6] = {};
             Once(said[static_cast<int>(cloud)], cloud == Cloud::Water   ? "heat: the first falling water is drawn"
                                                 : cloud == Cloud::Blood ? "heat: the first blood is drawn"
                                                 : cloud == Cloud::Smoke ? "heat: the first smoke is drawn"
+                                                : cloud == Cloud::Thrown ? "heat: the first dust or splash of a hit is drawn"
                                                                         : "heat: the first flame or flash is drawn");
         }
         for (DWORD i = 0; i < 4; i++) {
@@ -1125,6 +1175,7 @@ namespace {
                     g_smokes = ProvidersOf(g_seen.smokes);
                     g_waters = ProvidersOf(g_seen.waters);
                     g_bloods = ProvidersOf(g_seen.bloods);
+                    g_thrown = ProvidersOf(g_seen.thrown);
                 }
                 const Cloud cloud = CloudOf(device, (permutation & kAdditive) != 0);
                 Canvas* canvas = cloud != Cloud::None ? CanvasOf(WorldDepth(device)) : nullptr;
@@ -1136,7 +1187,8 @@ namespace {
                     if (free != std::end(said) && *free == 0) {
                         *free = permutation;
                         FCSE::Logf("heat: %s by shader %08X%08X, %u triangles, blended %u to %u",
-                                   cloud == Cloud::Smoke ? "smoke" : cloud == Cloud::Blood ? "blood" : cloud == Cloud::Water ? "falling water" : "a flame",
+                                   cloud == Cloud::Smoke ? "smoke" : cloud == Cloud::Blood ? "blood" : cloud == Cloud::Water ? "falling water" :
+                                   cloud == Cloud::Thrown ? "a hit's dust or splash" : "a flame",
                                    static_cast<unsigned>(permutation >> 32), static_cast<unsigned>(permutation), static_cast<unsigned>(count),
                                    static_cast<unsigned>(State(device, D3DRS_SRCBLEND)), static_cast<unsigned>(State(device, D3DRS_DESTBLEND)));
                     }
@@ -1743,12 +1795,12 @@ namespace {
                    static_cast<unsigned>(g_seen.spots.size()));
     }
 
-    // Lays the water's level, or blood's, over the heat as far as it covers that, or adds the smoke's own to what is seen through it, and
-    // marks it as uncovered again.
+    // Lays the water's level, or blood's, over the heat as far as it covers that, or adds the smoke's or dust's own to what is seen
+    // through it, and marks it as uncovered again.
     void Cover(IDirect3DDevice9* device, const Canvas& canvas, Cloud cloud) {
-        const bool smoke = cloud == Cloud::Smoke;
+        const float adds = cloud == Cloud::Smoke ? kSmokeAdds : cloud == Cloud::Thrown ? kThrownAdds : 0.0f;
         const std::pair<D3DRENDERSTATETYPE, DWORD> states[] = {
-            {D3DRS_ALPHABLENDENABLE, TRUE}, {D3DRS_BLENDOP, D3DBLENDOP_ADD}, {D3DRS_SRCBLEND, D3DBLEND_INVDESTALPHA}, {D3DRS_DESTBLEND, smoke ? D3DBLEND_ONE : D3DBLEND_DESTALPHA},
+            {D3DRS_ALPHABLENDENABLE, TRUE}, {D3DRS_BLENDOP, D3DBLENDOP_ADD}, {D3DRS_SRCBLEND, D3DBLEND_INVDESTALPHA}, {D3DRS_DESTBLEND, adds > 0.0f ? D3DBLEND_ONE : D3DBLEND_DESTALPHA},
             {D3DRS_SEPARATEALPHABLENDENABLE, TRUE}, {D3DRS_BLENDOPALPHA, D3DBLENDOP_ADD}, {D3DRS_SRCBLENDALPHA, D3DBLEND_ONE}, {D3DRS_DESTBLENDALPHA, D3DBLEND_ZERO},
             {D3DRS_COLORWRITEENABLE, 0xF}};
         for (const auto& [name, value] : states) {
@@ -1756,8 +1808,8 @@ namespace {
         }
         SetWhole(device, canvas);
         const bool blood = cloud == Cloud::Blood;
-        DrawQuad(device, canvas, D3DCMP_ALWAYS, smoke ? kSmokeAdds : blood ? kBlood : g_seen.levels.water, 0.0f,
-                 smoke ? 0.4f * kSmokeAdds : blood ? kBlood - g_seen.levels.ground : 0.0f);
+        DrawQuad(device, canvas, D3DCMP_ALWAYS, adds > 0.0f ? adds : blood ? kBlood : g_seen.levels.water, 0.0f,
+                 adds > 0.0f ? 0.4f * adds : blood ? kBlood - g_seen.levels.ground : 0.0f);
     }
 
     // Draws the heat of what was kept, over a new sky and ground when `whole`, and falling water or smoke over that. All of the device's state is as it was after.
@@ -1911,6 +1963,7 @@ void NightVision::Heat::Want(bool on) {
             world.smokes = EmittersOf(resources, kSmokes);
             world.waters = EmittersOf(resources, kWaters);
             world.bloods = EmittersOf(resources, kBloods);
+            world.thrown = EmittersOf(resources, kThrown);
         }
         for (const Life& life : g_lives) {
             if (life.dead >= 0.0f) {

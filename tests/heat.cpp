@@ -216,7 +216,7 @@ namespace {
     void __fastcall FakeActivate(uint8_t*) {}
     void __fastcall FakeLock(uint8_t*) {}
     void __fastcall FakeSmoke(uint8_t* effects, void*, int32_t which) { Field<int32_t>(effects, 0x118) = which; }
-    // An engine's smoke, a fall's spray, a wound's blood, dust and fire, each system with two emitters of which the second draws, and from their
+    // An engine's smoke, a fall's spray, a wound's blood, a road's dust, fire, and what a round throws up of ground and of water, each system with two emitters of which the second draws, and from their
     // numbers what they give a draw in the engine's second pass.
     constexpr uint32_t kPass = 1;
     struct System {
@@ -224,8 +224,9 @@ namespace {
         uint32_t numbers[2][2]; // each with whose turn it is
         const uint8_t*& Material() { return Field<const uint8_t*>(materials, 4 + 4 * kPass); }
     };
-    System g_systems[5];
+    System g_systems[7];
     System &g_engineSmoke = g_systems[0], &g_fallSpray = g_systems[1], &g_woundBlood = g_systems[2], &g_roadDust = g_systems[3], &g_woodFire = g_systems[4];
+    System &g_shotDust = g_systems[5], &g_shotSplash = g_systems[6];
     constexpr uint32_t kDustNumber = 4;
     const uint8_t* g_table[8];
     const uint32_t g_turns[8] = {2, 2, 2, 2, 2, 2, 2, 2};
@@ -257,6 +258,8 @@ namespace {
         return *path == FCSE::Crc32("vehicles.motors.wrangler_smoke")                  ? g_engineSmoke.resource
                : *path == FCSE::Crc32("environment.waterfall_gen.waterfall_crash_mid") ? g_fallSpray.resource
                : *path == FCSE::Crc32("healing_effects.heal.large_blood")              ? g_woundBlood.resource
+               : *path == FCSE::Crc32("bullet_impact.bullet_impact.b_imp_ground_hard") ? g_shotDust.resource
+               : *path == FCSE::Crc32("bullet_impact.bullet_impact.b_imp_water")       ? g_shotSplash.resource
                                                                                        : nullptr;
     }
     int g_freed = 0;
@@ -799,6 +802,12 @@ namespace {
                 Box(57, FromEye(x, 12.0f, 4.0f), {-0.5f, 0.0f, -0.6f}, {0.5f, 0.001f, 0.6f}, {0.1f, 0.1f, 0.1f, 0.5f}, g_flat);
             }
             Box(57, FromEye(2.6f, 5.0f, -1.3f), {-0.3f, 0.0f, -0.2f}, {0.3f, 0.001f, 0.2f}, {0.1f, 0.1f, 0.1f, 0.9f}, g_flat);
+            // What a round throws up, of the ground before the sky, and of the river before the river.
+            g_emitting = &g_shotDust;
+            Box(57, FromEye(-2.35f, 12.0f, 4.0f), {-0.2f, 0.0f, -0.6f}, {0.2f, 0.001f, 0.6f}, {0.1f, 0.1f, 0.1f, 0.9f}, g_flat);
+            g_emitting = &g_shotSplash;
+            Box(57, FromEye(-4.6f, 14.0f, -1.0f), {-0.15f, 0.0f, -0.15f}, {0.15f, 0.001f, 0.15f}, {0.9f, 0.9f, 0.9f, 0.9f}, g_flat);
+            Box(57 | Bit(32), FromEye(2.1f, 12.0f, 4.0f), {-0.2f, 0.0f, -0.6f}, {0.2f, 0.001f, 0.6f}, {0.3f, 0.3f, 0.3f, 1}, g_flat);
             // Blood out of his chest, before the ground too; and a syringe before him, see-through and so drawn as late, and a pane that is no such thing.
             g_emitting = &g_woundBlood;
             Box(57, Beside(g_alive, 0.42f, -0.5f, 0.95f), {-0.12f, 0.0f, -0.05f}, {0.12f, 0.001f, 0.05f}, {0.3f, 0.0f, 0.0f, 0.9f}, g_flat);
@@ -1102,6 +1111,9 @@ namespace {
         // Its boxes have two faces, each of which lets half through.
         Expect("a box the engine draws past its queue", picture.At(FromEye(1.0f, 12.0f, 4.0f)), 0.0f, 0.12f);
         Expect("a splash that shines", picture.At(FromEye(1.6f, 12.0f, 4.0f)), 0.0f, 0.12f);
+        Expect("dust of a shot before the sky", picture.At(FromEye(-2.35f, 12.0f, 4.0f)), 0.2f, 0.35f);
+        Expect("a shot's splash before the river", picture.At(FromEye(-4.6f, 14.0f, -1.0f)), 0.45f, 0.62f);
+        Expect("and what of it shines", picture.At(FromEye(2.1f, 12.0f, 4.0f)), 0.0f, 0.12f);
         Expect("smoke before the sky", picture.At(FromEye(-3.2f, 12.0f, 4.0f)), 0.33f, 0.45f);
         Expect("a box without colour", picture.At(FromEye(-1.8f, 12.0f, 4.0f)), 0.0f, 0.12f);
         Expect("a box not drawn as puffs are", picture.At(FromEye(-1.2f, 12.0f, 4.0f)), 0.0f, 0.12f);
@@ -1348,6 +1360,8 @@ int main(int argc, char** argv) {
     PutSystem(g_woundBlood, 6);
     PutSystem(g_roadDust, kDustNumber);
     PutSystem(g_woodFire, 7);
+    PutSystem(g_shotDust, 1);
+    PutSystem(g_shotSplash, 2);
     *At<const void**>(0xF974F8 + 0x0C) = &g_tableHeld;
     *At<uint32_t*>(0x1608104) = kEmitter;
     *At<uint32_t*>(0x16090EC) = kPass;
