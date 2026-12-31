@@ -70,9 +70,9 @@ The draw is found through `IDirect3DDevice9`'s slot 83, hooked at the first fram
 finished frame's, for the game thread.
 
 The glass is drawn in the gun's pass, before the picture is finished. The reticle comes later, in Aiming Overhaul's
-own `EndScene` hook at the finished frame. Of two hooks the later installed runs first, so **NightVision has to load
+own `EndScene` hook at the finished frame. Of two hooks the later installed runs first, so **FarSight has to load
 after Aiming Overhaul** for the reticle to go over the module's picture. FCSE loads what is in `plugins\` itself before
-its folders, and folders in the order the system lists them: ship the plugin as `plugins\nightvision\NightVision.dll`.
+its folders, and folders in the order the system lists them: ship the plugin as `plugins\farsight\FarSight.dll`.
 
 With "Scope in the glass" off in Aiming Overhaul there is no glass, and a module shows nothing.
 

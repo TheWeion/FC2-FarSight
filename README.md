@@ -1,6 +1,6 @@
-![Far Cry 2 Night Vision](media/header.png)
+![FarSight: night vision and thermal optics for Far Cry 2](media/header.png)
 
-# FC2 Night Vision
+# FarSight
 
 An [FCSE](https://github.com/jbebe/farcry-sdk/tree/main/tools/FCSE) plugin for Far Cry 2 v1.03: night vision and thermal goggles to buy from the arms dealer, wear, drop and pick up, and modules and sights that put the same picture on a rifle. For single player.
 
@@ -54,15 +54,15 @@ Pictures of each are in [media/models](media/models).
 
 They count while playing, not in the pause menu, the main menu, a message or the shop's computer.
 
-Under `[Night Vision]` in `bin\fcse.ini` and on FCSE's Mod Configuration Menu: the six keys (Shift is always Shift), `Enemies notice night vision`, `Sound effects`, `Sights wear with the gun`, and `Debug: unlock everything`, which lends every goggle and, with the scope modules installed, every sight and module and the Weapon Customization optics they go on. Switch it off and what was lent goes back.
+Under `[FarSight]` in `bin\fcse.ini` and on FCSE's Mod Configuration Menu: the six keys (Shift is always Shift), `Enemies notice night vision`, `Sound effects`, `Sights wear with the gun`, and `Debug: unlock everything`, which lends every goggle and, with the scope modules installed, every sight and module and the Weapon Customization optics they go on. Switch it off and what was lent goes back.
 
 ## Installing
 
 1. Install [FCSE](https://github.com/jbebe/farcry-sdk/tree/main/tools/FCSE) 1.5.0 or later.
-2. Add `FC2-NightVision-<version>.zip` to JackAll. With Aiming Overhaul and Weapon Customization installed, add `FC2-NightVision-Scope-Modules-<version>.zip` too. Deploy.
+2. Add `FC2-FarSight-<version>.zip` to JackAll. With Aiming Overhaul and Weapon Customization installed, add `FC2-FarSight-Scope-Modules-<version>.zip` too. Deploy.
 3. Start the game with `FCSE.exe`.
 
-The plugin has to stay in `bin\plugins\nightvision\`, so that it loads after Aiming Overhaul. The game must run in DirectX 9: look for `Platform="d3d9"` in `Documents\My Games\Far Cry 2\GamerProfile.xml`.
+The plugin has to stay in `bin\plugins\farsight\`, so that it loads after Aiming Overhaul. The game must run in DirectX 9: look for `Platform="d3d9"` in `Documents\My Games\Far Cry 2\GamerProfile.xml`.
 
 ## Building
 

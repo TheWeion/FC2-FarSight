@@ -1,7 +1,7 @@
 {
-  "name": "fc2-night-vision",
+  "name": "fc2-farsight",
   "private": true,
-  "description": "Release and commit-message tooling for FC2 Night Vision. The plugin itself contains no Node.js code.",
+  "description": "Release and commit-message tooling for FarSight. The plugin itself contains no Node.js code.",
   "//": "conventional-commits-filter is listed only to settle a peer dependency on which commitlint and semantic-release disagree; nothing here uses it directly.",
   "devDependencies": {
     "@commitlint/cli": "^21.2.3",

@@ -1,4 +1,4 @@
-// FC2 Night Vision - night vision and thermal goggles, and modules for scopes. See README.md.
+// FarSight - night vision and thermal goggles, and modules for scopes. See README.md.
 #include "arm.h"
 #include "controls.h"
 #include "crate.h"
@@ -178,12 +178,12 @@ namespace {
 extern "C" __declspec(dllexport) bool FCSE_Load(const FCSE_PluginAPI* api) {
     if (api == nullptr || api->apiVersion != FCSE_API_VERSION) {
         if (api != nullptr) {
-            api->Log("FC2 Night Vision was built against a different FCSE plugin API, not loading");
+            api->Log("FarSight was built against a different FCSE plugin API, not loading");
         }
         return false;
     }
     if (!FCSE::Bind(api) || !g_update || !g_unloadWorld) {
-        api->Log("FC2 Night Vision does not know this build of the game, not loading");
+        api->Log("FarSight does not know this build of the game, not loading");
         return false;
     }
     if (!Hook(g_unloadWorld, &UnloadWorldDetour, &g_originalUnloadWorld)) {
@@ -215,7 +215,7 @@ extern "C" __declspec(dllexport) bool FCSE_Load(const FCSE_PluginAPI* api) {
         {"Sights wear with the gun", FCSE_CHECKBOX(true), &OnWear, nullptr, nullptr, 0, 0, 0, nullptr, 0, 0},
         {"Debug: unlock everything", FCSE_CHECKBOX(false), &OnUnlock, nullptr, nullptr, 0, 0, 0, nullptr, 0, 0},
     };
-    api->RegisterSettings("Night Vision", settings, std::size(settings));
+    api->RegisterSettings("FarSight", settings, std::size(settings));
 
     // Last, so nothing starts before the settings are in.
     if (!Hook(g_update, &UpdateDetour, &g_originalUpdate)) {
