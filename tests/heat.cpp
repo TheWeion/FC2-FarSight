@@ -584,6 +584,8 @@ namespace {
         }
     }
 
+    float g_dimmed = 1.0f; // of what is solid, its colour's share that the night leaves
+
     // One draw as the engine makes it: its permutation, its parameters, then the draw. A box from corner to corner,
     // about a place which the world matrix gives in two parts.
     void Box(uint64_t permutation, const Vec& place, const Vec& least, const Vec& most, D3DCOLORVALUE colour, IDirect3DPixelShader9* pixel,
@@ -611,6 +613,9 @@ namespace {
         g_device->SetVertexShaderConstantF(200, bones[0], 4);
         const BOOL grown = TRUE;
         g_device->SetVertexShaderConstantB(3, &grown, 1);
+        if (colour.a == 1.0f) {
+            colour.r *= g_dimmed, colour.g *= g_dimmed, colour.b *= g_dimmed;
+        }
         g_device->SetPixelShaderConstantF(0, &colour.r, 1);
         g_device->SetVertexShader(skinned ? g_skinnedShader : g_rigid);
         g_device->SetPixelShader(pixel);
@@ -1095,6 +1100,22 @@ namespace {
         Frame(main, reflection, scope, late);
         Frame(main, reflection, scope, late);
         const Picture picture = Read(file);
+        if (format == D3DFMT_A16B16G16R16F) {
+            // A flashlight adds light and no heat: a man and the wall, away from the sky, look alike in the dark and lit.
+            g_dimmed = 0.01f;
+            Frame(main, reflection, scope, late);
+            const Picture dark = Read(nullptr);
+            g_dimmed = 1.0f;
+            float most = 0.0f;
+            for (float up = 0.1f; up < 1.35f; up += 0.02f) {
+                for (float x = -0.24f; x < 0.2f; x += 0.02f) {
+                    most = (std::max)({most, std::abs(dark.At(Beside(g_alive, x, 0, up)) - picture.At(Beside(g_alive, x, 0, up))),
+                                       std::abs(dark.At(FromEye(1.5f + 2 * x, 7.0f, up - 1.5f)) - picture.At(FromEye(1.5f + 2 * x, 7.0f, up - 1.5f)))});
+                }
+            }
+            Expect("what a flashlight changes", most, 0.0f, 0.015f);
+            Frame(main, reflection, scope, late);
+        }
         Expect("sky", picture.At(FromEye(-1.0f, 10.0f, 4.0f)), 0.0f, 0.12f);
         Expect("the very corner", picture.red[0] / 255.0f, 0.0f, 0.12f);
         Expect("ground at noon", picture.At(FromEye(-1.2f, 6.0f, -1.6f)), 0.28f, 0.52f);

@@ -1404,7 +1404,9 @@ namespace {
     // `over` is how much warmer than the ground; `hot` marks the gun whose barrel is.
     void SetHeat(IDirect3DDevice9* device, const Canvas& canvas, float level, float relief, float over = 0.0f, bool hot = false) {
         const float width = static_cast<float>(canvas.shape.Width), height = static_cast<float>(canvas.shape.Height);
-        const float constants[2][4] = {{1.0f / width, 1.0f / height, height / 90.0f, 0.0f}, {level, relief, over, hot ? 1.0f : 0.0f}};
+        // What keeps the dark from being all noise, and a flashlight in it from adding any: next to nothing where the picture has the depth.
+        const float damping = canvas.shape.Format == D3DFMT_A16B16G16R16F ? 0.0002f : 0.004f;
+        const float constants[2][4] = {{1.0f / width, 1.0f / height, height / 90.0f, damping}, {level, relief, over, hot ? 1.0f : 0.0f}};
         device->SetPixelShader(g_heatShader);
         device->SetPixelShaderConstantF(0, constants[0], 2);
     }
