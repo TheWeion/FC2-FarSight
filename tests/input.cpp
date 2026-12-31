@@ -58,7 +58,9 @@ int main() {
     for (const uint32_t name : {kWheels[0], kWheels[1], kReload, kInspect}) {
         assert(Send(name) == kTaken);
     }
-    assert(Send(FCSE::Crc32("stopshooting")) == FCSE::Crc32("stopshooting"));
+    for (const char* const name : {"stopshooting", "unplant_weapon"}) {
+        assert(Send(FCSE::Crc32(name)) == FCSE::Crc32(name));
+    }
     // The selector is closed once, by a change of weapon the game never sees; closed by itself meanwhile, the game is left alone.
     g_reaching = false;
     g_selecting = true;

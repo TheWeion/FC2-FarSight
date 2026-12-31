@@ -64,7 +64,7 @@ neither the game nor Aiming Overhaul, which turns the same bones in the same pla
   `0x005530F0`, which places what hangs from a bone, is hooked, and the paper is put where the right hand has it. It sags a little.
 
 While the hands are at it nothing else can be done with them. `input.cpp` swallows the signals of firing, sights, reloading,
-changing, throwing, healing, using, sprinting, the watch, looking the gun over, and leaving or changing a seat, `CWeaponState::CanFire` (`0x0012EC50`) says no, and the sights are let go of. The other
+changing, throwing, healing, using, planting a mortar, sprinting, the watch, looking the gun over, and leaving or changing a seat, `CWeaponState::CanFire` (`0x0012EC50`) says no, and the sights are let go of. The other
 way round, a reload, a change of weapon, a throw, a blow, a shot or a syringe is let finish first, for 10 s at most.
 
 Looking the gun over is not waited for but ended. The game's own begins when he has stood idle (the group `IdleCycleBreaker`): it is sent
@@ -77,7 +77,9 @@ While N is down the wheel is the picker's alone. All its signals, `cycleweapon`,
 In a vehicle, as driver, passenger or gunner, the left hand does the same and the right one stays on the wheel or the gun. But a button or
 knob on his right is worked by the right hand there, with the left one back on its grip (`ArmPose::ToRight`): the right arm is posed as a
 left one in a mirror, which its bones allow, as each is its counterpart's image but for the third axis. The map hangs
-from the view there, not from a hand. Getting in, out and across is let finish first. With another gadget out, such as the phone, the
+from the view there, not from a hand. Getting in, out and across is let finish first. A mounted gun on land is the same, told by its map of the
+keys, `using_mounted_weapon`, and so is a mortar while it is planted, told by the group `PlantNoJump`. That one hangs from the right hand, so it is put
+where the game's own pose has that; planting it, loading and firing are let finish first, and letting go of it is never held back. With another gadget out, such as the phone, the
 arms stay with the game and the goggles move by themselves.
 
 ## When the keys count

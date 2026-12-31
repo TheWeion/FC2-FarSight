@@ -33,12 +33,12 @@ namespace {
     // All that the wheel is bound to, by the game and by the mods: weapons, the notebook, a free camera, a conversation.
     constexpr uint32_t kWheels[] = {FCSE::Crc32("cycleweapon"), FCSE::Crc32("notebook_wheel"), FCSE::Crc32("camera_acceleration"),
                                     FCSE::Crc32("ds_wheel")};
-    // What takes a hand, or a run. Letting go of a trigger, the sights or a sprint is not among them, so that nothing sticks.
+    // What takes a hand, or a run. Letting go of a trigger, the sights, a mortar or a sprint is not among them, so that nothing sticks.
     constexpr uint32_t kHanded[] = {
         kNext, kPrevious, kNumbers[0], kNumbers[1], kNumbers[2], kNumbers[3], kWheels[0], kWheels[1],
         FCSE::Crc32("startshooting"), FCSE::Crc32("startironsight"), FCSE::Crc32("reload"), FCSE::Crc32("change_ammo"),
         FCSE::Crc32("throw_grenade"), FCSE::Crc32("select_next_throw_gadget"), FCSE::Crc32("switch_ied_mode"), FCSE::Crc32("tryuseied"),
-        FCSE::Crc32("plant_weapon"), FCSE::Crc32("unplant_weapon"), FCSE::Crc32("heal"), FCSE::Crc32("use"), FCSE::Crc32("usegadget"),
+        FCSE::Crc32("plant_weapon"), FCSE::Crc32("heal"), FCSE::Crc32("use"), FCSE::Crc32("usegadget"),
         FCSE::Crc32("map"), FCSE::Crc32("toggle_gadget"), FCSE::Crc32("draw_monocular"), FCSE::Crc32("flipside"),
         FCSE::Crc32("toggleicons"), FCSE::Crc32("sprint"), FCSE::Crc32("lock_sprint"), FCSE::Crc32("toggle_watch"),
         FCSE::Crc32("exitvehicle"), FCSE::Crc32("change_seat"), FCSE::Crc32("leave_mounted_weapon"),

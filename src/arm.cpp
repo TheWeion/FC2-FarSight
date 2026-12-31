@@ -65,7 +65,11 @@ namespace {
                                   FCSE::Crc32("::Pawn Weapons/Weapon Mechanics/States/SwitchingWeapon"),
                                   FCSE::Crc32("::Pawn Weapons/Weapon Mechanics/States/GroupThrowingGrenade"),
                                   FCSE::Crc32("::Pawn Weapons/Weapon Mechanics/States/GroupMeleeCharging"),
-                                  FCSE::Crc32("::Pawn Weapons/Weapon Mechanics/States/Attacking")};
+                                  FCSE::Crc32("::Pawn Weapons/Weapon Mechanics/States/Attacking"),
+                                  FCSE::Crc32("::Pawn Weapons/Weapon Mechanics/States/Mounted weapons/Transitions"),
+                                  FCSE::Crc32("::Pawn Weapons/Weapon Mechanics/States/PlantedWeapon/Allow Unplant Weapon")};
+    // The mortar stands on the ground, and the hands are on it as on a gun that is mounted there.
+    constexpr uint32_t kPlanted = FCSE::Crc32("::Pawn Weapons/Weapon Mechanics/States/PlantedWeapon/PlantNoJump");
     // Held in both hands, and hung from the left one: the map, and Inventory Overhaul's notebook.
     constexpr uint32_t kPapers[] = {FCSE::Crc32("map"), FCSE::Crc32("unused1")};
 
@@ -135,6 +139,7 @@ namespace {
     } g_clear;
     // Whether this reach shows: settled as it starts.
     bool g_shown = false;
+    bool g_planted = false; // the same, whether by the mortar
     const uint8_t* g_pawn = nullptr; // whose gun is down meanwhile, only ever compared
     bool g_said = false;
 
@@ -289,7 +294,7 @@ namespace {
         Around(reinterpret_cast<const uint8_t*>(job[5 + job[0] + job[1] + job[2]]), [&] { g_originalPoseJob(context); });
     }
 
-    // The paper stays with the right hand while the left one is away, and the housing he sees with his view.
+    // The paper stays with the right hand while the left one is away, a planted mortar where it stands, and the housing he sees with his view.
     void __fastcall PlaceChildDetour(uint8_t* parent, void* unused, uint8_t* child, const float* matrix) {
         g_originalPlaceChild(parent, unused, child, matrix);
         const uint8_t* skeleton = Field<const uint8_t*>(parent, kParentSkeleton);
@@ -301,6 +306,11 @@ namespace {
         float* placed = &Field<float>(child, kChildMatrix);
         if (!g_turned.empty() && g_motion.reach > 0.0f && g_motion.held == ArmPose::Held::Paper && bone == g_arms[0].hand) {
             ArmPose::Times(g_paper.m, matrix, placed);
+        } else if (g_planted && g_motion.reach > 0.0f && bone >= 0 && bone < g_count && g_limbs[1][static_cast<size_t>(bone)] != Limb::None) {
+            const auto turned = std::find_if(g_turned.begin(), g_turned.end(), [&](const Turned& one) { return one.bone == bone; });
+            if (turned != g_turned.end()) {
+                ArmPose::Times(turned->was.m, matrix, placed);
+            }
         } else if (g_bones != nullptr && bone == g_camera && child == g_cameraBinding) {
             constexpr float kNowhere[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
             g_viewBone = Posed(g_camera);
@@ -321,6 +331,12 @@ namespace {
         return weapon == nullptr || g_wielder(weapon) != g_pawn;
     }
 
+    // Whether what he does is in that group.
+    bool Does(uint8_t* pawn, uint32_t group) {
+        uint8_t* driver = g_belongs ? Field<SkeletonFn*>(pawn, 0)[kDriverSlot](pawn) : nullptr;
+        return driver != nullptr && g_belongs(driver, nullptr, &group);
+    }
+
     // What the right hand has to hold on to; nothing where both hands have better to do, as with a phone.
     std::optional<ArmPose::Held> Holds(uint8_t* pawn) {
         using ArmPose::Held;
@@ -328,7 +344,8 @@ namespace {
         uint8_t* inventory = Player::Data(pawn) + kInventory;
         const uint8_t* gadget = g_gadget ? g_gadget(inventory) : nullptr;
         if (gadget == nullptr) {
-            return foot ? Held::Gun : Held::Wheel;
+            const bool stands = Player::KeysNow() == FCSE::Crc32("using_mounted_weapon") || Does(pawn, kPlanted);
+            return foot && !stands ? Held::Gun : Held::Wheel;
         }
         const bool paper = std::any_of(std::begin(kPapers), std::end(kPapers),
                                        [&](const uint32_t& one) { return g_gadgetOf && g_gadgetOf(inventory, nullptr, &one) == gadget; });
@@ -340,9 +357,8 @@ namespace {
     void EndInspection(uint8_t* pawn) {
         float& left = Field<float>(Player::Data(pawn), kIdleLeft);
         left = left != 0.0f ? Field<float>(Player::Data(pawn), kIdleSeconds) : left;
-        uint8_t* driver = g_signal && g_belongs ? Field<SkeletonFn*>(pawn, 0)[kDriverSlot](pawn) : nullptr;
-        if (driver != nullptr && g_belongs(driver, nullptr, &kInspecting)) {
-            g_signal(driver, nullptr, FCSE::Crc32("abort"));
+        if (g_signal && Does(pawn, kInspecting)) {
+            g_signal(Field<SkeletonFn*>(pawn, 0)[kDriverSlot](pawn), nullptr, FCSE::Crc32("abort"));
         }
     }
 
@@ -391,6 +407,7 @@ void NightVision::Arm::Update(const Controls& controls, const SightControls& sig
         g_shown = held.has_value() && (!atGun || (held == ArmPose::Held::Gun && bone >= 0));
         const std::lock_guard lock(g_mutex);
         g_motion.held = held.value_or(ArmPose::Held::Gun);
+        g_planted = pawn != nullptr && Does(pawn, kPlanted);
     }
     const float shown = g_shown && graphic != nullptr ? reach : 0.0f;
     g_pawn = shown > 0.0f ? pawn : nullptr;
@@ -478,14 +495,8 @@ void NightVision::Arm::Unload() {
 
 bool NightVision::Arm::Busy() {
     uint8_t* pawn = PawnNow();
-    if (pawn == nullptr || !g_belongs) {
-        return false;
-    }
-    if (Player::KeysNow() == FCSE::Crc32("vehicle_transitions")) {
-        return true;
-    }
-    uint8_t* driver = Field<SkeletonFn*>(pawn, 0)[kDriverSlot](pawn);
-    return driver != nullptr && std::any_of(std::begin(kBusy), std::end(kBusy), [&](const uint32_t& group) { return g_belongs(driver, nullptr, &group); });
+    return pawn != nullptr && (Player::KeysNow() == FCSE::Crc32("vehicle_transitions") ||
+                               std::any_of(std::begin(kBusy), std::end(kBusy), [&](uint32_t group) { return Does(pawn, group); }));
 }
 
 bool NightVision::Arm::HasGun() {

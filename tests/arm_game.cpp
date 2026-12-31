@@ -74,6 +74,22 @@ namespace {
         }
         ArmPose::Times(at.m, matrix, &Field<float>(child, kChildMatrix));
     }
+    // What he does: the map of the keys, the groups of his state, and whether he sits in something.
+    uint8_t g_fakeKeys[0x6C], g_fakeTerminalInside[0x140], g_fakeTerminal[8], g_fakeData[0x600];
+    std::vector<uint32_t> g_groups;
+    bool g_sits = false;
+    uint8_t* __cdecl FakeTerminal() { return g_fakeTerminal; }
+    void* __cdecl FakeVehicle(void*) { return g_sits ? g_fakeData : nullptr; }
+    uint8_t* __fastcall FakeGadget(uint8_t*) { return nullptr; }
+    bool __fastcall FakeBelongs(uint8_t*, void*, const uint32_t* group) { return std::find(g_groups.begin(), g_groups.end(), *group) != g_groups.end(); }
+    uint8_t* __fastcall FakeDriver(uint8_t* pawn) { return pawn; }
+    uintptr_t Resolve(FCSE_GameBuild, uint32_t rva) {
+        return rva == 0x831870   ? reinterpret_cast<uintptr_t>(&FakeTerminal)
+               : rva == 0xE7330  ? reinterpret_cast<uintptr_t>(&FakeVehicle)
+               : rva == 0x129E20 ? reinterpret_cast<uintptr_t>(&FakeGadget)
+               : rva == 0x29DBA0 ? reinterpret_cast<uintptr_t>(&FakeBelongs)
+                                 : 0;
+    }
     float Apart(const float* a, const float* b) { return ArmPose::Length(ArmPose::Row(a, 3) - ArmPose::Row(b, 3)); }
 }
 
@@ -138,7 +154,26 @@ int main() {
     Field<const void*>(parent, kParentSkeleton) = parent;
     PlaceChildDetour(parent, nullptr, child, world);
     assert(Apart(placed(), hand) < 1e-4f);
-    g_motion.held = ArmPose::Held::Gun;
+    // A mortar he has planted stands where the game has it, whatever the right hand does; what is on the left arm goes with that.
+    g_motion.held = ArmPose::Held::Wheel;
+    g_motion.control = {0.05f, 0.1f, 0.05f};
+    g_motion.reach = g_motion.across = 1.0f;
+    ArmPose::ToRight(g_motion);
+    Field<const void*>(parent, kParentSkeleton) = g_fakeSkeleton;
+    PoseDetour(g_fakeSkeleton);
+    for (const bool planted : {false, true}) {
+        g_planted = planted;
+        for (const int bone : {kLeftHand, kRightHand}) {
+            Field<int32_t>(child, kChildBone) = bone;
+            PlaceChildDetour(parent, nullptr, child, world);
+            ArmPose::Times((planted && bone == kRightHand ? Animated(bone) : At(bone)).m, world, hand);
+            assert(Apart(placed(), hand) < 1e-4f);
+        }
+    }
+    assert(Apart(At(kRightHand).m, Animated(kRightHand).m) > 0.1f && Apart(At(kLeftHand).m, Animated(kLeftHand).m) < 1e-4f);
+    g_planted = false;
+    g_motion = {ArmPose::Held::Gun, 1.0f};
+    Field<int32_t>(child, kChildBone) = kLeftHand;
     // The housing he sees is where his view is, whatever becomes of the gun, and the hand goes to it there.
     alignas(16) uint8_t camera[0x100] = {}, housing[0x100] = {};
     Field<const void*>(parent, kParentSkeleton) = g_fakeSkeleton;
@@ -268,4 +303,34 @@ int main() {
     PoseDetour(g_fakeSkeleton);
     assert(At(kLeft + 1) == Animated(kLeft + 1));
     std::puts("arm over the game's pose: ok");
+
+    // His right hand stays on what stands by itself: a wheel, a mounted gun in a car or on land, and a mortar once it is planted.
+    FCSE_PluginAPI api = {};
+    api.apiVersion = FCSE_API_VERSION;
+    api.ResolveFrom = &Resolve;
+    api.gameBuild = FCSE_GAME_BUILD_103_UPLAY;
+    api.Log = [](const char* line) { std::puts(line); };
+    api.Hook = [](void*, void*, void**) { return false; };
+    api.FindPattern = [](const char*, uint32_t*) -> uintptr_t { return 0; };
+    assert(FCSE::Bind(&api));
+    Field<void*>(g_fakeTerminal, 4) = g_fakeTerminalInside;
+    Field<void*>(g_fakeTerminalInside, Player::kKeysOnTop) = g_fakeKeys;
+    void* table[0x80 / 4] = {};
+    table[kDriverSlot] = reinterpret_cast<void*>(&FakeDriver);
+    void* man[8] = {table};
+    auto* pawn = reinterpret_cast<uint8_t*>(man);
+    Field<void*>(pawn, Player::kData) = g_fakeData;
+    const auto keys = [](const char* name) { Field<uint32_t>(g_fakeKeys, Player::kKeysName) = FCSE::Crc32(name); };
+    keys("gameplay");
+    assert(Holds(pawn) == ArmPose::Held::Gun);
+    g_sits = true;
+    assert(Holds(pawn) == ArmPose::Held::Wheel);
+    g_sits = false;
+    keys("using_mounted_weapon");
+    assert(Holds(pawn) == ArmPose::Held::Wheel);
+    keys("mortar");
+    assert(Holds(pawn) == ArmPose::Held::Gun);
+    g_groups = {FCSE::Crc32("::Pawn Weapons/Weapon Mechanics/States/PlantedWeapon/PlantNoJump")};
+    assert(Holds(pawn) == ArmPose::Held::Wheel);
+    std::puts("what the right hand holds on to: ok");
 }
