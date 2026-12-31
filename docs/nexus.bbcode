@@ -1,0 +1,102 @@
+[size=6][b]FC2 Night Vision[/b][/size]
+
+Night vision and thermal goggles for Far Cry 2. Buy them from the arms dealer, swing them down over your eyes and see the dark the way each real device shows it, from a grainy Soviet driver's set to goggles that lay heat over night vision.
+
+For Far Cry 2 v1.03, single player only. Requires [url=https://github.com/jbebe/farcry-sdk/tree/main/tools/FCSE]FCSE[/url] 1.5.0 or later, and the game running in DirectX 9.
+
+[size=5][b]Features[/b][/size]
+
+[list]
+[*] [b]Seven goggles,[/b] each with its own model, sounds, picture and way of being put on. The better ones go on sale later in the story.
+[*] [b]Night vision that acts like a tube:[/b] it blooms round lamps, drowns in noise when it is really dark and washes out by day. Your own flashlight dazzles the older ones.
+[*] [b]Real thermal, not a filter:[/b] people, animals, engines, fires and gun barrels show by how warm they are, and walls hide them. Barrels heat up as you fire, and the dead go cold.
+[*] [b]White hot, black hot, red hot and ironbow,[/b] and on the AN/PSQ-20 night vision and thermal at once.
+[*] [b]Hands that do the work:[/b] your hand swings the goggles down, presses the button or turns the knob, on foot, at the wheel or on a mounted gun, in first and third person.
+[*] [b]Soldiers can notice you:[/b] an infrared lamp or the glow on your face gives you away, depending on the pair. Thermals give off nothing. You can turn this off.
+[*] [b]Real items:[/b] what you buy waits in a crate in the armoury, and you can carry several pairs, swap them, drop them and pick them up.
+[/list]
+
+[size=5][b]The goggles[/b][/size]
+
+[code]
+Goggles          Diamonds  Sees
+PNV-57E          10        Night vision, generation 1, with an infrared lamp
+AN/PVS-5         20        Night vision, generation 2
+X200xp           30        Thermal, 160 x 120
+AN/PVS-7D        35        Night vision, generation 3, one tube
+AN/PVS-15        50        Night vision, generation 3, two tubes
+Renegade-320     60        Thermal, 320 x 240
+AN/PSQ-20        90        Night vision, thermal, or both at once
+[/code]
+
+[size=5][b]For your guns (optional file)[/b][/size]
+
+The Scope Modules file needs Aiming Overhaul and Weapon Customization.
+
+[code]
+Fits                     Item                 Diamonds
+A scope                  Night vision module  30
+A scope                  Thermal module       55
+NATO guns                AN/PVS-17B           40   night vision sight
+NATO guns                AN/PAS-23            50   thermal sight
+Warsaw Pact guns         1PN93-1              20   night vision sight
+Warsaw Pact guns         Katran-2             30   thermal sight
+[/code]
+
+The four sights take the place of the Holo Sight, so you need that gun's Holo Sight Kit first. Hold reload to open the selector and press 4 to fit one. They scratch, dent and rust as the gun wears.
+
+[size=5][b]Controls[/b][/size]
+
+[code]
+N                  Goggles down or up
+Hold N             Choose a pair with the mouse wheel; Backspace drops it
+] and [            Goggles: next and previous mode
+Shift + ] and [    Goggles: brighter and darker
+. and ,            Sight or module: next and previous mode
+Shift + . and ,    Sight or module: brighter and darker
+[/code]
+
+You can change the keys in FCSE's Mod Configuration Menu.
+
+[size=5][b]Installing[/b][/size]
+
+[list=1]
+[*] Install [url=https://github.com/jbebe/farcry-sdk/tree/main/tools/FCSE]FCSE[/url] 1.5.0 or later.
+[*] Add the main file to JackAll, below your other mods. If you have Aiming Overhaul and Weapon Customization, add the Scope Modules file too. Deploy.
+[*] Make sure the game runs in DirectX 9: Platform="d3d9" in Documents\My Games\Far Cry 2\GamerProfile.xml.
+[*] Start the game with FCSE.exe.
+[/list]
+
+[size=5][b]Settings[/b][/size]
+
+In FCSE's Mod Configuration Menu, under Night Vision:
+
+[code]
+Setting                            Default
+Six keys                           N ] [ . , Backspace
+Enemies notice night vision        on
+Sound effects                      on
+Thermal sights wear with the gun   on
+Debug: unlock everything           off
+[/code]
+
+The debug setting lends you everything without touching your save.
+
+[size=5][b]Works with[/b][/size]
+
+Inventory Overhaul (see and drop your goggles in the notebook), Sky Overhaul (rain and fog weaken thermal), Bullet Time (the goggles slow down with you), the Flashlight mod, Combat Overhaul, Third Person and Wristwatch. None of them is required.
+
+[size=5][b]Good to know[/b][/size]
+
+[list]
+[*] Saves don't record which pair was on your head or its mode. After loading you wear your best pair, flipped up.
+[*] The sights don't magnify, though some of the real ones do.
+[*] Red hot and ironbow are extras that the real goggles don't have.
+[*] There is no controller button.
+[/list]
+
+[size=5][b]Credits[/b][/size]
+
+Contains code from Far Cry 2 Modding by Bálint Juhász — https://github.com/jbebe/farcry-sdk
+
+The picker's letters are Fira Sans, © Mozilla Foundation and Telefonica S.A., under the SIL Open Font License 1.1. The devices' names belong to their makers, who have no part in this mod.
