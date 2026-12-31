@@ -22,6 +22,9 @@ Only while a thermal picture is wanted:
    Only what the game shows counts: drawn by index, in colour, nearer than the sky and into the scene. And only what an emitter gave: the
    engine sets a shader's parameters once for each draw of its queue, and one of them is of the type of a particle's material
    (`0x01608104`). What it draws past that queue still has the last particle's shader in place, and lay over the sky as flat sheets.
+   All particles share one vertex buffer, each draw from its own offset. What lays the water's level midway restores the device with a state
+   block, and that holds every stream but its offset, in Direct3D and DXVK alike (Wine's keeps it, so the test takes it away). `Render` puts
+   the offsets back itself: without that the next smoke was drawn from another's vertices, for a frame, in a waterfall's shape or as torn sheets.
 5. **Put together.** `Heat::Texture()` lays the first person's arms and gun over the world's heat, and fits a scope's lens to it.
 
 | Kind | Known by | Level, night to day |
