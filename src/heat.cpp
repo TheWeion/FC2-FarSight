@@ -2156,7 +2156,7 @@ IDirect3DTexture9* NightVision::Heat::Texture(IDirect3DDevice9* device, const Sc
     return g_shown;
 }
 
-IDirect3DTexture9* NightVision::Heat::WithoutGun() { return g_main.depth != nullptr && g_wanted ? g_main.heat : nullptr; }
+IDirect3DTexture9* NightVision::Heat::WithoutGun() { return g_main.depth != nullptr && g_wanted ? static_cast<IDirect3DTexture9*>(g_main.heat) : nullptr; }
 
 IDirect3DTexture9* NightVision::Heat::LightWithoutGun() { return g_wanted && g_lit ? static_cast<IDirect3DTexture9*>(g_main.picture) : nullptr; }
 
