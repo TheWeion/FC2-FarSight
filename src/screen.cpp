@@ -709,7 +709,7 @@ namespace {
             // As the module's, with a phosphor whose colour the eyepiece gives it.
             const Spec& third = SpecOf(Device::Gen3);
             Describe(desc, third, Mode::NightVision, palette, 0.5f * tall / height, (g_window->aim[0] - 0.5f * width) / height, g_window->aim[1] / height - 0.5f,
-                     1.0f, 1.0f, seconds);
+                     Brightness(gain, false), 1.0f, seconds);
             for (int i = 0; i < 3; i++) {
                 g_constants.phosphor[static_cast<size_t>(i)] = 1.0f;
             }
@@ -734,6 +734,7 @@ namespace {
             Render(device, screen, kThermal, {g_sight.core.texture, g_sight.heatMeters[g_sight.carried.heatMeter].texture});
         }
         g_sight.carried.fresh = false;
+        // The one knob does for the tube and for the marks in it.
         constexpr float kDiode[Turning::kGains] = {0.35f, 0.7f, 1.0f};
         g_constants.stage = {static_cast<float>(static_cast<int>(g_onGun) - static_cast<int>(Module::NatoSight)), 1.0f / tall, kDiode[gain]};
         device->SetRenderState(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE);

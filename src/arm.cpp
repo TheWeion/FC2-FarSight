@@ -122,14 +122,14 @@ namespace {
 
     bool g_installed = false;
     bool g_placed = false; // whether paper can change hands
-    // While the hand is for what is on the gun: the bone it hangs from, his hand's or down the sights the camera's, and its own root.
+    // While the hand is for what is on the gun: the bone it hangs from, his hand's or down the sights the camera's, and its own space.
     int g_gun = -1;
-    Matrix g_gunRoot;
-    // While the hand is the game's: what is on the gun in it, the bone that hangs from and its own root, and how the hand is led round it.
+    Matrix g_gunSpace;
+    // While the hand is the game's: what is on the gun in it, the bone that hangs from and its own space, and how the hand is led round it.
     struct {
         std::vector<ArmPose::Bar> bars;
         int bone = -1;
-        Matrix root;
+        Matrix space;
         ArmPose::Led led;
         std::chrono::steady_clock::time_point last;
     } g_clear;
@@ -207,8 +207,8 @@ namespace {
         const float x = mount.at[0], y = mount.at[1], z = mount.at[2];
         switch (mount.module) {
         case Module::None: return {};
-        case Module::NightVision: return {{x, z + 0.0065f, y - 0.014f, y + 0.076f, 0.0255f}, {x, z, y - 0.100f, y, 0.020f}};
-        case Module::Thermal: return {{x, z + 0.0065f, y - 0.014f, y + 0.086f, 0.0255f}, {x, z, y - 0.100f, y, 0.020f}};
+        case Module::NightVision: return {{x, z + 0.0025f, y - 0.014f, y + 0.063f, 0.0215f}, {x, z, y - 0.100f, y, 0.020f}};
+        case Module::Thermal: return {{x, z + 0.0025f, y - 0.014f, y + 0.067f, 0.0215f}, {x, z, y - 0.100f, y, 0.020f}};
         default: break;
         }
         // A sight and its foot.
@@ -226,7 +226,7 @@ namespace {
             }
         }
         float gun[16];
-        ArmPose::Times(g_clear.root.m, Posed(g_clear.bone).m, gun);
+        ArmPose::Times(g_clear.space.m, Posed(g_clear.bone).m, gun);
         if (!ArmPose::KeepClear(g_arms[0], g_limbs[0], gun, g_clear.bars, seconds, g_clear.led, [](int i) { return Posed(i).m; })) {
             g_turned.clear();
         }
@@ -255,7 +255,7 @@ namespace {
         Matrix view = View();
         if (g_gun >= 0) {
             // The button or knob is told in the gun's axes, and all that the hand does there with it.
-            ArmPose::Times(g_gunRoot.m, Posed(g_gun).m, view.m);
+            ArmPose::Times(g_gunSpace.m, Posed(g_gun).m, view.m);
             g_motion.loose = g_gun == g_arms[1].hand;
         } else if (g_seen && g_head >= 0) {
             ArmPose::Times(g_eyes, Posed(g_head).m, view.m);
@@ -379,9 +379,9 @@ void NightVision::Arm::Update(const Controls& controls, const SightControls& sig
         EndInspection(pawn);
     }
     const uint8_t* binding = mount.gun != nullptr ? Field<const uint8_t*>(mount.gun, kEntityBinding) : nullptr;
-    const uint8_t* gun = binding != nullptr ? Field<const uint8_t*>(binding, kParentSkeleton) : nullptr;
-    const uint8_t* root = gun != nullptr && Field<int32_t>(gun, kBoneCount) > 0 ? Field<const uint8_t*>(gun, kBones) : nullptr;
-    const int bone = root != nullptr ? Field<int32_t>(binding, kChildBone) : -1;
+    const int bone = binding != nullptr ? Field<int32_t>(binding, kChildBone) : -1;
+    Matrix space; // the gun's own, as what is on it has it
+    std::copy_n(mount.space, 16, space.m);
     const bool atGun = controls.reach <= 0.0f && sight.reach > 0.0f;
     const float reach = atGun ? sight.reach : controls.reach;
     if (reach <= 0.0f) {
@@ -435,14 +435,14 @@ void NightVision::Arm::Update(const Controls& controls, const SightControls& sig
         g_clear.led = {};
     } else {
         g_clear.bone = bone;
-        g_clear.root = Field<Matrix>(BoneAt(root, 0), kBonePosed);
+        g_clear.space = space;
     }
     g_clear.bars = std::move(bars);
     if (atGun && bone >= 0) {
         const Control on = ControlOf(mount.module, sight.part), from = ControlOf(mount.module, sight.from);
         const auto at = [&](int i) { return std::lerp(from.at[i], on.at[i], ArmPose::Smooth(sight.slid)) + mount.at[i]; };
         g_gun = bone;
-        g_gunRoot = Field<Matrix>(BoneAt(root, 0), kBonePosed);
+        g_gunSpace = space;
         g_motion = {ArmPose::Held::Sight, shown, 0.0f, on.knob, {at(0), at(1), at(2)}, 1.0f, sight.Seen(sight.part).press,
                     {on.turned[0], on.turned[1], on.turned[2]}};
         g_motion.out = {on.out[0], on.out[1], on.out[2]};

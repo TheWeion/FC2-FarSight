@@ -1,5 +1,6 @@
 #include "scope.h"
 
+#include "attachment.h"
 #include "engine.h"
 #include "gear.h"
 #include "player.h"
@@ -181,7 +182,7 @@ namespace {
                 return false;
             }
         }
-        ShowPart(gun, FCSE::Crc32("HOLO_LOD0"), !away);
+        ShowPart(gun, Scope::kTheirDot, !away);
         g_replaced = away ? gun : nullptr;
         return true;
     }
@@ -191,17 +192,48 @@ namespace {
         return length < 16 ? Scope::Foot{} : Scope::FootOn({Field<const char*>(gun, kNameText), length});
     }
 
-    // As worn as its gun, and on the foot that fits that.
-    void Dress(uint8_t* sight, uint8_t* weapon, int foot) {
+    // How worn a sight looks with its gun.
+    int WearOf(uint8_t* weapon) {
         const uint8_t* state = Field<const uint8_t*>(weapon, kWeaponState);
         const float most = state != nullptr ? Field<float>(state, kMostReliability) : 0.0f;
-        const int wear = g_wears && g_reliability && most > 0.0f ? Scope::WearOf(g_reliability(weapon, nullptr) / most) : 0;
-        Scope::SetWorn(wear);
-        for (int i = 0; i < static_cast<int>(std::size(Scope::kBodyParts)); i++) {
-            ShowPart(sight, Scope::kBodyParts[i], i == wear);
+        return g_wears && g_reliability && most > 0.0f ? Scope::WearOf(g_reliability(weapon, nullptr) / most) : 0;
+    }
+
+    // What there is now on the gun, on the foot that fits that, or none.
+    void Put(const Scope::Mount& mount, int wear, int foot) {
+        g_mount = mount;
+        g_mount.cover = FootOn(mount.gun).cover;
+        if (!Scope::SpaceOf(mount.gun, g_mount.cover, g_mount.space)) {
+            g_mount = {};
+        }
+        uint8_t* model = Scope::ShowModel(g_mount);
+        for (int i = 0; model != nullptr && i < static_cast<int>(std::size(Scope::kBodyParts)); i++) {
+            ShowPart(model, Scope::kBodyParts[i], i == wear);
             for (int kind = 0; kind < static_cast<int>(std::size(Scope::kFootParts)); kind++) {
-                ShowPart(sight, Scope::kFootParts[kind][i], i == wear && kind == foot);
+                ShowPart(model, Scope::kFootParts[kind][i], i == wear && kind == foot);
             }
+        }
+    }
+
+    // Weapon Customization has its optics fast to the gun, where the M249's cover would open through them: while it is open the cover
+    // has them. `part` is the one on the gun now, 0 where that is ours or none.
+    void CarryTheirs(uint8_t* gun, uint32_t part) {
+        const bool cover = gun != nullptr && FootOn(gun).cover;
+        uint8_t* carried = Scope::ShowTheirs(cover ? gun : nullptr);
+        float shut[16], now[16];
+        if (carried == nullptr || !Scope::SpaceOf(gun, false, shut) || !Scope::SpaceOf(gun, true, now)) {
+            return;
+        }
+        const bool open = part != 0 && !std::equal(shut, shut + 16, now, [](float a, float b) { return std::fabs(a - b) < 1e-3f; });
+        if (part != 0) {
+            ShowPart(gun, part, !open);
+        }
+        for (const uint32_t one : {Scope::kTheirDot, Scope::kTheirScope}) {
+            ShowPart(carried, one, one == part);
+        }
+        Attachment::DrawAs(gun, carried);
+        if (!open) {
+            Attachment::SetVisible(carried, false);
         }
     }
 
@@ -222,16 +254,15 @@ namespace {
     void TakeOff() {
         g_mount = {};
         Scope::SetFitted(Module::None);
-        Scope::ShowModel(nullptr, Module::None, {});
-        Scope::ShowSwitches(nullptr, Module::None, {}, {});
+        Scope::ShowModel(g_mount);
+        Scope::ShowSwitches(g_mount, {});
     }
 
     void Show(uint8_t* gun, Module module, const Ocular& ocular) {
         // Clear of the front of the scope, on its axis.
         const float length = Scope::Length(ocular.radius);
-        g_mount = {length > 0.0f ? module : Module::None, gun, {ocular.x, ocular.y + length, ocular.z}};
+        Put({length > 0.0f ? module : Module::None, gun, {ocular.x, ocular.y + length, ocular.z}}, 0, length == Scope::kShortScope ? FootOn(gun).kind : -1);
         Scope::SetFitted(module);
-        Scope::ShowModel(gun, g_mount.module, g_mount.at);
     }
 
     bool IsWeapon(uint8_t* item) {
@@ -281,9 +312,10 @@ namespace {
         uint8_t* view = Both() && weapon != nullptr ? View() : nullptr;
         const bool players = view != nullptr && inventory == Field<uint8_t*>(view, kInventory);
         const Fitting saved = players ? Saved(weapon) : Fitting{};
-        if (saved != Fitting{}) {
+        if (players) {
             // Off before its gun is gone; the next frame puts it on the gun that is then in hand.
             TakeOff();
+            Scope::ShowTheirs(nullptr);
         }
         uint8_t* pickup = g_originalDrop(inventory, unused, weapon, flag);
         if (pickup != nullptr && saved != Fitting{}) {
@@ -319,11 +351,10 @@ namespace {
             TakeOff();
         } else {
             const Scope::Foot foot = FootOn(gun);
-            g_mount = {sight, gun, {at[0], at[1] - foot.back, at[2]}};
+            const int wear = WearOf(weapon);
+            Put({sight, gun, {at[0], at[1] + foot.on, at[2]}}, wear, foot.kind);
             Scope::SetFitted(sight);
-            if (uint8_t* model = Scope::ShowModel(gun, sight, g_mount.at)) {
-                Dress(model, weapon, foot.kind);
-            }
+            Scope::SetWorn(wear);
         }
         g_prompt = !g_open || !(thermal || night) ? nullptr : away ? SightOf(sight).prompt : "4  Sight: red dot";
     }
@@ -355,10 +386,13 @@ void NightVision::Scope::Tick() {
     const bool thermal = Gear::Owns(Module::Thermal);
     if (const Module sight = gun != nullptr ? SideOf(gun) : Module::None; sight != Module::None) {
         TickSight(weapon, gun, sight, pressed);
+        CarryTheirs(gun, g_mount.gun == nullptr ? kTheirDot : 0);
         return;
     }
     Ocular ocular;
-    if (gun == nullptr || (!nightVision && !thermal) || !OnScope(weapon, gun, ocular)) {
+    const bool scoped = gun != nullptr && OnScope(weapon, gun, ocular);
+    CarryTheirs(gun, scoped ? kTheirScope : 0);
+    if (!scoped || (!nightVision && !thermal)) {
         g_prompt = nullptr;
         TakeOff();
         return;
@@ -386,7 +420,7 @@ void NightVision::Scope::Unload() {
 
 const NightVision::Scope::Mount& NightVision::Scope::OnGun() { return g_mount; }
 
-void NightVision::Scope::ShowControl(const Turning& worked) { ShowSwitches(g_mount.gun, g_mount.module, g_mount.at, worked); }
+void NightVision::Scope::ShowControl(const Turning& worked) { ShowSwitches(g_mount, worked); }
 
 NightVision::Screen::Lens NightVision::Scope::Lens() { return LastLens(); }
 

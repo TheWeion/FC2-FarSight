@@ -10,6 +10,7 @@ SURFACES = {
     "polymer": dict(base=(58, 58, 57), under=(104, 101, 95), wear=0.55, dust=0.75, shine=0.20, edge=0.32, grain="fine", relief=0.06),
     "charcoal": dict(base=(70, 73, 76), under=(118, 118, 114), wear=0.5, dust=0.8, shine=0.22, edge=0.3, grain="fine", relief=0.07),
     "anodised": dict(base=(47, 47, 50), under=(166, 163, 156), wear=0.8, dust=0.6, shine=0.38, edge=0.85, grain="fine", relief=0.02),
+    "black": dict(base=(31, 31, 32), under=(98, 96, 91), wear=0.5, dust=0.4, shine=0.24, edge=0.45, grain="fine", relief=0.05),
     "rubber": dict(base=(40, 39, 38), under=(74, 70, 65), wear=0.35, dust=1.0, shine=0.09, edge=0.12, grain="fine", relief=0.05),
     "foam": dict(base=(43, 42, 40), under=(82, 70, 55), wear=0.6, dust=0.9, shine=0.05, edge=0.06, grain="foam", relief=0.18),
     "olive": dict(base=(92, 94, 62), under=(62, 62, 50), wear=0.75, dust=0.9, shine=0.18, edge=0.35, grain="fine", relief=0.08, chips=0.6),
@@ -101,9 +102,9 @@ def relief(g, kind, where):
     return None
 
 
-def build(material, name, seed, labels, low, age=0.0):
+def build(material, name, seed, labels, low, age=0.0, soiled=1.0):
     """Fills `material` with a tree whose three outputs, "diffuse", "specular" and "normal", bake.py reads in turn. `age` is from 0,
-    looked after, to 1, about to fall apart."""
+    looked after, to 1, about to fall apart; `soiled` how much of the country is on it."""
     material.use_nodes = True
     tree = material.node_tree
     tree.nodes.clear()
@@ -172,8 +173,8 @@ def build(material, name, seed, labels, low, age=0.0):
     colour = g.mix(worn, base, linear(s["under"]))
     if rust:
         colour = g.mix(g.math("MULTIPLY", rust, 0.92), colour, g.mix(g.step(g.noise(where, 0.5, 6, 0.7, 77.0), 0.4, 0.62), linear(dark), linear(light)))
-    colour = g.mix(g.math("MULTIPLY", settled, 0.55 * s["dust"], clamp=True), colour, linear(DUST))
-    dirt = g.math("MULTIPLY", g.math("MAXIMUM", packed, splash), 0.72 * s["dust"], clamp=True)
+    colour = g.mix(g.math("MULTIPLY", settled, 0.55 * s["dust"] * soiled, clamp=True), colour, linear(DUST))
+    dirt = g.math("MULTIPLY", g.math("MAXIMUM", packed, splash), 0.72 * s["dust"] * soiled, clamp=True)
     colour = g.mix(dirt, colour, linear(SOIL))
     # The game's own light knows nothing of what one part hides from another.
     shade = g.math("MULTIPLY", g.level(room, 0.42, 1.0), g.level(gap, 1.0, 0.62))

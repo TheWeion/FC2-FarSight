@@ -122,12 +122,14 @@ def main(work, names):
         unwrap(obj)
         labels = surfaces.bake_images(work)
         # A sight on its gun is never set down in the dirt.
-        low = min(v.co.z for v in obj.data.vertices) if states(name) == 1 else -1.0
+        # What is on a gun is not set down in the dirt; and a module is as clean as the scope it goes on.
+        module = name.startswith("module")
+        low = min(v.co.z for v in obj.data.vertices) if states(name) == 1 and not module else -1.0
         for material in obj.data.materials:
             if material.name == "lens":
                 material.use_nodes = True
             else:
-                surfaces.build(material, material.name, devices.SEEDS[name], labels, low)
+                surfaces.build(material, material.name, devices.SEEDS[name], labels, low, soiled=0.35 if module else 1.0)
         # A floor under it would soil the bake with its own shade: baked in the air.
         for state in range(states(name)):
             for material in obj.data.materials if state else ():

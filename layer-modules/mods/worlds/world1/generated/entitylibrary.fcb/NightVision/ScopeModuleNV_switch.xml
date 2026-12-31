@@ -30,8 +30,8 @@
             <value name="hidDescriptor" type="Rml">
               <hidDescriptor>
                 <component class="GraphicComponent" version="2" detail="0">
-                  <object index="0" boneName="BODY_LOD0" bboxMin="-0.033815,0.014527,0.004517" bboxMax="-0.021302,0.035463,0.025483" />
-                  <resource fileName="graphics\objects\nightvision\module_nv\module_nv_switch.xbg" bboxMin="-0.033815,0.014527,0.004517" bboxMax="-0.021302,0.035463,0.025483" />
+                  <object index="0" boneName="BODY_LOD0" bboxMin="-0.029206,0.01001,-0.007965" bboxMax="-0.018891,0.029969,0.011963" />
+                  <resource fileName="graphics\objects\nightvision\module_nv\module_nv_switch.xbg" bboxMin="-0.029206,0.01001,-0.007965" bboxMax="-0.018891,0.029969,0.011963" />
                   <skeleton name="BODY" pos="0,0,0" rot="1,-0,-0,-0" />
                 </component>
               </hidDescriptor>

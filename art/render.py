@@ -107,7 +107,7 @@ def main(work, kind, names):
         bake.gpu()
         obj = bpy.data.objects[name]
         if kind == "icon":
-            if name.startswith("sight"):
+            if name.startswith(("sight", "module")):
                 # On the one foot that brings a rail.
                 obj = export.pick(obj, lambda part: part not in (export.LOW, export.HIGH))
                 bpy.data.objects[name].hide_render = True

@@ -1127,6 +1127,15 @@ namespace {
     // drawn. So before the first of the world's draws against that depth it is cleared, all of it, as a kick moves the gun from one
     // frame to the next: the gun's colour comes later and needs none of it.
     const IDirect3DSurface9* g_behind = nullptr;
+    float g_scale[2] = {1.0f, 1.0f}; // how much the world's view enlarges, across and down, for where that sight points
+
+    void WorldSeen(IDirect3DDevice9* device) {
+        if (IsSight(Scope::FittedNow()) && g_viewKnown && WorldDepth(device) != nullptr && NearestOf(g_view + 2) >= kGunNearest) {
+            for (int i = 0; i < 2; i++) {
+                g_scale[i] = std::hypot(g_view[i][0], g_view[i][1], g_view[i][2]);
+            }
+        }
+    }
 
     void SightLaid(const Draw& draw) {
         float view[4][4], model[3][4];
@@ -1137,7 +1146,7 @@ namespace {
             model[k][3] = model[k][3] - registers[4 * kCamera + k] - registers[4 * kCameraFraction + k] + (&Field<float>(g_transform, kFraction))[k];
         }
         const float width = static_cast<float>(draw.viewport.Width), height = static_cast<float>(draw.viewport.Height);
-        if (Scope::SightDrawn(view, model, width, height) != nullptr) {
+        if (Scope::SightDrawn(view, model, g_scale, width, height)) {
             g_behind = draw.depth;
             static bool said = false;
             Once(said, "heat: the sight on the gun is drawn, so its screen has its place");
@@ -1222,6 +1231,7 @@ namespace {
             std::scoped_lock lock(g_mutex);
             g_seen = g_world;
         }
+        WorldSeen(device);
         const bool onWatch = g_held && g_placed && (shader == kAaa || shader == kUnlit) && Distance(g_place, g_watch) < kWatchReach &&
                              State(device, D3DRS_ALPHABLENDENABLE) != FALSE;
         const bool clear = !onWatch && shader == kAaa && g_placed && (permutation & (kSkinning | kDepthPass)) == 0 &&

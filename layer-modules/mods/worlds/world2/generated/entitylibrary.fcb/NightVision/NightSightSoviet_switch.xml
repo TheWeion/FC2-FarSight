@@ -30,8 +30,8 @@
             <value name="hidDescriptor" type="Rml">
               <hidDescriptor>
                 <component class="GraphicComponent" version="2" detail="0">
-                  <object index="0" boneName="BODY_LOD0" bboxMin="-0.02179,-0.02588,-0.033876" bboxMax="-0.012513,-0.008118,-0.016114" />
-                  <resource fileName="graphics\objects\nightvision\sight_malysh\sight_malysh_switch.xbg" bboxMin="-0.02179,-0.02588,-0.033876" bboxMax="-0.012513,-0.008118,-0.016114" />
+                  <object index="0" boneName="BODY_LOD0" bboxMin="-0.022797,-0.026978,-0.034974" bboxMax="-0.012513,-0.007019,-0.015015" />
+                  <resource fileName="graphics\objects\nightvision\sight_malysh\sight_malysh_switch.xbg" bboxMin="-0.022797,-0.026978,-0.034974" bboxMax="-0.012513,-0.007019,-0.015015" />
                   <skeleton name="BODY" pos="0,0,0" rot="1,-0,-0,-0" />
                 </component>
               </hidDescriptor>

@@ -9,6 +9,7 @@
 #include <iterator>
 #include <string>
 #include <utility>
+#include <vector>
 
 using namespace NightVision;
 
@@ -129,14 +130,16 @@ namespace {
             const char *name, *entry;
         };
         for (const auto& [sight, name, entry] : {Made{NatoSight, "sight_nato", "ThermalSightNato"}, Made{SovietSight, "sight_soviet", "ThermalSightSoviet"},
-                                                 Made{NatoNight, "sight_pvs17", "NightSightNato"}, Made{SovietNight, "sight_malysh", "NightSightSoviet"}}) {
+                                                 Made{NatoNight, "sight_pvs17", "NightSightNato"}, Made{SovietNight, "sight_malysh", "NightSightSoviet"},
+                                                 Made{NightVision, "module_nv", "ScopeModuleNV"}, Made{Thermal, "module_thermal", "ScopeModuleThermal"}}) {
+            const bool worn = IsSight(sight); // a module is ever as new
             std::ifstream file(std::string("layer/mods/graphics/objects/nightvision/") + name + "/" + name + ".xbg", std::ios::binary);
             const std::string bytes((std::istreambuf_iterator<char>(file)), {});
-            const uint32_t corners = 3 * (SightOf(sight).body + SightOf(sight).glass);
-            assert(bytes.find(std::string(reinterpret_cast<const char*>(&corners), 4)) != std::string::npos);
+            const uint32_t corners = worn ? 3 * (SightOf(sight).body + SightOf(sight).glass) : 0;
+            assert(!worn || bytes.find(std::string(reinterpret_cast<const char*>(&corners), 4)) != std::string::npos);
             // Every state of it is in the file by its name, and with NATO's every foot; and each has its own entry in the game's
             // library, as no part of an entry can be hidden without the rest.
-            for (const std::string state : {"", "1", "2", "3"}) {
+            for (const std::string& state : worn ? std::vector<std::string>{"", "1", "2", "3"} : std::vector<std::string>{""}) {
                 assert(bytes.find("BODY" + state + "_LOD0") != std::string::npos);
                 for (const std::string foot : {"RAIL", "LOW", "HIGH"}) {
                     assert((bytes.find(foot + state + "_LOD0") != std::string::npos) == !IsSoviet(sight));
@@ -161,9 +164,25 @@ namespace {
                Scope::SightFor("weapon-customization\\reticles\\green-dot.png") == SovietSight && Scope::SightFor("mil-dot.png") == None);
 
         assert(Scope::WearOf(1.0f) == 0 && Scope::WearOf(0.6f) == 1 && Scope::WearOf(0.3f) == 2 && Scope::WearOf(0.0f) == 3);
-        // Onto the gun's own rail where it has one: the M16's lies lower, and goes on farther back, than the M249's.
-        assert(Scope::FootOn("weapons.Primary.M16").kind == 1 && Scope::FootOn("weapons.Primary.M16").back > 0 &&
-               Scope::FootOn("weapons.Special.M249_Saw").kind == 2 && Scope::FootOn("weapons.Primary.MP5_SD3").kind == 0);
+        // Onto the gun's own rail where it has one: the M16's lies lower and it goes farther on, and the M249's is on its cover.
+        const Scope::Foot rifle = Scope::FootOn("weapons.Primary.M16"), saw = Scope::FootOn("weapons.Special.M249_Saw");
+        assert(rifle.kind == 1 && rifle.on > 0 && !rifle.cover && saw.kind == 2 && saw.cover && Scope::FootOn("weapons.Primary.MP5_SD3").kind == 0);
+        // Raised, or at the hip a degree off, a sight looks where the shots go; held low, along the gun, by the world's own scale; and
+        // held aside no farther than where all that it shows is still in the picture.
+        const auto points = [&](float right, float up) {
+            const float held[3][4] = {{1, std::sin(right) * std::cos(up), 0, 0}, {0, std::cos(right) * std::cos(up), 0, 0.5f}, {0, std::sin(up), 1, 0}};
+            Scope::PointWithGun(view, held, {1.0f, 2.0f}, 2000, 1000, window);
+        };
+        points(0.02f, -0.02f);
+        assert(window.astray == 0);
+        points(0.0f, -0.2f);
+        assert(window.astray == 1 && Near(window.gun[0], 1000) && Near(window.gun[1], 500 + 1000 * std::tan(0.2f)));
+        points(0.1f, 0.0f);
+        assert(window.astray > 0.5f && window.astray < 1 && Near(window.gun[0], 1000 + 1000 * std::tan(0.1f)));
+        for (const float aside : {0.9f, 2.5f}) {
+            points(aside, 0.0f);
+            assert(window.astray == 1 && Near(window.gun[0], 2000 - window.Size() * 2 / 3));
+        }
         // Round what is owned of a side's two sights and the red dot.
         assert(Scope::SightOn(NatoSight, 0) == None && Scope::SightOn(NatoSight, 1) == NatoSight && Scope::SightOn(NatoSight, 2) == NatoNight &&
                Scope::SightOn(SovietSight, 1) == SovietSight && Scope::SightOn(SovietSight, 2) == SovietNight);
@@ -177,6 +196,7 @@ namespace {
 #ifndef _WIN32
 int main() { TestRules(); }
 #else
+#include "arm_pose.h"
 #include "attachment.h"
 #include "engine.h"
 #include "gear.h"
@@ -256,6 +276,8 @@ namespace {
         uint8_t component[0x100] = {}; // a CWeapon or a CPickupWeapon
         uint8_t* item[2] = {};
         std::map<std::string, float> values;
+        uint32_t bone = 0;
+        float matrix[16] = {}; // on that
         Thing() {
             Field<void*>(proxy, 0xC) = entity;
             Field<int32_t>(proxy, 8) = 1;
@@ -268,8 +290,8 @@ namespace {
         uint32_t& Count() { return Field<uint32_t>(binding, 0x30); }
     };
     // What is spawned: a brightness key beside the rest has its own.
-    Thing g_player, g_rifle, g_other, g_pickup, g_model, g_up, g_down;
-    std::vector<Thing*> g_all = {&g_player, &g_rifle, &g_other, &g_pickup, &g_model, &g_up, &g_down};
+    Thing g_player, g_rifle, g_other, g_pickup, g_model, g_up, g_down, g_theirs;
+    std::vector<Thing*> g_all = {&g_player, &g_rifle, &g_other, &g_pickup, &g_model, &g_up, &g_down, &g_theirs};
     Thing& Of(const void* entity) {
         for (Thing* thing : g_all) {
             if (thing->entity == entity) {
@@ -305,17 +327,17 @@ namespace {
         std::snprintf(buffer, capacity, "%s", g_dot);
         return true;
     }
-    // The rifle's parts, of which the second is its holographic sight, and whether each is drawn.
+    // The rifle's parts, a scope and its holographic sight, and whether each is drawn; and the same two as an M249's cover carries them.
     uint8_t g_parts[2][0x34];
     uint8_t* g_partList[2] = {g_parts[0], g_parts[1]};
-    bool g_shown[2] = {true, true};
+    bool g_shown[2] = {true, true}, g_carried[2] = {true, true};
     // And a sight's: itself and its three feet in each of its states.
     uint8_t g_sightParts[16][0x34];
     uint8_t* g_sightPartList[16];
     bool g_sightShown[16];
     bool __fastcall FakeShowPart(uint8_t* graphic, void*, uint32_t index, bool visible) {
-        assert((graphic == g_rifle.graphic && index < 2) || (graphic == g_model.graphic && index < 16));
-        (graphic == g_rifle.graphic ? g_shown : g_sightShown)[index] = visible;
+        assert(index < (graphic == g_model.graphic ? 16u : 2u) && (graphic == g_rifle.graphic || graphic == g_model.graphic || graphic == g_theirs.graphic));
+        (graphic == g_rifle.graphic ? g_shown : graphic == g_theirs.graphic ? g_carried : g_sightShown)[index] = visible;
         return true;
     }
     float g_left = 1000.0f;
@@ -390,7 +412,7 @@ namespace {
     void __fastcall FakeSpawn(void* system, void*, uint8_t** proxy, const uint8_t* name, const uint32_t* layer) {
         assert(system == g_entitySystem && *layer == 9 && Field<uint32_t>(name, 0x18) >= 16);
         g_spawned.assign(Field<const char*>(name, 4), Field<uint32_t>(name, 0x14));
-        Thing& made = g_spawned.ends_with("_up") ? g_up : g_spawned.ends_with("_down") ? g_down : g_model;
+        Thing& made = g_spawned.ends_with("_up") ? g_up : g_spawned.ends_with("_down") ? g_down : g_spawned.ends_with("Optics") ? g_theirs : g_model;
         made.Count() = 0;
         Field<uint32_t>(made.entity, 0x70) = 0x100;
         Field<int32_t>(made.proxy, 8) = 2; // the engine's own and ours
@@ -398,8 +420,8 @@ namespace {
         *proxy = made.proxy;
     }
     Thing& Made(uint32_t low) {
-        assert(low >= 77 && low < 80);
-        return low == 77 ? g_model : low == 78 ? g_up : g_down;
+        assert(low >= 77 && low < 81);
+        return low == 77 ? g_model : low == 78 ? g_up : low == 79 ? g_down : g_theirs;
     }
     void __cdecl FakeLayer(uint32_t* layer) { *layer = 9; }
     void __fastcall FakeRemove(void* system, void*, uint32_t low, uint32_t) {
@@ -408,7 +430,8 @@ namespace {
     }
     void __fastcall FakeBind(uint8_t* gun, void*, uint8_t* proxy, const uint32_t* bone, uint32_t, uint32_t) {
         Thing& made = Of(Field<void*>(proxy, 0xC));
-        assert(proxy == made.proxy && *bone == 0xB0B0);
+        assert(proxy == made.proxy);
+        made.bone = *bone;
         Thing& parent = Of(gun);
         assert(parent.Count() < 3);
         std::copy_backward(parent.children, parent.children + 3, parent.children + 4);
@@ -428,14 +451,15 @@ namespace {
     void __fastcall FakeSetMatrix(uint8_t* entity, void*, const float* matrix, void*) {
         assert(Of(entity).entity == entity && reinterpret_cast<uintptr_t>(matrix) % 16 == 0);
         std::memcpy(g_matrix, matrix, sizeof(g_matrix));
+        std::memcpy(Of(entity).matrix, matrix, sizeof(g_matrix));
     }
     void __fastcall FakeSetVisible(uint8_t* entity, void*, uint32_t visible) {
         Field<uint32_t>(entity, 0x70) = (Field<uint32_t>(entity, 0x70) & ~0x100u) | (visible != 0 ? 0x100 : 0);
     }
     void __fastcall FakeDestroy(uint8_t*) { assert(false); }
     void __cdecl FakeFree(void*) { assert(false); }
-    uint8_t* g_bones[1];
-    alignas(16) uint32_t g_bone[0x28] = {0xB0B0};
+    // Its root, and an M249's cover.
+    alignas(16) uint32_t g_bones[2][0x28] = {{0xB0B0}, {FCSE::Crc32("CASING")}};
     alignas(4) uint8_t g_skeleton[0x40];
     uint8_t* __fastcall FakeSkeleton(uint8_t*) { return g_skeleton; }
     void __fastcall FakeSetNear(uint8_t* graphic, void*, uint32_t mask, uint32_t on) { Field<uint32_t>(graphic, 0x12C) = on ? mask : 0; }
@@ -608,9 +632,8 @@ int main(int argc, char** argv) {
     Field<void*>(g_pawn, 0x10) = g_data;
     Field<void*>(g_data, 0x4F4) = g_inventory;
     Field<void*>(g_inventory, 4) = g_items;
-    g_bones[0] = reinterpret_cast<uint8_t*>(g_bone);
-    Field<void*>(g_skeleton, 0x20) = g_bones[0];
-    Field<int32_t>(g_skeleton, 0x2C) = 1;
+    Field<void*>(g_skeleton, 0x20) = g_bones;
+    Field<int32_t>(g_skeleton, 0x2C) = 2;
     g_graphicTable[0x78 / 4] = reinterpret_cast<void*>(&FakeSkeleton);
     g_graphicTable[0x98 / 4] = reinterpret_cast<void*>(&FakeSetNear);
     for (Thing* thing : g_all) {
@@ -619,6 +642,7 @@ int main(int argc, char** argv) {
     Field<uint32_t>(g_model.entity, 8) = 77;
     Field<uint32_t>(g_up.entity, 8) = 78;
     Field<uint32_t>(g_down.entity, 8) = 79;
+    Field<uint32_t>(g_theirs.entity, 8) = 80;
     Field<uint32_t>(g_rifle.graphic, 0x12C) = 1;
 
     static const FCSE_EntityDataAPI data = {&EntityOf, &Get<int32_t>, &Get<float>, &GetStringFn, &SetIntFn, &SetFloatFn, nullptr, nullptr, nullptr};
@@ -772,7 +796,10 @@ int main(int argc, char** argv) {
     g_dot = "aiming-overhaul\\reticles\\red-dot.png";
     Field<void*>(g_rifle.graphic, 0x30) = g_partList;
     Field<uint32_t>(g_rifle.graphic, 0x34) = 2;
+    Field<uint32_t>(g_parts[0], 4) = FCSE::Crc32("SCOPE_AR16_LOD0");
     Field<uint32_t>(g_parts[1], 4) = FCSE::Crc32("HOLO_LOD0");
+    Field<void*>(g_theirs.graphic, 0x30) = g_partList;
+    Field<uint32_t>(g_theirs.graphic, 0x34) = 2;
     Field<void*>(g_model.graphic, 0x30) = g_sightPartList;
     Field<uint32_t>(g_model.graphic, 0x34) = 16;
     for (int i = 0; i < 16; i++) {
@@ -792,7 +819,7 @@ int main(int argc, char** argv) {
     assert(std::strstr(Scope::Prompt(), "red dot") != nullptr);
     Press();
     assert(SightOf() == 1 && std::strstr(Scope::Prompt(), "PAS-23") != nullptr && Scope::NeedsHeat());
-    assert(g_spawned == "NightVision.ThermalSightNato" && g_rifle.Count() == 1 && Near(g_matrix[13] * 100, 12.49f) && Near(g_matrix[14] * 100, 17.96f));
+    assert(g_spawned == "NightVision.ThermalSightNato" && g_rifle.Count() == 1 && Near(g_matrix[13] * 100, 18.49f) && Near(g_matrix[14] * 100, 17.96f));
     assert(g_shown[0] && !g_shown[1]);
     const Scope::Mount& mount = Scope::OnGun();
     assert(mount.module == Module::NatoSight && mount.gun == g_rifle.entity && std::equal(mount.at, mount.at + 3, g_matrix + 12));
@@ -817,7 +844,7 @@ int main(int argc, char** argv) {
         Field<uint32_t>(g_base, 0xFDF194) = 1;
         Field<uint32_t>(g_base, 0xFDF1AC) = FCSE::Crc32("CGraphicComponent");
         const float still[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
-        std::memcpy(reinterpret_cast<uint8_t*>(g_bone) + 0x50, still, 64);
+        std::memcpy(reinterpret_cast<uint8_t*>(g_bones) + 0x50, still, 64);
         for (Thing* thing : {&g_player, &g_rifle, &g_model}) {
             std::memcpy(thing->binding + 0x80, still, 64);
             Field<void*>(thing->binding, 0xC0) = g_skeleton;
@@ -865,17 +892,23 @@ int main(int argc, char** argv) {
     };
     Module sight = Module::None;
     assert(Scope::FrameWindow(sight) == nullptr);
-    const Scope::Window* window = Scope::SightDrawn(view, model, 3840, 1600);
-    assert(window != nullptr && window == Scope::FrameWindow(sight) && sight == Module::NatoSight && window->corners[2][0] > 1920);
+    const float scale[2] = {1, 2};
+    assert(Scope::SightDrawn(view, model, scale, 3840, 1600));
+    const Scope::Window* window = Scope::FrameWindow(sight);
+    assert(window != nullptr && sight == Module::NatoSight && window->corners[2][0] > 1920);
     assert(Near(window->aim[0], 1920) && Near(window->aim[1], 800)); // no dot at the hip
-    assert(DrawDot() == 0 && Near(window->aim[0], 1900) && Near(window->aim[1], 760));
+    assert(DrawDot() == 0 && Scope::FrameWindow(sight) == window && Near(window->aim[0], 1900) && Near(window->aim[1], 760));
     Present();
     assert(Scope::FrameWindow(sight) == nullptr);
-    window = Scope::SightDrawn(view, model, 3840, 1600);
-    assert(Near(window->aim[0], 1900) && Near(window->aim[1], 760));
+    Scope::SightDrawn(view, model, scale, 3840, 1600);
+    assert(Scope::FrameWindow(sight) == window && Near(window->aim[0], 1900) && Near(window->aim[1], 760));
     Present();
-    window = Scope::SightDrawn(view, model, 3840, 1600);
-    assert(Near(window->aim[0], 1920));
+    Scope::SightDrawn(view, model, scale, 3840, 1600);
+    assert(Scope::FrameWindow(sight) == window && Near(window->aim[0], 1920));
+    // Held low, it looks there.
+    const float low[3][4] = {{1, 0, 0, 0}, {0, 1, 0, 0.5f}, {0, -0.2f, 1, 0}};
+    Scope::SightDrawn(view, low, scale, 3840, 1600);
+    assert(Scope::FrameWindow(sight) == window && Near(window->aim[0], 1920) && Near(window->aim[1], 800 + 0.2f * 1600));
     Present();
     // Off again: all as it was. A red dot is drawn as ever, but gives off no heat.
     Press();
@@ -907,8 +940,57 @@ int main(int argc, char** argv) {
     assert(g_spawned == "NightVision.ScopeModuleThermal" && !Scope::NeedsHeat());
     std::puts("sights: ok");
 
+    // The M249's rail is on its cover, and so what is on that goes with it, Weapon Customization's own too while it is open.
+    {
+        const auto posed = [](int bone) { return reinterpret_cast<float*>(g_bones[bone]) + 0x50 / 4; };
+        const float shut[16] = {0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0.163633f, 0.144239f, 1};
+        const float turned[16] = {1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1}; // about the hinge, right through the gun
+        float open[16];
+        ArmPose::Times(turned, shut, open);
+        std::copy_n(shut, 16, posed(1));
+        g_rifle.component[0x85] = 0;
+        Scope::Tick(); // off the gun that it was
+        g_rifle.component[0x85] = 1;
+        Field<const char*>(g_rifle.entity, 0x14) = "weapons.Special.M249_Saw";
+        Field<uint32_t>(g_rifle.entity, 0x24) = 24;
+        g_rifle.values["AimingOverhaul.ScopeOcularRadius"] = 0.0121f;
+        g_rifle.Count() = 0;
+        const auto seen = [](Thing& thing) { return (Field<uint32_t>(thing.entity, 0x70) & 0x100) != 0; };
+        // Where on the gun a thing on the cover is while that is shut.
+        const auto on = [&](Thing& thing, const float (&at)[3]) {
+            float all[16];
+            ArmPose::Times(thing.matrix, shut, all);
+            const float want[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, at[0], at[1], at[2], 1};
+            return thing.bone == FCSE::Crc32("CASING") && std::equal(all, all + 16, want, [](float a, float b) { return std::fabs(a - b) < 1e-5f; });
+        };
+        Scope::Tick();
+        Scope::Tick();
+        const Scope::Mount& mount = Scope::OnGun();
+        assert(mount.cover && mount.module == Module::Thermal && on(g_model, mount.at) && on(g_theirs, {0, 0, 0}) && Near(mount.space[0], 1) && Near(mount.space[14] * 100, 0));
+        assert(Shown(foot) == 0 && foot == 2 && g_shown[0] && !seen(g_theirs) && g_rifle.Count() == 2);
+        std::copy_n(open, 16, posed(1));
+        Scope::Tick();
+        assert(!g_shown[0] && seen(g_theirs) && g_carried[0] && !g_carried[1] && Near(mount.space[0], open[4]) && !Near(mount.space[14], 0));
+        std::copy_n(shut, 16, posed(1));
+        Scope::Tick();
+        assert(g_shown[0] && !seen(g_theirs));
+        // Its holographic sight likewise, but not one that ours stands in for.
+        g_rifle.values["AimingOverhaul.Holo"] = 1;
+        g_rifle.values["NightVision.ThermalSight"] = 0;
+        std::copy_n(open, 16, posed(1));
+        Scope::Tick();
+        assert(!g_shown[1] && seen(g_theirs) && g_carried[1] && !g_carried[0]);
+        g_rifle.values["NightVision.ThermalSight"] = 1;
+        Scope::Tick();
+        assert(!g_shown[1] && !seen(g_theirs) && on(g_model, mount.at) && mount.module == Module::SovietSight);
+        g_rifle.values["AimingOverhaul.Holo"] = 0;
+        std::copy_n(shut, 16, posed(1));
+        Scope::Tick();
+        assert(g_spawned == "NightVision.ScopeModuleThermal" && g_rifle.Count() == 2);
+    }
+    std::puts("on a cover: ok");
+
     // Dropped with its module, and picked up again as another gun.
-    g_rifle.Count() = 1;
     using DropFn = uint8_t*(__fastcall*)(uint8_t*, void*, uint8_t*, int32_t);
     reinterpret_cast<DropFn>(g_base + 0x12DB20)(g_inventory, nullptr, g_rifle.component, 0);
     assert(SavedOn(g_pickup) == 2 && g_pickup.values["NightVision.ThermalSight"] == 1);
@@ -942,17 +1024,17 @@ int main(int argc, char** argv) {
                 assert(std::ifstream(path).good());
             }
         }
-        const float at[3] = {0.01f, 0.2f, 0.1f};
+        const Scope::Mount mount = {module, g_rifle.entity, {0.01f, 0.2f, 0.1f}};
         Turning worked;
-        Scope::ShowSwitches(g_rifle.entity, module, at, worked);
+        Scope::ShowSwitches(mount, worked);
         assert(g_spawned == std::string("NightVision.") + kOnGun[static_cast<int>(module)] + (parts > 1 ? "_down" : "_switch") && g_rifle.Count() == static_cast<uint32_t>(parts));
         assert(Near(g_matrix[0] * 100, 100) && Near(g_matrix[12] * 1000, 10) && Near(g_matrix[13] * 1000, 200) && Near(g_matrix[14] * 1000, 100));
         // A key goes straight in, by 2 mm; a knob turns where it is.
         worked.part = parts - 1;
         worked.press = 0.5f;
-        Scope::ShowSwitches(g_rifle.entity, module, at, worked);
+        Scope::ShowSwitches(mount, worked);
         assert(ControlOf(module, worked.part).knob ? g_matrix[5] < 0.95f && Near(g_matrix[0] * 100, 100) : Near(g_matrix[14] * 1000, 98) && Near(g_matrix[5] * 100, 100));
-        Scope::ShowSwitches(nullptr, Module::None, {}, {});
+        Scope::ShowSwitches({}, {});
         assert(g_rifle.Count() == 0);
     }
     std::puts("its button or knob: ok");

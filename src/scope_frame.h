@@ -20,9 +20,10 @@ Screen::Lens FrameLens();
 Screen::Lens LastLens();
 
 // The screen of the sight on the gun in hand, told as its model is drawn (src/scope_rules.h, PlaceScreen), and as this frame
-// has it; null when it cannot be seen. Its aim is Aiming Overhaul's dot, the last frame's until this one's is drawn.
+// has it; null when it cannot be seen. Its aim is Aiming Overhaul's dot, the last frame's until this one's is drawn, or where a gun held
+// aside points. `scale` is the world's, as in PointWithGun.
 struct Window;
-const Window* SightDrawn(const float (&view)[4][4], const float (&model)[3][4], float width, float height);
+bool SightDrawn(const float (&view)[4][4], const float (&model)[3][4], const float (&scale)[2], float width, float height);
 const Window* FrameWindow(Module& sight);
 
 // Between a call with a surface and one with null, both the render thread's, the reticle Aiming Overhaul draws goes there with

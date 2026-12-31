@@ -30,17 +30,17 @@ inline constexpr Handling kHandling[kDevices] = {
      {{0.012f, -0.012f, 0.030f}, {0.42f, 0.36f, 0.83f}, {0.84f, -0.50f, -0.16f}, ArmPose::kPoint, 0.6f, 0.16f, {0, 0, 0}, 0.0f, {-0.05f, 0.18f, 0.22f}, {-3.19f, -0.14f, 0.68f}}},
     // AN/PVS-15: the lever at its side is pinched, it drops at once, and the left tube is pushed over to the eye.
     {0.16f, 0.42f, 0.36f, 0.60f, 0.1f, 0.0f,
-     {{-0.002f, 0.022f, 0.004f}, {0.50f, 0.22f, 0.84f}, {0.78f, -0.60f, -0.16f}, ArmPose::kPinch, 0.5f, 0.24f, {0.012f, 0, 0}, 0.0f, {-0.04f, 0.13f, 0.17f}, {-2.84f, 0.86f, 1.05f}}},
+     {{-0.002f, 0.022f, 0.004f}, {0.50f, 0.22f, 0.84f}, {0.78f, -0.60f, -0.16f}, ArmPose::kPinch.shape, 0.5f, 0.24f, {0.012f, 0, 0}, 0.0f, {-0.04f, 0.13f, 0.17f}, {-2.84f, 0.86f, 1.05f}}},
     // Thermal-Eye X200xp: next to nothing in weight, flicked down with the fingers' ends.
     {0.00f, 0.34f, 0.00f, 0.45f, 0.0f, 0.0f,
-     {{0.004f, 0.014f, -0.018f}, {0.62f, 0.26f, 0.74f}, {0.62f, -0.70f, 0.24f}, ArmPose::Mix(ArmPose::kOpen, ArmPose::kPinch, 0.5f), 0.35f, 0.0f,
+     {{0.004f, 0.014f, -0.018f}, {0.62f, 0.26f, 0.74f}, {0.62f, -0.70f, 0.24f}, ArmPose::Mix(ArmPose::kOpen, ArmPose::kPinch.shape, 0.5f), 0.35f, 0.0f,
       {0, 0, 0}, 0.0f, {-0.10f, 0.18f, 0.16f}, {-1.61f, 1.32f, 0.98f}}},
     // Renegade-320: a stiff arm goes in two pushes, and it is slid back to the eye.
     {0.00f, 0.66f, 0.30f, 0.50f, 0.0f, 0.8f,
      {{0.002f, -0.006f, 0.014f}, {0.42f, 0.40f, 0.81f}, {0.86f, -0.42f, -0.10f}, ArmPose::kPoint, 0.5f, 0.0f, {0, -0.016f, 0}, 0.0f, {-0.08f, 0.20f, 0.18f}, {-2.86f, -0.10f, 0.70f}}},
     // AN/PSQ-20: over the right eye, so the hand comes across; a catch, the swing, and its ring turned to focus.
     {0.18f, 0.50f, 0.44f, 0.60f, 0.15f, 0.0f,
-     {{0.000f, 0.022f, -0.008f}, {0.64f, 0.24f, 0.73f}, {0.68f, -0.72f, -0.08f}, ArmPose::kPinch, 0.5f, 0.2f, {0, 0, 0}, 0.60f, {-0.05f, 0.13f, 0.18f}, {-2.34f, 0.95f, 1.19f}}},
+     {{0.000f, 0.022f, -0.008f}, {0.64f, 0.24f, 0.73f}, {0.68f, -0.72f, -0.08f}, ArmPose::kPinch.shape, 0.5f, 0.2f, {0, 0, 0}, 0.60f, {-0.05f, 0.13f, 0.18f}, {-2.34f, 0.95f, 1.19f}}},
 };
 constexpr const Handling& HandlingOf(Device device) { return kHandling[device == kNone ? 0 : static_cast<size_t>(device)]; }
 

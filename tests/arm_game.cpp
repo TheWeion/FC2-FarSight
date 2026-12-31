@@ -197,12 +197,12 @@ int main() {
     PoseDetour(g_fakeSkeleton);
     assert(std::fabs(own.m[14] - At(kLeftHand).m[14] - 0.1f) < 0.02f);
     g_seen = false;
-    // To what is on the gun: the finger on its key, however the wrist has eased, wherever the gun is by its own root and its bone, and the right hand not at all.
+    // To what is on the gun: the finger on its key, however the wrist has eased, wherever the gun is by its own space and its bone, and the right hand not at all.
     const ArmPose::Motion toGoggles = g_motion;
     g_motion.held = ArmPose::Held::Sight;
     g_motion.across = 1.0f;
     g_motion.control = {0, 0.1f, 0.05f};
-    g_gunRoot = {{0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 0.05f, 0.02f, 0, 1}};
+    g_gunSpace = {{0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 0.05f, 0.02f, 0, 1}};
     Matrix onHand, onCamera;
     for (Matrix* at : {&onHand, &onCamera}) {
         g_gun = at == &onHand ? kRightHand : 1;
@@ -210,7 +210,7 @@ int main() {
         *at = At(kLeftHand);
         assert(At(kRightHand) == Animated(kRightHand) && !(At(kLeftHand) == Animated(kLeftHand)));
         float key[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.1f, 0.05f, 1}, root[16], place[16];
-        ArmPose::Times(key, g_gunRoot.m, root);
+        ArmPose::Times(key, g_gunSpace.m, root);
         ArmPose::Times(root, Animated(g_gun).m, place);
         const ArmPose::Vec to = ArmPose::Row(place, 3) - ArmPose::Row(at->m, 3);
         assert(std::fabs(Length(to) - 0.1393f) < 1e-3f && std::fabs(Dot(to, ArmPose::Row(at->m, 0)) - 0.1189f) < 1e-3f);
@@ -237,7 +237,7 @@ int main() {
         const ArmPose::Vec wrist = ArmPose::Row(Animated(kLeftHand).m, 3) - ArmPose::Row(hangs.m, 3);
         ArmPose::SetRow(inverse, 3, {Dot(wrist, ArmPose::Row(hangs.m, 0)), Dot(wrist, ArmPose::Row(hangs.m, 1)), Dot(wrist, ArmPose::Row(hangs.m, 2))});
         g_clear.bone = bone;
-        std::copy_n(inverse, 16, g_clear.root.m);
+        std::copy_n(inverse, 16, g_clear.space.m);
         g_clear.bars = BarsOf({Module::NatoNight, nullptr, {0.0f, 0.0f, -0.02f}});
         g_clear.led = {};
         for (int i = 0; i < 40; i++) {

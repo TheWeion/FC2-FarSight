@@ -1,8 +1,8 @@
 // The module or sight seen on the gun: a model of the layer's, put on the gun's own while it is in the player's hands.
 #pragma once
 
-#include "controls.h"
 #include "fcse_api.h"
+#include "scope.h"
 
 #include <cstdint>
 
@@ -15,12 +15,19 @@ inline constexpr uint32_t kFootParts[][4] = {
     {FCSE::Crc32("LOW_LOD0"), FCSE::Crc32("LOW1_LOD0"), FCSE::Crc32("LOW2_LOD0"), FCSE::Crc32("LOW3_LOD0")},
     {FCSE::Crc32("HIGH_LOD0"), FCSE::Crc32("HIGH1_LOD0"), FCSE::Crc32("HIGH2_LOD0"), FCSE::Crc32("HIGH3_LOD0")}};
 
+// Weapon Customization's own optics on such a cover, which it has fast to the gun: art of its own, under their names on the gun.
+inline constexpr uint32_t kTheirDot = FCSE::Crc32("HOLO_LOD0"), kTheirScope = FCSE::Crc32("SCOPE_AR16_LOD0");
+
 bool InstallModel();
-// Once a frame on the game thread: `module` on the entity `gun`, its own origin at `at` in the gun's model space, metres: a
-// module's back, or the middle of the window a sight stands in for. None, or a null gun, takes it off. Its entity, or null until it is there.
-uint8_t* ShowModel(uint8_t* gun, Module module, const float (&at)[3]);
+// Once a frame on the game thread: the module's origin is its back, and a sight's the middle of the window it stands in for. None, or no
+// gun, takes it off. Its entity, or null until it is there.
+uint8_t* ShowModel(const Mount& mount);
 // Its buttons or knob, which move by themselves.
-void ShowSwitches(uint8_t* gun, Module module, const float (&at)[3], const Turning& worked);
+void ShowSwitches(const Mount& mount, const Turning& worked);
+// Theirs, as the cover of `gun` has them, unseen until shown; a null gun takes them off.
+uint8_t* ShowTheirs(uint8_t* gun);
+// The gun's space in its skeleton's, by its root or by its cover.
+bool SpaceOf(uint8_t* gun, bool cover, float (&space)[16]);
 // Lets go of all as the world, which frees it, unloads.
 void ForgetModel();
 

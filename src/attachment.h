@@ -18,8 +18,9 @@ public:
     Attachment& operator=(const Attachment&) = delete;
 
     // Once a frame on the game thread: `archetype`, a literal, on `parent`'s bone of that name's CRC-32, at `matrix` in the
-    // bone's space. Null for either takes it off. The entity once it is there, or null while it loads.
-    uint8_t* Show(uint8_t* parent, const char* archetype, uint32_t bone, const float (&matrix)[16]);
+    // bone's space. Null for either takes it off. The entity once it is there, or null while it loads. A gun, unlike a body, does not
+    // tell what is on it how its own place is rounded, so that is seen to.
+    uint8_t* Show(uint8_t* parent, const char* archetype, uint32_t bone, const float (&matrix)[16], bool onGun = false);
     // The same, but bound to nothing and `matrix` in the world's space.
     uint8_t* Put(const char* archetype, const float (&matrix)[16]);
     // Lets go of it as the world, which frees it, unloads.
@@ -27,6 +28,9 @@ public:
     uint8_t* Entity() const;
     // What binds it to its bone, only to be compared; null while it is bound to none.
     const uint8_t* Binding() const;
+
+    // Where an entity's bone was last posed, in its skeleton's space.
+    static bool Pose(uint8_t* entity, uint32_t bone, float (&matrix)[16]);
 
     static void SetVisible(uint8_t* entity, bool visible);
     // Drawn when and as its parent is: hidden with it, and close to the eye in the same viewports.
@@ -49,7 +53,7 @@ private:
     bool m_warned = false;
     bool m_set = false; // whether it has been given m_matrix
     float m_matrix[16] = {};
-    // Its graphic component and its parent's, on whose root it is, and what its own place leaves out.
+    // On a gun, its graphic component and its parent's, and what its own place leaves out.
     uint8_t* m_graphic = nullptr;
     const uint8_t* m_parentGraphic = nullptr;
     float m_rest[3] = {};

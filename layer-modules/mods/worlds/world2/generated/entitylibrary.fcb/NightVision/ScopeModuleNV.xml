@@ -30,8 +30,8 @@
             <value name="hidDescriptor" type="Rml">
               <hidDescriptor>
                 <component class="GraphicComponent" version="2" detail="0">
-                  <object index="0" boneName="BODY_LOD0" bboxMin="-0.027009,-0.015595,-0.022919" bboxMax="0.0318,0.075991,0.031709" />
-                  <resource fileName="graphics\objects\nightvision\module_nv\module_nv.xbg" bboxMin="-0.027009,-0.015595,-0.022919" bboxMax="0.0318,0.075991,0.031709" />
+                  <object index="0" boneName="BODY_LOD0" bboxMin="-0.020478,-0.016388,-0.037996" bboxMax="0.024995,0.06299,0.023103" />
+                  <resource fileName="graphics\objects\nightvision\module_nv\module_nv.xbg" bboxMin="-0.020478,-0.016388,-0.037996" bboxMax="0.024995,0.06299,0.023103" />
                   <skeleton name="BODY" pos="0,0,0" rot="1,-0,-0,-0" />
                 </component>
               </hidDescriptor>
@@ -62,11 +62,44 @@
               <value name="hidIndex" type="UInt32">0</value>
               <value name="text_objModel" type="String">graphics\objects\nightvision\module_nv\module_nv.xbg</value>
               <value name="objModel" type="Hash">53773B02</value>
-              <value name="hidMeshName" type="String"></value>
+              <value name="hidMeshName" type="String">BODY</value>
               <value name="text_hidNodeName" type="String">BODY</value>
               <value name="hidNodeName" type="Hash">ED3DE606</value>
               <value name="text_hidNodeNameLOD0" type="String">BODY_LOD0</value>
               <value name="hidNodeNameLOD0" type="Hash">DF9E28F4</value>
+              <value name="hidDetailObject" type="Bool">False</value>
+            </object>
+            <object type="object">
+              <value name="hidIndex" type="UInt32">1</value>
+              <value name="text_objModel" type="String">graphics\objects\nightvision\module_nv\module_nv.xbg</value>
+              <value name="objModel" type="Hash">53773B02</value>
+              <value name="hidMeshName" type="String">HIGH</value>
+              <value name="text_hidNodeName" type="String">BODY</value>
+              <value name="hidNodeName" type="Hash">ED3DE606</value>
+              <value name="text_hidNodeNameLOD0" type="String">HIGH_LOD0</value>
+              <value name="hidNodeNameLOD0" type="Hash">75BD604E</value>
+              <value name="hidDetailObject" type="Bool">False</value>
+            </object>
+            <object type="object">
+              <value name="hidIndex" type="UInt32">2</value>
+              <value name="text_objModel" type="String">graphics\objects\nightvision\module_nv\module_nv.xbg</value>
+              <value name="objModel" type="Hash">53773B02</value>
+              <value name="hidMeshName" type="String">LOW</value>
+              <value name="text_hidNodeName" type="String">BODY</value>
+              <value name="hidNodeName" type="Hash">ED3DE606</value>
+              <value name="text_hidNodeNameLOD0" type="String">LOW_LOD0</value>
+              <value name="hidNodeNameLOD0" type="Hash">1A53FADB</value>
+              <value name="hidDetailObject" type="Bool">False</value>
+            </object>
+            <object type="object">
+              <value name="hidIndex" type="UInt32">3</value>
+              <value name="text_objModel" type="String">graphics\objects\nightvision\module_nv\module_nv.xbg</value>
+              <value name="objModel" type="Hash">53773B02</value>
+              <value name="hidMeshName" type="String">RAIL</value>
+              <value name="text_hidNodeName" type="String">BODY</value>
+              <value name="hidNodeName" type="Hash">ED3DE606</value>
+              <value name="text_hidNodeNameLOD0" type="String">RAIL_LOD0</value>
+              <value name="hidNodeNameLOD0" type="Hash">54188A5F</value>
               <value name="hidDetailObject" type="Bool">False</value>
             </object>
           </object>

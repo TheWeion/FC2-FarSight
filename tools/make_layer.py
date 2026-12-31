@@ -34,7 +34,7 @@ SIGHTS = [("sight_nato", 50, 2, "nato holo sight"), ("sight_soviet", 30, 1, "sov
 # The night vision ones after those, likewise.
 NIGHT_SIGHTS = [("sight_pvs17", 40, 1, "nato holo sight"), ("sight_malysh", 20, 1, "soviet holo sight")]
 # Free ids in both worlds' libraries: one a device, then one a module, then two a device worn, then the armoury's crate,
-# one a device in it, one a sight, the switches, one a module and sight for what moves on it, and all of a night vision sight's. A save keeps the ids of what was dropped, so a new one goes last.
+# one a device in it, one a sight, the switches, one a module and sight for what moves on it, all of a night vision sight's, and what an M249's cover carries. A save keeps the ids of what was dropped, so a new one goes last.
 FIRST_ENTITY_ID = 81420
 GUN_LIGHTS = "00000501"
 # The parts src/worn.cpp makes on the player's head.
@@ -260,19 +260,24 @@ def value(text, field, kind, new):
 def drawn_as(text, game, name, model, entity_id, part=""):
     """A retail archetype of one mesh under a name and an id of ours, drawn as one of our models."""
     path = r"graphics\objects\nightvision\{0}\{0}".format(model) + part
-    low, high = bounds(game, GOGGLES / (path.replace("\\", "/") + ".xbg"))
+    return drawn_from(text, name, entity_id, path, "BODY", bounds(game, GOGGLES / (path.replace("\\", "/") + ".xbg")))
+
+
+def drawn_from(text, name, entity_id, path, node, box):
+    """The same of any model, whose first node is given and its box."""
+    low, high = box
     text = value(text, "Name", "String", name.partition(".")[2])
     text = value(text, "hidName", "String", name)
     text = value(text, "disEntityId", "Int64", str(entity_id))
     for field, new in (("fileName", path + ".xml"), ("objModel", path + ".xbg"),
-                       ("hidNodeName", "BODY"), ("hidNodeNameLOD0", "BODY_LOD0")):
+                       ("hidNodeName", node), ("hidNodeNameLOD0", node + "_LOD0")):
         text = value(value(text, "text_" + field, "String", new), field, "Hash", crc(new))
     text = value(text, "bAllowCullBySize", "Bool", "False")
     text, count = re.subn(r'(<component class="GraphicComponent"[^>]*>).*?( *</component>)', lambda m: (
-        '{0}\n                  <object index="0" boneName="BODY_LOD0" bboxMin="{2}" bboxMax="{3}" />\n'
+        '{0}\n                  <object index="0" boneName="{5}_LOD0" bboxMin="{2}" bboxMax="{3}" />\n'
         '                  <resource fileName="{4}.xbg" bboxMin="{2}" bboxMax="{3}" />\n'
-        '                  <skeleton name="BODY" pos="0,0,0" rot="1,-0,-0,-0" />\n{1}'
-    ).format(m[1], m[2], low, high, path), text, count=1, flags=re.S)
+        '                  <skeleton name="{5}" pos="0,0,0" rot="1,-0,-0,-0" />\n{1}'
+    ).format(m[1], m[2], low, high, path, node), text, count=1, flags=re.S)
     assert count == 1
     return text
 
@@ -313,17 +318,30 @@ def crate(retail):
 
 def held(plain, game, entity_id, name, model, part=""):
     """A map icon, the plainest entity the game has with a model, lit and shadowed as a gun is."""
-    text = drawn_as(plain, game, "NightVision." + name, model, entity_id, part)
+    return lit(drawn_as(plain, game, "NightVision." + name, model, entity_id, part))
+
+
+def lit(text):
     for field in ("bCastShadow", "bReceiveShadow", "bCastAmbientShadow"):
         text = value(text, field, "Bool", "True")
     return value(text, "olgLightGroup", "Hash", GUN_LIGHTS)
 
 
 def parted(text, model):
-    """The same with an entry for each part of the model, which src/scope.cpp shows some of: the engine draws an entry as one, and one
-    without a mesh's name is the whole model."""
+    """The same with an entry for each part of the model, which src/scope.cpp shows some of."""
     data = (GOGGLES / "graphics/objects/nightvision" / model / (model + ".xbg")).read_bytes()
-    parts = sorted({name.decode() for name in re.findall(rb"((?:BODY|RAIL|LOW|HIGH)\d?)_LOD0", data)})
+    return with_parts(text, sorted({name.decode() for name in re.findall(rb"((?:BODY|RAIL|LOW|HIGH)\d?)_LOD0", data)}))
+
+
+def cover_optics(plain, entity_id):
+    """Weapon Customization's own two optics on the M249, by themselves, for its cover to carry (src/scope.cpp)."""
+    text = drawn_from(plain, "NightVision.CoverOptics", entity_id, r"graphics\weapons\weaponcustomization\m249_parts", "M249",
+                      ("-0.024,0.078,0.155", "0.018,0.179,0.212"))
+    return with_parts(lit(text), ["HOLO", "SCOPE_AR16"])
+
+
+def with_parts(text, parts):
+    """An entry for each: the engine draws an entry as one, and one without a mesh's name is the whole model."""
     whole = re.compile(r'( *)<object type="object">\n.*?\n\1</object>\n', re.S)
     assert len(parts) > 1 and len(whole.findall(text)) == 1
 
@@ -345,7 +363,7 @@ def archetypes(game):
 
         text = library("entitylibrary")
         first_night = CRATE_ID + 1 + len(DEVICES) + len(SIGHTS) + len(SWITCHES) + 3 * len(on_the_gun) + len(KNOBS) + len(DIALS) + len(LATER)
-        for entity_id in range(FIRST_ENTITY_ID, first_night + 2 * len(NIGHT_SIGHTS)):
+        for entity_id in range(FIRST_ENTITY_ID, first_night + 2 * len(NIGHT_SIGHTS) + 1):
             assert '"disEntityId" type="Int64">%d<' % entity_id not in text
 
         def retail(name, text=text):
@@ -365,7 +383,7 @@ def archetypes(game):
         for first, rows, names in ((first_module, SCOPE_MODULES, ON_THE_GUN), (first_sight, SIGHTS, SIGHTS_ON_THE_GUN)):
             for index, ((model, *_), name) in enumerate(zip(rows, names, strict=True)):
                 text = held(plain, game, first + index, name, model)
-                write(MODULES / folder / "NightVision" / (name + ".xml"), parted(text, model) if rows is SIGHTS else text)
+                write(MODULES / folder / "NightVision" / (name + ".xml"), parted(text, model))
         worn = [(model, part) for model, _, _ in DEVICES for part in WORN]
         for first, pieces in ((first_module + len(SCOPE_MODULES), worn), (first_sight + len(SIGHTS), SWITCHES),
                               (first_sight + len(SIGHTS) + len(SWITCHES) + len(on_the_gun), KNOBS + DIALS),
@@ -377,6 +395,7 @@ def archetypes(game):
             write(MODULES / folder / "NightVision" / (name + ".xml"), parted(held(plain, game, first_night + index, name, model), model))
             write(MODULES / folder / "NightVision" / (name + "_switch.xml"),
                   held(plain, game, first_night + len(NIGHT_SIGHTS) + index, name + "_switch", model, "_switch"))
+        write(MODULES / folder / "NightVision/CoverOptics.xml", cover_optics(plain, first_night + 2 * len(NIGHT_SIGHTS)))
         # Their own buttons or knob, which move; the night vision module has the one knob.
         for index, (model, name) in enumerate(on_the_gun):
             write(MODULES / folder / "NightVision" / (name + "_switch.xml"),

@@ -1329,12 +1329,12 @@ namespace {
 }
 
 Module Scope::FittedNow() { return g_sight; }
-const Scope::Window* Scope::SightDrawn(const float (&view)[4][4], const float (&model)[3][4], float width, float height) {
+bool Scope::SightDrawn(const float (&view)[4][4], const float (&model)[3][4], const float (&)[2], float width, float height) {
     assert(Scope::PlaceScreen(view, model, width, height, g_window));
     const POINT face = g_kicked ? POINT{40, 40} : Pixel(Beside(g_alive, 0, 0, 1.6f));
     g_window.aim[0] = static_cast<float>(face.x);
     g_window.aim[1] = static_cast<float>(face.y);
-    return &g_window;
+    return true;
 }
 
 int main(int argc, char** argv) {

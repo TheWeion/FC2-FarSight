@@ -237,12 +237,19 @@ inline constexpr Hand kPress = {{{0, 0.30f, 0.30f}, {0.60f, 0.96f, 0.74f}, {0.46
 // as a finger is wide.
 inline constexpr float kOffKey = 0.007f;
 inline constexpr float kRound = 0.08f;
-// A knob between the thumb and two fingers.
-inline constexpr Hand kPinch = {{{0, 0.186f, 0.117f}, {0.542f, 0.795f, 0.581f}, {0.610f, 0.921f, 0.625f}, {0.923f, 0.928f, 0.516f}, {1.10f, 1.017f, 0.545f}},
-                                {0, 0.053f, 0.02f, -0.02f, -0.05f}, {1.654f, 0.489f, 0.262f}};
-// The hand about it, in the knob's axes, which run out of what it is on, ahead and up: arched over it with the palm to that, so that
-// nothing but the two tips is nearer than a second knob is high. Fitted to the game's own hand.
-inline constexpr Vec kPinchFingers{-0.007f, 0.050f, 0.999f}, kPinchPalm{-1.0f, 0.027f, -0.009f}, kPinchWrist{0.0714f, -0.0428f, -0.1228f};
+// A knob between the thumb and two fingers. The hand lies about it in the knob's axes, which run out of what it is on, ahead and up: arched
+// over it with the palm to that, so that nothing but the two tips is nearer than a second knob is high. Fitted to the game's own hand, for
+// the goggles' knobs, of 10 mm, and for the one of what is on a gun, of 8.5.
+struct Pinch {
+    Hand shape;
+    Vec fingers, palm, wrist;
+};
+inline constexpr Pinch kPinch = {{{{0, 0.186f, 0.117f}, {0.542f, 0.795f, 0.581f}, {0.610f, 0.921f, 0.625f}, {0.923f, 0.928f, 0.516f}, {1.10f, 1.017f, 0.545f}},
+                                  {0, 0.053f, 0.02f, -0.02f, -0.05f}, {1.654f, 0.489f, 0.262f}},
+                                 {-0.007f, 0.050f, 0.999f}, {-1.0f, 0.027f, -0.009f}, {0.0714f, -0.0428f, -0.1228f}};
+inline constexpr Pinch kPinchSmall = {{{{0, 0.255f, 0.110f}, {0.582f, 0.778f, 0.585f}, {0.527f, 0.992f, 0.638f}, {0.836f, 1.033f, 0.512f}, {1.144f, 1.011f, 0.555f}},
+                                       {0, 0.054f, 0.02f, -0.02f, -0.05f}, {1.661f, 0.506f, 0.270f}},
+                                      {0.100f, 0.040f, 0.994f}, {-0.995f, 0.030f, 0.099f}, {0.0584f, -0.0377f, -0.1251f}};
 constexpr Hand Mix(const Hand& a, const Hand& b, float t) {
     Hand hand = {};
     for (int d = 0; d < 5; d++) {
@@ -451,6 +458,7 @@ struct Motion {
     float round = 1.0f; // which way the hand turns with a knob
     float wide = 0.0f;  // of Stretched
 };
+inline const Pinch& PinchOf(const Motion& motion) { return motion.held == Held::Sight ? kPinchSmall : kPinch; }
 // How far a wrist bends, in radians, and how much of its length an arm reaches out to at ease.
 inline constexpr float kWristBends = 0.45f, kAtEase = 0.97f;
 
@@ -507,12 +515,13 @@ Goal ToGoggles(const Arm& arm, const float* camera, const Motion& motion, Vec wr
     // between thumb and finger.
     const Vec control = Row(camera, 3) + view(motion.control.x, motion.control.y, motion.control.z);
     const Turn lies = About(Unit(view(motion.turned.x, motion.turned.y, motion.turned.z), {1, 0, 0}), Length(motion.turned));
-    Vec fingersTo = Unit(Mix(give(as(how.fingers)), lies(motion.knob ? as(kPinchFingers) : view(0.42f, 0.40f, 0.81f)), over), {0, 0, 1});
-    const Vec facing = Mix(give(as(how.palm)), lies(motion.knob ? as(kPinchPalm) : view(0.86f, -0.42f, -0.10f)), over);
+    const Pinch& pinch = PinchOf(motion);
+    Vec fingersTo = Unit(Mix(give(as(how.fingers)), lies(motion.knob ? as(pinch.fingers) : view(0.42f, 0.40f, 0.81f)), over), {0, 0, 1});
+    const Vec facing = Mix(give(as(how.palm)), lies(motion.knob ? as(pinch.palm) : view(0.86f, -0.42f, -0.10f)), over);
     Vec palmTo = Unit(facing - fingersTo * Dot(facing, fingersTo), {1, 0, 0});
     // From the wrist, what is gripped lies along the fingers and off the palm; a fingertip's place is measured off the hand so laid.
     const Vec atHousing = housing - fingersTo * 0.095f - palmTo * 0.040f;
-    const Vec atControl = control + lies(motion.knob ? as(kPinchWrist) : view(-0.092f, 0.011f, -0.104f));
+    const Vec atControl = control + lies(motion.knob ? as(pinch.wrist) : view(-0.092f, 0.011f, -0.104f));
     // On the way over to a knob it goes round the housing and comes to it from outside.
     Vec grip = Mix(atHousing, atControl, over) + as(motion.out) * (motion.knob ? 4.0f * kRound * over * (1.0f - over) : 0.0f);
     // The catch is worked by a twist of the wrist, and what is down is set before the eyes and let be.
@@ -657,7 +666,7 @@ void Reach(const Arm (&arms)[2], std::span<const Limb> left, std::span<const Lim
     Bend(arms[0], left, goal, bone);
     // The fingers let go at once, open widest on the way and close as they arrive.
     const float press = std::clamp(motion.press, 0.0f, 1.0f);
-    const Hand control = motion.knob ? Mix(kPinch, kOpen, 0.35f * std::sin(3.1415927f * std::clamp((press - kTurned) / (1.0f - kTurned), 0.0f, 1.0f)))
+    const Hand control = motion.knob ? Mix(PinchOf(motion).shape, kOpen, 0.35f * std::sin(3.1415927f * std::clamp((press - kTurned) / (1.0f - kTurned), 0.0f, 1.0f)))
                                      : kPress;
     // A finger goes down on the catch, and the hand opens in the bag.
     const Hand held = Mix(Mix(motion.manner.shape, kPress, 0.6f * std::sin(3.1415927f * std::clamp(motion.latched, 0.0f, 1.0f))), kOpen,

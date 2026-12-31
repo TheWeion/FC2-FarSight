@@ -7,11 +7,14 @@
 
 namespace NightVision::Scope {
 
-// What is on the gun in hand, and where its model's middle is on the gun, metres; None, and no gun, where nothing is.
+// What is on the gun in hand, and where its model's middle is on the gun, metres; None, and no gun, where nothing is. Whether it is on
+// the gun's cover, and where the gun's space is in its skeleton's: as the cover has it, where it is on that.
 struct Mount {
     Module module = Module::None;
     uint8_t* gun = nullptr;
     float at[3] = {};
+    bool cover = false;
+    float space[16] = {};
 };
 
 // Whether both mods are there; without them there are no modules.

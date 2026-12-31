@@ -76,24 +76,27 @@ constexpr int32_t StepSight(int32_t now, bool thermal, bool night) { return now 
 // How worn a sight looks by how much of its gun's reliability is left, 0 to 1: 0 looked after to 3 about to fall apart.
 constexpr int WearOf(float left) { return left >= 0.75f ? 0 : left >= 0.5f ? 1 : left >= 0.25f ? 2 : 3; }
 
-// What a NATO sight stands on, by its gun's archetype: 0 the rail it brings along, or the gun's own, which lies 1 lower or 2 higher under
-// the holographic sight's window. And how far back from there it goes to be on the middle of that rail, metres.
+// What a NATO sight or a module stands on, by its gun's archetype: 0 the rail it brings along, or the gun's own, which lies 1 lower or
+// 2 higher under the holographic sight's window. How far on from there it goes, metres, as the M16's is nearer to the eye than any
+// other's. And whether that rail is on the gun's cover, which opens as it is loaded.
 struct Foot {
     int kind;
-    float back;
+    float on;
+    bool cover;
 };
 constexpr Foot FootOn(std::string_view gun) {
-    return gun.starts_with("weapons.Primary.M16") ? Foot{1, 0.035f} : gun.starts_with("weapons.Special.M249") ? Foot{2, 0.0f} : Foot{0, 0.0f};
+    return gun.starts_with("weapons.Primary.M16") ? Foot{1, 0.025f, false} : gun.starts_with("weapons.Special.M249") ? Foot{2, 0.0f, true} : Foot{};
 }
 
 // The round screen in its eyepiece, from the middle of the holographic sight's window, in the gun's model space: so much nearer to the
 // eye, and its radius. art/devices.py has the same figures. Metres.
 inline constexpr float kSightNearer = 0.074f, kSightRadius = 0.0185f;
 
-// That screen in the picture, by the square round it from its top left clockwise as the shooter sees it, and where the gun points: pixels.
+// That screen in the picture, by the square round it from its top left clockwise as the shooter sees it, and where it looks: pixels.
 struct Window {
     float corners[4][2] = {};
     float aim[2] = {};
+    float gun[2] = {}, astray = 0; // where the gun points, and how far that counts instead of where the shots go, 0 to 1
     float depth[4] = {}; // each corner's, at the depth's full reach, a little nearer than its glass: a hand before it is nearer still
     int worn = 0;        // WearOf its gun
     // How large it is: seen aslant only one of the two shrinks.
@@ -126,6 +129,27 @@ inline bool PlaceScreen(const float (&view)[4][4], const float (&model)[3][4], f
     return (at[1][0] - at[0][0]) * (at[3][1] - at[0][1]) - (at[1][1] - at[0][1]) * (at[3][0] - at[0][0]) > 100.0f;
 }
 
+// Where the gun points, once that is something else than where the shots go, as with a gun held low after a sprint: raised or at the hip
+// it is but a degree or two off. `view` and `model` are as above, and `scale` how much the world is enlarged across and down, by its own
+// view's rows, the gun's being drawn with another. It stays in the picture with all that the screen shows, as there is nothing beyond:
+// a gun held far aside sees that edge.
+inline void PointWithGun(const float (&view)[4][4], const float (&model)[3][4], const float (&scale)[2], float width, float height, Window& window) {
+    constexpr float kSame = 0.05f, kOther = 0.12f; // radians
+    const auto along = [&](const float (&row)[4]) {
+        const float size = std::hypot(row[0], row[1], row[2]), gun = std::hypot(model[0][1], model[1][1], model[2][1]);
+        return (row[0] * model[0][1] + row[1] * model[1][1] + row[2] * model[2][1]) / (size * gun);
+    };
+    const float ahead = along(view[3]);
+    const float off = std::clamp((std::acos(std::clamp(ahead, -1.0f, 1.0f)) - kSame) / (kOther - kSame), 0.0f, 1.0f);
+    window.astray = off * off * (3.0f - 2.0f * off);
+    const float size[2] = {width, height}, shows[2] = {window.Size() * 2.0f / 3.0f, window.Size() * 0.5f};
+    for (int i = 0; i < 2; i++) {
+        const float at = (0.5f + (i == 0 ? 0.5f : -0.5f) * scale[i] * along(view[i]) / (std::max)(ahead, 0.05f)) * size[i];
+        const float edge = (std::min)(shows[i], 0.5f * size[i]);
+        window.gun[i] = std::clamp(at, edge, size[i] - edge);
+    }
+}
+
 // Aiming Overhaul's glass: a square of the screen round the lens and two pixels past it, mapped as part of the
 // whole screen, with the second register of `constants` holding the screen's shape and the lens's centre, off
 // the middle, and radius in screen heights, and the fourth where in the picture its centre looks, off that one's middle in
@@ -153,8 +177,9 @@ inline bool ReadLens(const Corner (&quad)[4], const float (&constants)[16], Circ
 
 // How far a scope reaches ahead of its ocular, metres, told by the ocular's radius, which every gun it is on
 // gives alike: the AR-16's, the M1903's and the Dragunov's. 0 for a scope not measured.
+inline constexpr float kShortScope = 0.0925f; // the AR-16's, which is on a mount: on the others there is nothing for a module to stand on
 inline float Length(float ocularRadius) {
-    constexpr float kScopes[][2] = {{0.0121f, 0.0925f}, {0.0156f, 0.2674f}, {0.0184f, 0.3272f}};
+    constexpr float kScopes[][2] = {{0.0121f, kShortScope}, {0.0156f, 0.2674f}, {0.0184f, 0.3272f}};
     for (const auto& [radius, length] : kScopes) {
         if (std::fabs(ocularRadius - radius) < 0.0005f) {
             return length;

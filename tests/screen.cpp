@@ -979,26 +979,31 @@ int main(int argc, char** argv) {
                 std::printf("  the sight turned up: %d, %d, %d\n", lit[0], lit[1], lit[2]);
                 assert(lit[1] > lit[0] * 5 / 4 && lit[2] > lit[1] * 9 / 8);
             }
-            // A night vision one's is its mark's, not its picture's. That shows the light behind the gun where it is known, else the frame's.
+            // A night vision one's knob does both its tube and its marks. It shows the light behind the gun where that is known, else the frame's.
             for (const Module sight : {Module::NatoNight, Module::SovietNight}) {
                 Aim(sight, 0);
                 uint32_t lit[Turning::kGains] = {};
+                int mean[Turning::kGains] = {};
                 std::vector<int> all[Turning::kGains];
                 for (int gain = 0; gain < Turning::kGains; gain++) {
-                    g_behind = gain == 1 ? scene.picture : nullptr;
                     Run(to + "sight-diode" + std::to_string(gain) + size + ".png", scene, 1.5f, {.sightGain = gain});
                     for (int i = 0; i < 81; i++) {
                         lit[gain] = (std::max)(lit[gain], PixelAt(width / 2 + i % 9 - 4, height / 2 + i / 9 - 4) >> 16 & 0xFF);
                     }
                     all[gain] = Whole();
+                    mean[gain] = std::accumulate(all[gain].begin(), all[gain].end(), 0) / static_cast<int>(all[gain].size());
                 }
+                g_behind = scene.picture;
+                Run(to + "sight-behind" + size + ".png", scene, 1.5f, {.sightGain = 1});
                 g_behind = nullptr;
+                const std::vector<int> behind = Whole();
                 int most = 0;
-                for (size_t i = 0; i < all[0].size(); i++) {
-                    most += std::abs(all[1][i] - all[0][i]) > 40;
+                for (size_t i = 0; i < behind.size(); i++) {
+                    most += std::abs(behind[i] - all[1][i]) > 40;
                 }
-                std::printf("  the diode turned up: %u, %u, %u, and %d of %zu places otherwise\n", lit[0], lit[1], lit[2], most, all[0].size());
-                assert(lit[1] > lit[0] + 20 && lit[2] > lit[1] + 10 && most * 20 < static_cast<int>(all[0].size()));
+                std::printf("  the diode turned up: %u, %u, %u, its picture: %d, %d, %d, and %d of %zu places otherwise by the light behind the gun\n", lit[0], lit[1], lit[2],
+                            mean[0], mean[1], mean[2], most, behind.size());
+                assert(lit[1] > lit[0] + 20 && lit[2] > lit[1] + 10 && mean[1] > mean[0] * 5 / 4 && mean[2] > mean[1] * 9 / 8 && most * 20 < static_cast<int>(behind.size()));
             }
             // And a hand before its right half hides that half, bare and through goggles.
             IDirect3DSurface9 *deep = nullptr, *had = nullptr;

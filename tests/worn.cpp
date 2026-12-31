@@ -54,7 +54,8 @@ bool Attachment::Near(uint8_t*) { return g_near; }
 uint8_t* Attachment::Entity() const { return g_slots[Index(this)].loaded ? g_slots[Index(this)].entity : nullptr; }
 void Attachment::SetVisible(uint8_t* entity, bool visible) { Of(entity).visible = visible; }
 void Attachment::DrawAs(uint8_t*, uint8_t* entity) { Of(entity).visible = true; }
-uint8_t* Attachment::Show(uint8_t* parent, const char* archetype, uint32_t bone, const float (&matrix)[16]) {
+uint8_t* Attachment::Show(uint8_t* parent, const char* archetype, uint32_t bone, const float (&matrix)[16], bool onGun) {
+    assert(!onGun);
     Slot& slot = g_slots[Index(this)];
     if (parent == nullptr || archetype == nullptr) {
         slot = {};

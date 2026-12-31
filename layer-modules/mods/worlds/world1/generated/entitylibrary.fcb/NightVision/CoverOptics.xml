@@ -1,0 +1,86 @@
+    <object hash="256A1FF9">
+      <value name="Name" type="String">CoverOptics</value>
+      <object type="Entity">
+        <value name="hidName" type="String">NightVision.CoverOptics</value>
+        <value name="disEntityId" type="Int64">81490</value>
+        <value name="text_hidEntityClass" type="String">CEntity</value>
+        <value name="hidEntityClass" type="Hash">50C95067</value>
+        <value name="hidResourceCount" type="UInt32">1</value>
+        <value name="hidPos" type="Vector3">
+          <x>0</x>
+          <y>0</y>
+          <z>0</z>
+        </value>
+        <value name="hidAngles" type="Vector3">
+          <x>0</x>
+          <y>0</y>
+          <z>0</z>
+        </value>
+        <value name="hidPos_precise" type="Vector3">
+          <x>0</x>
+          <y>0</y>
+          <z>0</z>
+        </value>
+        <value name="hidConstEntity" type="Bool">False</value>
+        <object type="Components">
+          <object type="CFileDescriptorComponent">
+            <value name="hidHasAliasName" type="Bool">False</value>
+            <value name="text_fileName" type="String">graphics\weapons\weaponcustomization\m249_parts.xml</value>
+            <value name="fileName" type="Hash">1A897FE7</value>
+            <value name="hidDescriptor" type="Rml">
+              <hidDescriptor>
+                <component class="GraphicComponent" version="2" detail="0">
+                  <object index="0" boneName="M249_LOD0" bboxMin="-0.024,0.078,0.155" bboxMax="0.018,0.179,0.212" />
+                  <resource fileName="graphics\weapons\weaponcustomization\m249_parts.xbg" bboxMin="-0.024,0.078,0.155" bboxMax="0.018,0.179,0.212" />
+                  <skeleton name="M249" pos="0,0,0" rot="1,-0,-0,-0" />
+                </component>
+              </hidDescriptor>
+            </value>
+          </object>
+          <object type="CGraphicComponent">
+            <value name="hidHasAliasName" type="Bool">False</value>
+            <value name="bCastShadow" type="Bool">True</value>
+            <value name="bReceiveShadow" type="Bool">True</value>
+            <value name="bCastAmbientShadow" type="Bool">True</value>
+            <value name="olgLightGroup" type="Hash">00000501</value>
+            <value name="bAllowCullBySize" type="Bool">False</value>
+            <value name="agAmbientGroup" type="Hash">00000000</value>
+            <value name="bBehaveLikeAPickup" type="Bool">False</value>
+            <value name="bShowInReflection" type="Bool">True</value>
+            <value name="bAlwaysShowInReflection" type="Bool">False</value>
+            <value name="bOverrideLODSphere" type="Bool">False</value>
+            <value name="fLODSphereRadius" type="Float">0</value>
+            <value name="hidSkyOcclusion0" type="Hash">FFFFFFFF</value>
+            <value name="hidSkyOcclusion1" type="Hash">FFFFFFFF</value>
+            <value name="hidSkyOcclusion2" type="Hash">FFFFFFFF</value>
+            <value name="hidSkyOcclusion3" type="Hash">FFFFFFFF</value>
+            <value name="hidGroundColor" type="Hash">FFFFFFFF</value>
+            <value name="hidObjectHeight" type="Float">3</value>
+            <value name="hidHeightAbove" type="Float">0</value>
+            <value name="hidHasAmbientValues" type="Bool">False</value>
+            <object type="object">
+              <value name="hidIndex" type="UInt32">0</value>
+              <value name="text_objModel" type="String">graphics\weapons\weaponcustomization\m249_parts.xbg</value>
+              <value name="objModel" type="Hash">0AC3BAA0</value>
+              <value name="hidMeshName" type="String">HOLO</value>
+              <value name="text_hidNodeName" type="String">M249</value>
+              <value name="hidNodeName" type="Hash">8BFA15FD</value>
+              <value name="text_hidNodeNameLOD0" type="String">HOLO_LOD0</value>
+              <value name="hidNodeNameLOD0" type="Hash">ACD00D8B</value>
+              <value name="hidDetailObject" type="Bool">False</value>
+            </object>
+            <object type="object">
+              <value name="hidIndex" type="UInt32">1</value>
+              <value name="text_objModel" type="String">graphics\weapons\weaponcustomization\m249_parts.xbg</value>
+              <value name="objModel" type="Hash">0AC3BAA0</value>
+              <value name="hidMeshName" type="String">SCOPE_AR16</value>
+              <value name="text_hidNodeName" type="String">M249</value>
+              <value name="hidNodeName" type="Hash">8BFA15FD</value>
+              <value name="text_hidNodeNameLOD0" type="String">SCOPE_AR16_LOD0</value>
+              <value name="hidNodeNameLOD0" type="Hash">9C3F4F1A</value>
+              <value name="hidDetailObject" type="Bool">False</value>
+            </object>
+          </object>
+        </object>
+      </object>
+    </object>

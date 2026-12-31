@@ -62,8 +62,8 @@ namespace {
     FCSE::Relocation<EntityFn> g_destroyProxy{FCSE::Uplay(0x0029B7F0)};
     FCSE::Relocation<FreeFn> g_free{FCSE::Uplay(0x00228AD0)};
 
-    // The graphic component: its skeleton, whose first bone's name comes first and is its root, the viewports it is drawn close
-    // to the eye in, as the gun in first person is, and its shadow.
+    // The graphic component: its skeleton, whose first bone is its root, each beginning with its name; and the viewports it is drawn close
+    // to the eye in, as the gun in first person is.
     constexpr uint32_t kGraphic = FCSE::Crc32("CGraphicComponent");
     using SkeletonFn = uint8_t*(__fastcall*)(uint8_t* graphic);
     using SetNearFn = void(__fastcall*)(uint8_t* graphic, void* unused, uint32_t viewports, uint32_t on);
@@ -72,6 +72,7 @@ namespace {
     constexpr ptrdiff_t kNear = 0x12C;
     constexpr ptrdiff_t kBones = 0x20;
     constexpr ptrdiff_t kBoneCount = 0x2C;
+    constexpr ptrdiff_t kBoneSize = 0xA0, kBonePosed = 0x50;
 
     // A place in the world is a float, half a millimetre coarse far from the origin. What its rounding leaves out the engine gives, for
     // drawing, to what hangs from a binding that asks for it, as the player's own body does and the gun in his hands does not: so what is
@@ -105,15 +106,18 @@ namespace {
         return g_component(entity, nullptr, &kGraphic);
     }
 
-    // The skeleton's first bone, in whose space the model is.
-    bool RootOf(uint8_t* entity, uint32_t& bone) {
+    // The bone of that name, or the first; null where there is none.
+    const uint8_t* BoneOf(uint8_t* entity, uint32_t name) {
         uint8_t* graphic = GraphicOf(entity);
         uint8_t* skeleton = graphic != nullptr ? Field<SkeletonFn*>(graphic, 0)[kSkeletonSlot](graphic) : nullptr;
-        if (skeleton == nullptr || Field<int32_t>(skeleton, kBoneCount) < 1) {
-            return false;
+        const int32_t count = skeleton != nullptr ? Field<int32_t>(skeleton, kBoneCount) : 0;
+        for (int32_t i = 0; i < count; i++) {
+            const uint8_t* bone = Field<const uint8_t*>(skeleton, kBones) + i * kBoneSize;
+            if (name == Attachment::kRoot || Field<const uint32_t>(bone, 0) == name) {
+                return bone;
+            }
         }
-        bone = *Field<const uint32_t*>(skeleton, kBones);
-        return true;
+        return nullptr;
     }
 
     // What is attached is the plugin's to make again, so it is left out: put last, behind the count, while its parent
@@ -278,7 +282,7 @@ uint8_t* Attachment::Put(const char* archetype, const float (&matrix)[16]) {
     return entity;
 }
 
-uint8_t* Attachment::Show(uint8_t* parent, const char* archetype, uint32_t bone, const float (&matrix)[16]) {
+uint8_t* Attachment::Show(uint8_t* parent, const char* archetype, uint32_t bone, const float (&matrix)[16], bool onGun) {
     if (parent == nullptr || archetype == nullptr) {
         parent = nullptr;
         archetype = nullptr;
@@ -289,16 +293,19 @@ uint8_t* Attachment::Show(uint8_t* parent, const char* archetype, uint32_t bone,
     }
     const bool bound = (Field<uint32_t>(entity, kFlags) & kBound) != 0;
     if (!bound) {
-        const bool onRoot = bone == kRoot;
-        if (onRoot && !RootOf(parent, bone)) {
-            return nullptr;
+        if (bone == kRoot) {
+            const uint8_t* root = BoneOf(parent, kRoot);
+            if (root == nullptr) {
+                return nullptr;
+            }
+            bone = Field<const uint32_t>(root, 0);
         }
         g_wait(parent);
         ++Field<int32_t>(m_proxy, kHolders);
         g_bind(parent, nullptr, m_proxy, &bone, 0, 0);
         g_wait(entity);
         m_set = false;
-        if (onRoot && g_originalSetRest != nullptr) {
+        if (onGun && g_originalSetRest != nullptr) {
             m_graphic = GraphicOf(entity);
             m_parentGraphic = GraphicOf(parent);
             std::fill_n(m_rest, 3, 0.0f);
@@ -307,6 +314,14 @@ uint8_t* Attachment::Show(uint8_t* parent, const char* archetype, uint32_t bone,
     }
     SetMatrix(entity, matrix);
     return entity;
+}
+
+bool Attachment::Pose(uint8_t* entity, uint32_t bone, float (&matrix)[16]) {
+    const uint8_t* at = BoneOf(entity, bone);
+    if (at != nullptr) {
+        std::copy_n(&Field<const float>(at, kBonePosed), 16, matrix);
+    }
+    return at != nullptr;
 }
 
 void Attachment::SetVisible(uint8_t* entity, bool visible) {
