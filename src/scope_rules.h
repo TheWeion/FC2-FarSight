@@ -60,17 +60,31 @@ inline bool IsDot(const MarkCorner (&corners)[6]) {
     return std::all_of(corners, corners + 6, [](const MarkCorner& at) { return std::fabs(at.s - at.x - 0.5f) < 0.1f && std::fabs(at.t - at.y - 0.5f) < 0.1f; });
 }
 
-// The thermal sight that takes a holographic one's place: which side's gun it is on is told by the dot that Weapon Customization
+// The thermal sight that takes a holographic one's place, and by it the night vision one: which side's gun it is on is told by the dot that Weapon Customization
 // gives it, red for NATO's and green for the Soviet ones.
 constexpr Module SightFor(std::string_view dot) {
     return dot.ends_with("red-dot.png") ? Module::NatoSight : dot.ends_with("green-dot.png") ? Module::SovietSight : Module::None;
 }
 
+// What stands there for a gun saved with `saved`, 0 the holographic sight, 1 its side's thermal one and 2 the night vision one, of
+// those that are the player's; and the key's next of them.
+constexpr Module SightOn(Module thermal, int32_t saved) {
+    return saved == 1 ? thermal : saved != 2 ? Module::None : thermal == Module::NatoSight ? Module::NatoNight : Module::SovietNight;
+}
+constexpr int32_t StepSight(int32_t now, bool thermal, bool night) { return now == 0 && thermal ? 1 : now != 2 && night ? 2 : 0; }
+
 // How worn a sight looks by how much of its gun's reliability is left, 0 to 1: 0 looked after to 3 about to fall apart.
 constexpr int WearOf(float left) { return left >= 0.75f ? 0 : left >= 0.5f ? 1 : left >= 0.25f ? 2 : 3; }
 
-// Whether a gun, by its archetype's name, has a rail of its own.
-constexpr bool HasRail(std::string_view gun) { return gun.starts_with("weapons.Primary.M16") || gun.starts_with("weapons.Special.M249"); }
+// What a NATO sight stands on, by its gun's archetype: 0 the rail it brings along, or the gun's own, which lies 1 lower or 2 higher under
+// the holographic sight's window. And how far back from there it goes to be on the middle of that rail, metres.
+struct Foot {
+    int kind;
+    float back;
+};
+constexpr Foot FootOn(std::string_view gun) {
+    return gun.starts_with("weapons.Primary.M16") ? Foot{1, 0.035f} : gun.starts_with("weapons.Special.M249") ? Foot{2, 0.0f} : Foot{0, 0.0f};
+}
 
 // The round screen in its eyepiece, from the middle of the holographic sight's window, in the gun's model space: so much nearer to the
 // eye, and its radius. art/devices.py has the same figures. Metres.

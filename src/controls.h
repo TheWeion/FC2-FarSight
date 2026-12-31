@@ -32,7 +32,7 @@ constexpr int PartOf(Device device, int way) {
     }
     return device == kNone || (SpecOf(device).modes & Has(Mode::Thermal)) == 0 ? kModes : way > 0 || device != Device::ThermalHigh ? kUp : kDown;
 }
-constexpr int PartOf(Module module, int way) { return !IsBrightness(way) || module == Module::NightVision ? kModes : way > 0 ? kUp : kDown; }
+constexpr int PartOf(Module module, int way) { return !IsBrightness(way) || IsTube(module) ? kModes : way > 0 ? kUp : kDown; }
 
 // A button pressed or a knob turned with the hand at it, and again while its key is held.
 struct Turning {
@@ -107,7 +107,7 @@ private:
     void Wear(Device device, float from);
 };
 
-// The module or thermal sight on the gun, whose own button or knob the hand goes to off the gun. A thermal one has white hot and black
+// The module or sight on the gun, whose own button or knob the hand goes to off the gun. A thermal one has white hot and black
 // hot, a tube no modes.
 struct SightControls : Turning {
     static constexpr float kReach = 0.4f; // seconds for the hand to get there, and back

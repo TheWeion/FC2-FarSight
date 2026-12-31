@@ -127,13 +127,12 @@ namespace {
         Arm::Update(g_controls, g_sight, Scope::OnGun());
         Worn::Update(g_controls);
         Crate::Update(Player::Entity(), Gear::Waiting());
-        const Screen::Lens lens = Scope::Lens();
         // A purely thermal picture has its night vision tube, lamp and all, switched off.
         const bool tube = on && g_controls.mode != Mode::Thermal;
         Detect::Update(tube && g_detection ? SpecOf(g_controls.wearing).emission : Emission{});
         // From the moment the hand goes up, so that the picture is there as they are switched on.
         const bool soon = g_controls.wearing != kNone && (g_controls.reach > 0.0f || g_controls.lowered > 0.0f);
-        Heat::Want((soon && g_controls.mode != Mode::NightVision) || (Scope::ThermalOnGun() && (lens.radius > 0.0f || Scope::ThermalSight())));
+        Heat::Want((soon && g_controls.mode != Mode::NightVision) || Scope::NeedsHeat());
         Screen::Set({g_controls.wearing, g_controls.lowered, g_controls.mode, g_controls.palette, g_controls.picking,
                      g_controls.pick, carried, g_seconds, kKeyNames[g_dropKey], g_on, Gear::Aimed(), Worn::Working(), g_sight.palette, g_sight.gain, g_controls.gain, g_controls.part});
     }

@@ -44,7 +44,8 @@ namespace {
                                          "hud_icon_thermal160", "hud_icon_thermal320", "hud_icon_psq20"};
     static_assert(std::size(kPictures) == NightVision::kDevices);
     constexpr const char* kMessages[] = {"MESSAGEBOX_BAZAAR_NV1", "MESSAGEBOX_BAZAAR_NV2", "MESSAGEBOX_BAZAAR_NV3",
-                                         "MESSAGEBOX_BAZAAR_NV4", "MESSAGEBOX_BAZAAR_NV5", "MESSAGEBOX_BAZAAR_NV6"};
+                                         "MESSAGEBOX_BAZAAR_NV4", "MESSAGEBOX_BAZAAR_NV5", "MESSAGEBOX_BAZAAR_NV6",
+                                         "MESSAGEBOX_BAZAAR_NV7"};
 
     // magma::Element::SetVisible, with which Inventory Overhaul fills its note anew in every frame.
     using SetVisibleFn = void(__fastcall*)(uint8_t* element, void* unused, int32_t visible);

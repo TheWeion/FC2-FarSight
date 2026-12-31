@@ -13,9 +13,14 @@ inline constexpr size_t kDevices = static_cast<size_t>(Device::Count);
 inline constexpr Device kNone = Device::Count;
 constexpr uint32_t Bit(Device device) { return 1u << static_cast<uint32_t>(device); }
 
-// What is fitted to a gun: a module on its magnifying scope, or a thermal sight where its holographic one was, of the side whose
+// What is fitted to a gun: a module on its magnifying scope, or a sight where its holographic one was, of the side whose
 // gun it is. The first three are saved as numbers.
-enum class Module : uint8_t { None, NightVision, Thermal, NatoSight, SovietSight };
+enum class Module : uint8_t { None, NightVision, Thermal, NatoSight, SovietSight, NatoNight, SovietNight };
+// Those in a red dot's place, those of them with a tube and no thermal core, and what has a tube at all, and so no modes to switch.
+constexpr bool IsSight(Module module) { return module >= Module::NatoSight; }
+constexpr bool IsNight(Module module) { return module >= Module::NatoNight; }
+constexpr bool IsTube(Module module) { return module == Module::NightVision || IsNight(module); }
+constexpr bool IsSoviet(Module module) { return module == Module::SovietSight || module == Module::SovietNight; }
 
 enum class Mode : uint8_t { NightVision, Thermal, Fusion };
 
@@ -105,33 +110,35 @@ constexpr Control ControlOf(Device device, int part = kModes) {
 // Which piece of housing it is on, as the wearer sees them: there is one, but the X200xp's brightness is too far from its buttons.
 constexpr int PieceOf(Device device, int part) { return device == Device::ThermalLow && part == kUp; }
 
-// The same of what is on a gun, from its model's own middle: the gain knob on the left of the night vision module, and three keys on
-// top of the others.
+// The same of what is on a gun, from its model's own middle: one knob on the left of what has a tube, the gain's or the reticle's light,
+// and three keys on top of the others.
 constexpr Control ControlOf(Module module, int part = kModes) {
-    if (part != kModes && module != Module::NightVision) {
+    if (part != kModes && !IsTube(module)) {
         const bool up = part == kUp;
-        return module == Module::Thermal   ? Control{false, {up ? 0.013f : 0.0f, 0.032f, 0.0384f}, {0, 0, 1}, {}, {1.3f, -0.2f, 0.5f}}
+        return module == Module::Thermal   ? Control{false, {up ? 0.012f : 0.0f, 0.0155f, 0.0320f}, {0, 0, 1}, {}, {1.3f, -0.2f, 0.5f}}
                : module == Module::NatoSight ? Control{false, {0.0068f, up ? -0.0268f : -0.0412f, 0.0221f}, {0, 0, 1}, {}, {}}
                                              : Control{false, {up ? 0.0086f : -0.0086f, -0.020f, 0.0227f}, {0, 0, 1}, {}, {}};
     }
-    return module == Module::NightVision ? Control{true, {-0.048f, 0.038f, -0.020f}, {-1, 0, 0}, {}, {0, -0.137f, 3.139f}}
-           : module == Module::Thermal   ? Control{false, {-0.013f, 0.032f, 0.0384f}, {0, 0, 1}, {}, {1.3f, -0.2f, 0.5f}}
+    return module == Module::NightVision ? Control{true, {-0.0388f, 0.025f, 0.015f}, {-1, 0, 0}, {}, {0, -0.137f, 3.139f}}
+           : module == Module::NatoNight ? Control{true, {-0.0342f, -0.047f, -0.0134f}, {-1, 0, 0}, {}, {0, -0.137f, 3.139f}}
+           : module == Module::SovietNight ? Control{true, {-0.0268f, -0.017f, -0.025f}, {-1, 0, 0}, {}, {0, -0.137f, 3.139f}}
+           : module == Module::Thermal   ? Control{false, {-0.012f, 0.0155f, 0.0320f}, {0, 0, 1}, {}, {1.3f, -0.2f, 0.5f}}
            : module == Module::NatoSight ? Control{false, {-0.0062f, -0.034f, 0.0223f}, {0, 0, 1}, {}, {}}
                                          : Control{false, {0, -0.0404f, 0.0232f}, {0, 0, 1}, {}, {}};
 }
 
-inline constexpr const char* kModuleIds[] = {"", "nvg scope module", "thermal scope module", "nato thermal sight", "soviet thermal sight"};
+inline constexpr const char* kModuleIds[] = {"", "nvg scope module", "thermal scope module", "nato thermal sight", "soviet thermal sight", "nato night sight", "soviet night sight"};
 
-// The thermal sights, the first from Module::NatoSight on.
+// The sights, the first from Module::NatoSight on.
 struct SightSpec {
     const char* prompt;
-    float lines;          // of the core, on a display 4 to 3
+    float lines;          // of the thermal core, on a display 4 to 3
     float rate;           // frames a second
     float noise;          // 0 to 1
     uint32_t body, glass; // how many triangles its model has of each, by which its draw is known
 };
-inline constexpr SightSpec kSights[] = {{"4  Sight: AN/PAS-23 thermal", 240, 30, 0.25f, 3611, 116}, {"4  Sight: Katran-2 thermal", 120, 25, 0.4f, 4895, 96}};
-constexpr bool IsSight(Module module) { return module >= Module::NatoSight; }
+inline constexpr SightSpec kSights[] = {{"4  Sight: AN/PAS-23 thermal", 240, 30, 0.25f, 3414, 116}, {"4  Sight: Katran-2 thermal", 120, 25, 0.4f, 4895, 96},
+                                       {"4  Sight: AN/PVS-17B night vision", 0, 0, 0, 6399, 96}, {"4  Sight: 1PN93-1 night vision", 0, 0, 0, 5706, 96}};
 constexpr const SightSpec& SightOf(Module module) { return kSights[static_cast<size_t>(module) - static_cast<size_t>(Module::NatoSight)]; }
 
 }

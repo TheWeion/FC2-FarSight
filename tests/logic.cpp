@@ -113,6 +113,10 @@ static void CheckSight() {
         assert(Work(c, 2.0f, {.sight = module}) <= 1 && c.reach == 0.0f && !c.Wanted());
     }
     // With Shift it is the brightness, which has an end either way, at which a key does nothing and one held stops. A tube has no other mode.
+    for (const Module module : {Module::NatoNight, Module::SovietNight}) {
+        SightControls night;
+        assert(Work(night, 2.0f, {.sight = module, .sightMode = 1}) == 0 && Work(night, 2.0f, {.sight = module, .sightMode = kBright}) == 1 && night.gain == 2 && night.part == kModes);
+    }
     SightControls tube;
     const Keys more{.sight = Module::NightVision, .sightMode = kBright, .sightHolding = kBright};
     const Keys less{.sight = Module::NightVision, .sightMode = -kBright, .sightHolding = -kBright};

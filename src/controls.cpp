@@ -73,7 +73,7 @@ bool Turning::Work(float moved, int holding, bool modes) {
 }
 
 bool SightControls::Tick(float seconds, const Keys& keys) {
-    const bool modes = keys.sight != Module::NightVision;
+    const bool modes = !IsTube(keys.sight);
     if (keys.sight == Module::None) {
         pressing = again = false;
         press = stay = 0.0f;

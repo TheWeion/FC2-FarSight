@@ -1,9 +1,9 @@
-"""The nine objects. Dimensions in docs/devices.md where they are known, by eye where not."""
+"""The thirteen objects. Dimensions in docs/devices.md where they are known, by eye where not."""
 import math
 
 from mathutils import Matrix, Vector
 
-from kit import BACK, BAND, DOWN, OPTIC, RAIL, SWITCH, TAU, UP, Kit, oval, place, smooth
+from kit import BACK, BAND, DOWN, HIGH, LOW, OPTIC, RAIL, SWITCH, TAU, UP, Kit, oval, place, smooth
 
 # Cells of the lens texture.
 GREEN, AMBER, GERMANIUM, INFRARED = range(4)
@@ -576,80 +576,80 @@ def psq20(k):
     k.lathe([(-2, 5), (9, 5), (10, 4), (14, 3.2)], "rubber", place((24, 60, 15), (0.9, -0.5, 0.1)), 14)
 
 
-def clamp(k, y, length, z, lever=1):
-    """The rail grabber under a scope module, thrown by a lever."""
-    k.slab([(-17, -9), (-10.4, -9), (-10.4, -4.6), (-7.6, -2), (7.6, -2), (10.4, -4.6), (10.4, -9), (17, -9), (17, 4), (14, 7), (-14, 7), (-17, 4)],
-           y - length / 2, y + length / 2, "anodised", place((0, 0, z)), 0.9, 1)
-    k.lathe([(0, 6), (4, 6), (5, 5)], "steel", place((lever * 17, y, z - 1), (lever, 0, 0)), 16)
-    k.sweep([(lever * 20.4, y, z - 1), (lever * 22, y - 13, z - 1), (lever * 22.8, y - 34, z)], [(-4, -1.8), (4, -1.8), (4, 1.8), (-4, 1.8)], "anodised",
-            [(lever, 0, 0)] * 3, 4)
+# How far a scope module's own optics lie above the scope's: the Dragunov's gas tube is 17 under its scope's axis, the most in the way of any.
+RAISED = 6.5
 
 
-def coupler(k):
-    """The soft end that meets the scope, and the glass in it."""
-    k.lathe([(5, 19), (1, 20), (0, 22), (0, 24), (1.4, 25.4), (9, 25.4), (10, 24), (18, 24)], "rubber", place(), 32)
-    k.lens(18.9, 4.8, AMBER, place(), facing=-1, bulge=0.1)
+def collar(k):
+    """What holds a module to the scope and nothing else does: a split ring clamped on its bell, 19 in radius, behind it the soft lip that
+    closes on the narrower tube, or on the M1903's bell of 15.5, and the glass inside."""
+    k.lathe([(-10, 19.6), (-14.4, 15.7), (-15.6, 16.3), (-15.6, 20.4), (-14, 22), (-10, 22)], "rubber", place(), 32)
+    k.lathe([(-11, 21.4), (-10.4, 23), (-1.6, 23), (-1, 21.4)], "anodised", place(), 40)
+    for x in (-1, 1):
+        # The split, on both sides, and the bolt through its ears.
+        k.box((5.6, 8.2, 4.4), (x * 24.2, -6, 3), "anodised", 0.8)
+        k.box((5.6, 8.2, 4.4), (x * 24.2, -6, -3), "anodised", 0.8)
+        k.lathe([(-1.2, 1.6), (1.2, 1.6)], "steel", place((x * 24.6, -6, 0), (0, 0, 1)), 8)
+        k.screw((x * 24.6, -6, 5.2), (0, 0, 1), 2.0, kind="hex")
+    k.lens(18.6, 1.2, AMBER, place(), facing=-1, bulge=0.1)
 
 
 def module_nv(k):
     """A clip-on night sight: a mirror lens before the scope, its spider in the middle of the glass."""
-    coupler(k)
-    k.lathe([(14, 28), (16, 31), (46, 31), (54, 36), (92, 36), (94, 35)], "anodised", place(), 36)
-    k.loft([(18, oval(58, 40, 5, 36, 0, -21)), (20, oval(62, 44, 5, 36, 0, -21)), (84, oval(62, 44, 5, 36, 0, -21)), (87, oval(58, 40, 5, 36, 0, -21))], "polymer")
-    k.lathe([(94, 37), (95.4, 38.6), (114, 38.6), (115.4, 37)], "polymer", place(), ribs=30, depth=1.7)
-    k.lathe([(115, 36.6), (124, 36.6), (125.4, 35.2), (125.4, 33), (117, 31)], "anodised", place(), 36)
-    k.lens(30.9, 117.2, GREEN, place(), bulge=0.1, count=32)
-    k.lathe([(116, 12), (123.4, 12), (124.4, 11), (124.4, 4), (123.4, 3)], "anodised", place(), 24)
+    collar(k)
+    top = place((0, 0, RAISED))
+    k.loft([(-1.6, hull((0, 0, 21.6))), (1, hull((0, 1.4, 22.2))), (7, hull((0, RAISED, 22)))], "anodised", angle=50)
+    k.lathe([(6, 22), (42, 22), (43, 21.2), (45, 21.2), (46, 22), (56, 22), (57, 21)], "anodised", top, 40)
+    # The tube's housing sits on it like a saddle, with the gain knob on its left and the battery on its right.
+    k.loft([(9, oval(43, 27, 5, 36, 0, 16)), (11, oval(46, 30, 5, 36, 0, 16)), (39, oval(46, 30, 5, 36, 0, 16)), (41, oval(43, 27, 5, 36, 0, 16))], "polymer")
+    k.lathe([(56, 21.6), (57, 22.8), (69, 22.8), (70, 21.6)], "polymer", top, ribs=26, depth=1.4)
+    k.lathe([(69.4, 21.4), (75, 21.4), (76, 20.4), (76, 19), (71, 18.2)], "anodised", top, 40)
+    k.lens(18.1, 71.2, GREEN, top, bulge=0.1, count=32)
+    k.lathe([(70, 7.4), (75, 7.4), (75.8, 6.6), (75.8, 2.6), (75, 2)], "anodised", top, 24)
     # The gain, which src/devices.h has the place of, as of the other three's keys.
     k.part = SWITCH
-    knob(k, (-30.6, 38, -20), (-1, 0, 0), 11, 12, 10)
+    knob(k, (-22.8, 25, 15), (-1, 0, 0), 9, 10.6, 10)
     k.part = OPTIC
-    battery(k, (28, 62, -20), (1, 0, 0), 12, 8, "polymer")
-    k.cable([(47, 62, -31), (52, 54, -38), (44, 44, -38), (32, 42, -32)], 1.2)
-    rail(k, (0, 66, 43), 40, None, 4)
-    k.box((17, 42, 9), (0, 66, 33), "anodised", 1.2)
-    clamp(k, 50, 52, -52, -1)
-    k.box((28, 46, 8), (0, 50, -44), "anodised", 1.2)
+    battery(k, (19, 25, 15), (1, 0, 0), 8.6, 1.5, "polymer")
     for x in (-1, 1):
-        for y in (26, 78):
-            k.screw((x * 31, y, -30), (x, 0, 0), 2.1, kind="hex")
-    k.plate((31.1, 36, -20), (1, 0, 0), (0, 0, 1), (25, 13), 1)
-    k.plate((-31.1, 66, -20), (-1, 0, 0), (0, 0, 1), (28, 14), 2)
+        for y in (14.5, 35.5):
+            k.screw((x * 15, y, 30.6), (0, 0, 1), 1.7, kind="hex")
+    k.plate((0, 25, 31.1), (0, 0, 1), (0, 1, 0), (22, 11), 2)
+    k.plate((0, 50.5, RAISED + 22.1), (0, 0, 1), (0, 1, 0), (13, 6.5), 1)
 
 
 def module_thermal(k):
     """A clip-on thermal sight: a finned brick with a germanium eye."""
-    shell = [(-31, -33), (31, -33), (37, -27), (37, 24), (27, 34), (-27, 34), (-37, 24), (-37, -27)]
-    inner = [(x * 0.93, z * 0.93) for x, z in shell]
-    coupler(k)
-    k.loft([(15, inner), (18, shell), (98, shell), (102, inner)], "polymer", bevel=1.8)
-    for i in range(8):
-        y = 48 + i * 6
-        k.slab([(x * 1.06, z * 1.045) for x, z in shell], y, y + 2.6, "anodised", None, 0.7, 1)
-    k.slab([(x * 0.97, z * 0.97) for x, z in shell], 101, 106, "anodised", None, 1.5)
-    objective(k, 0, 0, 105, 31, GERMANIUM, 17, 24, 25)
-    # Keypad on the rear deck, battery at the side.
-    k.slab(oval(44, 22, 4, 28), 0, 2.2, "rubber", place((0, 32, 33.6), (0, 0, 1)), 0.8)
-    for x in (-13, 0, 13):
+    shell = [(-18, -16), (18, -16), (22, -12), (22, 21), (15.6, 28), (-15.6, 28), (-22, 21), (-22, -12)]
+    inner = [(x * 0.93, (z - 6) * 0.93 + 6) for x, z in shell]
+    def grown(share):
+        return [(x * share, (z - 6) * share + 6) for x, z in shell]
+    collar(k)
+    k.loft([(-1.4, inner), (1.4, shell), (58, shell), (61, inner)], "polymer", bevel=1.4)
+    for i in range(6):
+        y = 33 + i * 4.4
+        k.slab(grown(1.045), y, y + 1.9, "anodised", None, 0.5, 1)
+    k.slab(grown(0.96), 60, 63.6, "anodised", None, 1.2)
+    objective(k, 0, RAISED, 62.6, 20, GERMANIUM, 9, 22, 16.6)
+    # The keys on top of the rear, the battery high at the side: the AR-16 has something of its own low on that one.
+    k.slab(oval(38, 17, 4, 28), 0, 1.8, "rubber", place((0, 15.5, 27.6), (0, 0, 1)), 0.7)
+    for x in (-12, 0, 12):
         # The menu with its dimple, less and more.
-        k.part = {-13: SWITCH, 0: DOWN, 13: UP}[x]
-        k.lathe([(0, 4.2), (2, 4.2), (2.8, 3.4)], "rubber", place((x, 32, 35.6), (0, 0, 1)), 14)
+        k.part = {-12: SWITCH, 0: DOWN, 12: UP}[x]
+        k.lathe([(0, 4.2), (2, 4.2), (2.8, 3.4)], "rubber", place((x, 15.5, 29.2), (0, 0, 1)), 14)
         if x < 0:
-            k.lathe([(2.6, 1.4), (3.3, 0.9)], "paint_white", place((x, 32, 35.6), (0, 0, 1)), 10)
+            k.lathe([(2.6, 1.4), (3.3, 0.9)], "paint_white", place((x, 15.5, 29.2), (0, 0, 1)), 10)
         else:
-            k.box((3.4, 0.6, 0.5), (x, 32, 38.4), "paint_white", 0, 1)
+            k.box((3.4, 0.6, 0.5), (x, 15.5, 32), "paint_white", 0, 1)
         if x > 0:
-            k.box((0.6, 3.4, 0.5), (x, 32, 38.4), "paint_white", 0, 1)
+            k.box((0.6, 3.4, 0.5), (x, 15.5, 32), "paint_white", 0, 1)
     k.part = OPTIC
-    battery(k, (46, 26, -10), (0, 1, 0), 12.5, 50, "polymer")
-    k.box((12, 56, 15), (37, 54, -10), "polymer", 2)
-    knob(k, (-37, 32, -4), (-1, 0, 0), 9.5, 11, 10)
+    battery(k, (26.4, 6, 12), (0, 1, 0), 8.4, 40, "polymer")
+    k.box((8, 36, 10), (21, 26, 12), "polymer", 1.4)
     for x in (-1, 1):
         for z in (-1, 1):
-            k.screw((x * 28, 106, z * 23), (0, 1, 0), 2.1, kind="hex")
-    clamp(k, 56, 58, -47, -1)
-    k.box((28, 50, 8), (0, 56, -38), "anodised", 1.2)
-    k.plate((-37.2, 32, 15), (-1, 0, 0), (0, 0, 1), (22, 9), 2)
+            k.screw((x * 17, 63.6, RAISED - 0.5 + z * 17), (0, 1, 0), 1.7, kind="hex")
+    k.plate((-22.1, 16, 5), (-1, 0, 0), (0, 0, 1), (20, 10), 2)
 
 
 # A thermal sight's round screen, 74 behind the middle of the holographic window it replaces, and its radius: src/scope_rules.h. Both
@@ -678,26 +678,53 @@ def eyering(k, material, ribs, depth, front):
     k.lathe([(SCREEN + 0.2, r + 0.3), (SCREEN - 0.1, r + 0.3)], "void", count=48)
 
 
-def foot(k):
-    """A rail grabber, and apart from it the rail it holds, for the guns that have none of their own."""
-    # Bolted and no wider: the SPAS-12's folded stock lies along both its sides.
-    k.slab([(-15.4, -9), (-10.4, -9), (-10.4, -4.6), (-7.6, -2), (7.6, -2), (10.4, -4.6), (10.4, -9), (15.4, -9), (15.4, 4), (12.4, 7), (-12.4, 7), (-15.4, 4)],
-           -59, -9, "anodised", place((0, 0, -28.7)), 0.9, 1)
-    for y in (-50, -18):
-        k.lathe([(0, 4.2), (1, 4.2), (1.5, 3.6)], "steel", place((-15.4, y, -31.6), (-1, 0, 0)), 6)
-    k.box((27, 50, 6), (0, -34, -25), "anodised", 1.2)
-    # The lug in the rail's slots. The AR-16's own rail lies 34.2 under the window, 3.5 lower than the one below, and the M249's 28.9.
-    k.box((10, 46, 9), (0, -34, -32), "anodised", 0.8)
-    k.part = RAIL
-    # Where the red dot's lay.
-    rail(k, (0, -22.5, -33.3), 100, None, 10, material="anodised")
-    # Down between the guns' tops, the lowest of which, the SPAS-12's, is 44 under the window: in the others it is out of sight.
-    k.box((14, 84, 8), (0, -21, -42), "anodised", 1)
-    for y in (-58, 14):
-        k.box((23, 13, 6), (0, y, -41), "anodised", 1)
-        for x in (-1, 1):
-            k.screw((x * 11.5, y, -41), (x, 0, 0), 2.6, kind="hex")
-    k.part = OPTIC
+# Each gun's rail lies at its own height under the window: 30.7 for the one a sight brings along, for the guns that have none, 34.2 for
+# the AR-16's and 28.9 for the M249's. The foot for each is a part of its own, made well apart from the others so that none shades or
+# hides another, and put back in its place by art/export.py.
+FEET = {RAIL: (0, 0.0), LOW: (150, 3.5), HIGH: (-150, -1.8)}
+
+
+def foot(k, y, length, top, stars=False):
+    """A rail grabber from `top` down, for each height of rail, and the rail for the guns that have none of their own."""
+    for part, (aside, lower) in FEET.items():
+        k.part, k.at = part, Matrix.Translation((aside, 0, 0))
+        # No wider: the SPAS-12's folded stock lies along both its sides.
+        k.slab([(-15.4, -9), (-10.4, -9), (-10.4, -4.6), (-7.6, -2), (7.6, -2), (10.4, -4.6), (10.4, -9), (15.4, -9), (15.4, 4), (12.4, 7), (-12.4, 7), (-15.4, 4)],
+               y - length / 2, y + length / 2, "anodised", place((0, 0, -28.7 - lower)), 0.9, 1)
+        for side in (-1, 1):
+            at = place((-15.4, y + side * (length / 2 - 9), -31.6 - lower), (-1, 0, 0))
+            if stars and part != RAIL:
+                k.lathe([(0, 3), (4, 3)], "steel", at, 12)
+                k.lathe([(3, 7), (4, 8), (8, 8), (9, 7)], "anodised", at, 40, ribs=4, depth=3.4)
+            else:
+                k.lathe([(0, 4.2), (1, 4.2), (1.5, 3.6)], "steel", at, 6)
+        low = -28 - lower
+        k.box((25, length - 1, top - low), (0, y, (top + low) / 2), "anodised", 1.2)
+        # The lug in the rail's slots.
+        k.box((10, length - 4, 9), (0, y, -32 - lower), "anodised", 0.8)
+        if part == RAIL:
+            # Where the red dot's lay.
+            rail(k, (0, -22.5, -33.3), 100, None, 10, material="anodised")
+            # Down between the guns' tops, the lowest of which, the SPAS-12's, is 44 under the window: in the others it is out of sight.
+            k.box((14, 84, 8), (0, -21, -42), "anodised", 1)
+            for end in (-58, 14):
+                k.box((23, 13, 6), (0, end, -41), "anodised", 1)
+                for x in (-1, 1):
+                    k.screw((x * 11.5, end, -41), (x, 0, 0), 2.6, kind="hex")
+    k.part, k.at = OPTIC, Matrix()
+
+
+def side_arm(k, y0, y1, top):
+    """A steel arm from under a sight out to the right and down the receiver's side to the clamp on a Kalashnikov's rail, which in this
+    game is on that side."""
+    y = (y0 + y1) / 2
+    k.box((22, y1 - y0 + 14, 6), (0, y, top - 1.8), "steel", 1.2)
+    k.slab([(-6, top), (-6, top - 5.4), (12.6, top - 5.4), (15, top - 8.4), (15, -82), (20.6, -82), (20.6, top - 5.4), (15.4, top)], y0, y1, "steel", None, 1)
+    k.box((8, 60, 13), (17.6, -33, -76), "steel", 1.4)
+    k.lathe([(0, 6), (4, 6), (5, 5)], "steel", place((21.4, -33, -76), (1, 0, 0)), 20)
+    k.sweep([(25.6, -33, -76), (27, -22, -75), (27.4, -4, -73)], [(-3.6, -1.4), (3.6, -1.4), (3.6, 1.4), (-3.6, 1.4)], "steel", [(1, 0, 0)] * 3, 4)
+    for end in (y0 + 6, y1 - 6):
+        k.screw((20.6, end, -47), (1, 0, 0), 2.4)
 
 
 def sight_nato(k):
@@ -736,7 +763,7 @@ def sight_nato(k):
     k.plate((-19.7, -40, 2), (-1, 0, 0.1), (0, 0, 1), (17, 8.5), 4)
     for y in (-46, -18):
         k.screw((-15.2, y, 12.4), (-0.78, 0, 0.62), 1.6, kind="hex")
-    foot(k)
+    foot(k, -34, 50, -22)
 
 
 def sight_soviet(k):
@@ -780,21 +807,94 @@ def sight_soviet(k):
     k.box((21, 6, 13), (0, -5, -24.5), "olive", 1.6)
     k.box((9, 2.4, 5), (0, -1.6, -25), "steel", 0.7)
     k.lathe([(0, 3.4), (2, 3.4), (2.6, 2.8)], "steel", place((-13, -9, -21), (0, 1, 0)), 14)
-    # The arm: under the housing, out to the right and down the receiver's side to the clamp on its rail.
-    k.box((22, 60, 6), (0, -33, -33.4), "steel", 1.2)
-    k.slab([(-6, -31.6), (-6, -37), (12.6, -37), (15, -40), (15, -82), (20.6, -82), (20.6, -37), (15.4, -31.6)], -56, -10, "steel", None, 1)
-    k.box((8, 60, 13), (17.6, -33, -76), "steel", 1.4)
-    k.lathe([(0, 6), (4, 6), (5, 5)], "steel", place((21.4, -33, -76), (1, 0, 0)), 20)
-    k.sweep([(25.6, -33, -76), (27, -22, -75), (27.4, -4, -73)], [(-3.6, -1.4), (3.6, -1.4), (3.6, 1.4), (-3.6, 1.4)], "steel", [(1, 0, 0)] * 3, 4)
+    side_arm(k, -56, -10, -31.6)
     k.plate((20.7, -33, -59), (1, 0, 0), (0, 0, 1), (22, 11), 5)
-    for y in (-50, -16):
-        k.screw((20.6, y, -47), (1, 0, 0), 2.4)
 
 
-# In the order of src/devices.h, then the two modules and the two sights.
+def sight_pvs17(k):
+    """The AN/PVS-17B miniature night sight: a boxy body under a screwed lid, bellows behind it and a large lens before, on an arm that
+    reaches forward to its rail clamp."""
+    r = SCREEN_RADIUS
+    eyering(k, "polymer", 40, 0.7, -62)
+    # The bellows, open round the screen.
+    k.lathe([(-75, r + 1.2), (-77, r + 3.6), (-79.4, r + 4), (-81, r + 2.6), (-82.6, r + 4.2), (-85, r + 4.6), (-86.6, r + 3.2), (-88.2, r + 4.8), (-91, r + 5.4),
+             (-92.4, r + 4.6), (-92, r + 3.2), (-88, r + 2.2), (-80, r + 1.6), (-76, r + 0.6)], "rubber", count=40)
+    # The body, its lid and the lid's screws.
+    k.loft([(-63, oval(36, 35, 6, 44)), (-61, oval(39.5, 38, 6, 44)), (-20, oval(39.5, 38, 6, 44)), (-15, oval(37, 36, 5, 44)), (-10, oval(34, 34, 2.4, 44))], "charcoal")
+    k.slab(oval(33, 38, 6, 36), 0, 2.4, "charcoal", place((0, -40.5, 18.2), (0, 0, 1)), 0.7)
+    for x in (-1, 1):
+        for y in (-56, -40.5, -25):
+            k.screw((x * 13.6, y, 20.6), (0, 0, 1), 1.5, kind="hex")
+    # On it the zero's knob, and before that the button for a moment's look, in its well.
+    k.box((13, 13, 2.6), (0, -50, 21), "charcoal", 1)
+    k.lathe([(0, 4.6), (3.4, 4.6), (4.4, 3.4)], "anodised", place((0, -50, 21.6), (0, 0, 1)), 24, ribs=4, depth=1.2)
+    k.lathe([(0, 6.2), (1.4, 6.2), (1.8, 5.4), (0.8, 4.8)], "charcoal", place((0, -32, 20.2), (0, 0, 1)), 24)
+    k.lathe([(0, 4.4), (0.9, 4.4), (1.3, 3.4)], "rubber", place((0, -32, 20.2), (0, 0, 1)), 20)
+    # The barrel, stepped, to the ring that focuses it, and the lens, whose cap is off: only the lug for it shows.
+    k.lathe([(-14, 16.4), (-3, 16.4), (-2.4, 17.4), (2, 17.4), (3, 18.4), (6, 18.4)], "anodised", count=40)
+    k.lathe([(5, 19.4), (6, 20.6), (13, 20.6), (14, 19.6)], "polymer", count=40, ribs=24, depth=1.1)
+    k.lathe([(13, 19), (14, 20.8), (22.6, 20.8), (24, 19.6), (24, 17.8), (17, 16.8)], "rubber", count=40)
+    k.lens(16.7, 17.4, GREEN, bulge=0.14, count=32)
+    k.box((10, 7, 5), (0, 17, 21.4), "rubber", 1)
+    # Low on its left the switch, and behind that the wheel for the red dot, whose wedge says which way is more.
+    k.lathe([(-56, 7.6), (-55, 8.6), (-19, 8.6), (-18, 7.6)], "charcoal", place((-15.4, 0, -13.4)), 28)
+    k.lathe([(-17.4, 7.4), (-12.4, 7.4), (-11.6, 6.6)], "polymer", place((-15.4, 0, -13.4)), 24, ribs=8, depth=1.2)
+    k.box((2.2, 9, 3), (-23.6, -15, -13.4), "polymer", 0.7)
+    k.part = SWITCH
+    knob(k, (-23.6, -47, -13.4), (-1, 0, 0), 6.4, 5.2, 12)
+    k.part = OPTIC
+    for i in range(4):
+        k.box((0.4, 1.2, 1.2 + 1.1 * i), (-24.1, -38 + 2 * i, -13.4), "paint_white", 0, 1)
+    k.lathe([(0, 4), (2.4, 4), (3, 3.2)], "rubber", place((-15.4, -28, -21.6), (0, 0, -1)), 16)
+    # The battery along its right.
+    battery(k, (17.4, -54, -13.6), (0, 1, 0), 7.4, 30, "charcoal")
+    k.plate((19.95, -38, 4), (1, 0, 0), (0, 0, 1), (24, 12), 6)
+    # The arm.
+    k.loft([(-58, oval(22, 6, 6, 28, 0, -20.4)), (-30, oval(22, 6, 6, 28, 0, -20.6)), (-2, oval(22, 5, 6, 28, 0, -22.4)), (4, oval(20, 4, 6, 28, 0, -22.8))], "anodised")
+    for y in (-52, -42):
+        k.screw((0, y, -23.4), (0, 0, -1), 2.6)
+    foot(k, -17, 44, -21, stars=True)
+
+
+def sight_malysh(k):
+    """The 1PN93-1: a plain tube with a flared rubber eyeshield, on a flat box for its electronics and a steel arm to the
+    Kalashnikov's rail."""
+    r = SCREEN_RADIUS
+    eyering(k, "polymer", 18, 1.2, -63)
+    # Two flares, one in the other's lap.
+    k.lathe([(-75, r + 1.2), (-77, r + 3), (-80, r + 3.4), (-83, r + 7), (-83.8, r + 6.6), (-81.4, r + 3), (-86, r + 3.2), (-90.4, r + 8.4), (-91.6, r + 8.2),
+             (-91, r + 6.8), (-87, r + 2), (-80, r + 1.2), (-76, r + 0.6)], "rubber", count=40)
+    k.lathe([(-64, 18.4), (-60, 19.6), (-26, 19.6), (-24, 18.4), (-20, 17.6), (-9, 17.6)], "hammer", count=44)
+    for y in (-57, -30):
+        k.lathe([(y, 20), (y + 0.6, 20.6), (y + 3, 20.6), (y + 3.6, 20)], "hammer", count=44)
+    # The lens, whose filter is off: only the thread for it shows.
+    k.lathe([(-10, 17), (-7, 20.6), (-5, 21.4), (12, 21.4), (13, 20.8), (13, 19.6), (22, 19.6), (23, 18.6), (23, 17.2), (15, 16.6)], "hammer", count=44)
+    k.lathe([(-3, 21.8), (-2, 22.6), (8, 22.6), (9, 21.8)], "polymer", count=44, ribs=26, depth=1.0)
+    k.lens(16.5, 15.6, GREEN, bulge=0.14, count=32)
+    # The zero's two screws under their caps: height on top, sideways on the right.
+    k.box((13, 13, 4), (0, -43.4, 19.6), "hammer", 1)
+    k.lathe([(0, 5.4), (4.4, 5.4), (5.4, 4.4)], "polymer", place((0, -43.4, 21), (0, 0, 1)), 24, ribs=12, depth=0.9)
+    k.box((4, 13, 13), (19.4, -43.4, 0), "hammer", 1)
+    k.lathe([(0, 5.4), (4.4, 5.4), (5.4, 4.4)], "polymer", place((21, -43.4, 0), (1, 0, 0)), 24, ribs=12, depth=0.9)
+    # The box under it with the battery's cap at its back and the switch beside that.
+    k.loft([(-62, oval(26, 19, 8, 40, 0, -25)), (-60.6, oval(28, 21, 8, 40, 0, -25)), (-8, oval(28, 21, 8, 40, 0, -25)), (-4, oval(24, 17, 8, 40, 0, -24))], "hammer")
+    k.lathe([(0, 7), (3, 7), (4, 6)], "polymer", place((-3, -61, -26), (0, -1, 0)), 24, ribs=12, depth=1.0)
+    k.lathe([(0, 2.4), (2, 2.4)], "steel", place((9.4, -61, -22), (0, -1, 0)), 14)
+    k.lathe([(1.4, 1.3), (8, 1.7), (9, 1.1)], "steel", place((9.4, -61, -22), (0, -1, 0.5)), 12)
+    # The reticle's wheel, low on its left in front.
+    k.part = SWITCH
+    knob(k, (-14, -17, -25), (-1, 0, 0), 7.4, 7.4, 14)
+    k.part = OPTIC
+    for y in (-55, -31):
+        k.screw((-14.1, y, -31), (-1, 0, 0), 1.6)
+    k.plate((-14.1, -43, -25), (-1, 0, 0), (0, 0, 1), (22, 11), 7)
+    side_arm(k, -54, -12, -34)
+
+
+# In the order of src/devices.h, then the two modules and the four sights.
 OBJECTS = {"pnv57e": pnv57e, "pvs5": pvs5, "pvs7": pvs7, "pvs15": pvs15, "thermal160": thermal160, "thermal320": thermal320,
            "psq20": psq20, "module_nv": module_nv, "module_thermal": module_thermal,
-           "sight_nato": sight_nato, "sight_soviet": sight_soviet}
+           "sight_nato": sight_nato, "sight_soviet": sight_soviet, "sight_pvs17": sight_pvs17, "sight_malysh": sight_malysh}
 
 # Each its own wear.
 SEEDS = {name: 1.0 + i for i, name in enumerate(OBJECTS)}

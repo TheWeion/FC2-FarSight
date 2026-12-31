@@ -8,7 +8,7 @@ struct IDirect3DSurface9;
 namespace NightVision::Scope {
 
 bool InstallFrame();
-// The module on the gun in hand's scope, or the thermal sight on it. From the game thread.
+// The module on the gun in hand's scope, or the sight on it. From the game thread.
 void SetFitted(Module module);
 Module FittedNow();
 // How worn that sight looks: WearOf, in src/scope_rules.h.
@@ -19,7 +19,7 @@ void SetWorn(int worn);
 Screen::Lens FrameLens();
 Screen::Lens LastLens();
 
-// The screen of the thermal sight on the gun in hand, told as its model is drawn (src/scope_rules.h, PlaceScreen), and as this frame
+// The screen of the sight on the gun in hand, told as its model is drawn (src/scope_rules.h, PlaceScreen), and as this frame
 // has it; null when it cannot be seen. Its aim is Aiming Overhaul's dot, the last frame's until this one's is drawn.
 struct Window;
 const Window* SightDrawn(const float (&view)[4][4], const float (&model)[3][4], float width, float height);

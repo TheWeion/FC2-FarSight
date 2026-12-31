@@ -8,9 +8,12 @@
 
 namespace NightVision::Scope {
 
-// The parts of a sight's model, one of each for each state it may be in: itself, and the rail it stands on.
+// The parts of a sight's model, one of each for each state it may be in: itself, and what it stands on, by Foot::kind.
 inline constexpr uint32_t kBodyParts[] = {FCSE::Crc32("BODY_LOD0"), FCSE::Crc32("BODY1_LOD0"), FCSE::Crc32("BODY2_LOD0"), FCSE::Crc32("BODY3_LOD0")};
-inline constexpr uint32_t kRailParts[] = {FCSE::Crc32("RAIL_LOD0"), FCSE::Crc32("RAIL1_LOD0"), FCSE::Crc32("RAIL2_LOD0"), FCSE::Crc32("RAIL3_LOD0")};
+inline constexpr uint32_t kFootParts[][4] = {
+    {FCSE::Crc32("RAIL_LOD0"), FCSE::Crc32("RAIL1_LOD0"), FCSE::Crc32("RAIL2_LOD0"), FCSE::Crc32("RAIL3_LOD0")},
+    {FCSE::Crc32("LOW_LOD0"), FCSE::Crc32("LOW1_LOD0"), FCSE::Crc32("LOW2_LOD0"), FCSE::Crc32("LOW3_LOD0")},
+    {FCSE::Crc32("HIGH_LOD0"), FCSE::Crc32("HIGH1_LOD0"), FCSE::Crc32("HIGH2_LOD0"), FCSE::Crc32("HIGH3_LOD0")}};
 
 bool InstallModel();
 // Once a frame on the game thread: `module` on the entity `gun`, its own origin at `at` in the gun's model space, metres: a

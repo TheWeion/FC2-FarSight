@@ -17,7 +17,7 @@ from mathutils import Matrix
 
 import bake
 import devices
-from kit import DOWN, RAIL, SWITCH, UP
+from kit import DOWN, HIGH, LOW, RAIL, SWITCH, UP
 
 ROOT = "graphics\\objects\\nightvision"
 # How far each level is drawn to, in metres, and its share of the triangles, of at most FULL at the nearest.
@@ -25,6 +25,8 @@ LEVELS = ((6, 1.0), (22, 0.38), (60, 0.16))
 FULL = 8000
 STATIC = 0x0BCA
 MODULES = ("module_nv", "module_thermal")
+# What a sight stands on, of which a gun shows one: by name the part, and how far aside art/devices.py has it, in metres.
+FEET = {"RAIL": (RAIL, 0), "LOW": (LOW, 0.15), "HIGH": (HIGH, -0.15)}
 
 
 def level(obj, triangles):
@@ -85,8 +87,8 @@ def bounds(points):
     return [float(v) for v in middle] + [radius], [float(v) for v in low] + [float(v) for v in high]
 
 
-def pick(obj, wanted):
-    """Of its faces those of the parts wanted."""
+def pick(obj, wanted, aside=0):
+    """Of its faces those of the parts wanted, brought back from so far aside."""
     copy = obj.copy()
     copy.data = obj.data.copy()
     bpy.context.scene.collection.objects.link(copy)
@@ -96,13 +98,16 @@ def pick(obj, wanted):
     bmesh.ops.delete(mesh, geom=[f for f in mesh.faces if not wanted(f[part])], context="FACES")
     mesh.to_mesh(copy.data)
     mesh.free()
+    copy.data.transform(Matrix.Translation((-aside, 0, 0)))
     return copy
 
 
 def document(obj, name, path, most=FULL, states=1):
-    """Of what wears a part for each state, all alike but for their material, and so its rail, which not every gun shows."""
-    railed = any(v.value == RAIL for v in obj.data.attributes["part"].data) if "part" in obj.data.attributes else False
-    pieces = [("BODY", pick(obj, lambda part: part != RAIL)), ("RAIL", pick(obj, lambda part: part == RAIL))] if railed else [("BODY", obj)]
+    """Of what wears a part for each state, all alike but for their material, and so each of its feet."""
+    has = {v.value for v in obj.data.attributes["part"].data} if "part" in obj.data.attributes else set()
+    feet = {piece: (own, aside) for piece, (own, aside) in FEET.items() if own in has}
+    pieces = [("BODY", pick(obj, lambda part: part not in [own for own, _ in feet.values()]) if feet else obj)]
+    pieces += [(piece, pick(obj, lambda part, own=own: part == own, aside)) for piece, (own, aside) in feet.items()]
     parts, triangles, everything = [], [], []
     # A band has no glass.
     kinds = sorted({p.material_index for p in obj.data.polygons})

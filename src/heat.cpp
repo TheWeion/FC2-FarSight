@@ -980,7 +980,7 @@ namespace {
     }
 
     // The gun's own flash comes after its colour, with which the scene has the gun's depth again, and that cut the front sight's shape out
-    // of it. A thermal sight sees none of the gun, so through one the flash is over all there is.
+    // of it. A sight on the gun sees none of that, so through one the flash is over all there is.
     template <class Again>
     void PastGun(IDirect3DDevice9* device, Again again) {
         if (!IsSight(Scope::FittedNow()) || !FirstPersons(device)) {
@@ -1116,16 +1116,14 @@ namespace {
     constexpr uint32_t kClear[] = {264, 48, 756, 56, 64, 208};
     float g_handView[16] = {}; // the view the first person's things were laid with
 
-    // How far ahead what is drawn begins to be seen.
-    float NearestOf(IDirect3DDevice9* device) {
-        float rows[2][4] = {};
-        device->GetVertexShaderConstantF(kViewProjection + 2, rows[0], 2);
+    // How far ahead what is drawn begins to be seen, by the view's last two rows.
+    float NearestOf(const float (*rows)[4]) {
         const auto along = [&](const float (&row)[4]) { return row[0] * rows[1][0] + row[1] * rows[1][1] + row[2] * rows[1][2]; };
         const float a = along(rows[0]) / along(rows[1]);
         return rows[1][3] - rows[0][3] / a;
     }
 
-    // The thermal sight on the gun looks past its own housing and the gun's irons, where the gun's depth would keep the world from being
+    // The sight on the gun looks past its own housing and the gun's irons, where the gun's depth would keep the world from being
     // drawn. So before the first of the world's draws against that depth it is cleared, all of it, as a kick moves the gun from one
     // frame to the next: the gun's colour comes later and needs none of it.
     const IDirect3DSurface9* g_behind = nullptr;
@@ -1142,7 +1140,7 @@ namespace {
         if (Scope::SightDrawn(view, model, width, height) != nullptr) {
             g_behind = draw.depth;
             static bool said = false;
-            Once(said, "heat: the thermal sight on the gun is drawn, so its screen has its place");
+            Once(said, "heat: the sight on the gun is drawn, so its screen has its place");
         }
     }
 
@@ -1151,6 +1149,29 @@ namespace {
         if (g_behind != nullptr && SUCCEEDED(device->GetViewport(&viewport)) && viewport.MaxZ >= kSqueezed && WorldDepth(device) == g_behind) {
             device->Clear(0, nullptr, D3DCLEAR_ZBUFFER, 0, 1.0f, 0);
             g_behind = nullptr;
+        }
+    }
+
+    bool Resolve(IDirect3DDevice9* device, IDirect3DSurface9* from, IDirect3DTexture9* to) {
+        Ref<IDirect3DSurface9> surface;
+        return SUCCEEDED(to->GetSurfaceLevel(0, surface.Out())) &&
+               SUCCEEDED(device->StretchRect(from, nullptr, surface, nullptr, D3DTEXF_NONE));
+    }
+
+    // A night vision sight sees the light of the world behind the gun, which the scene has, sky, flames and water and all, until the first
+    // draw of the gun's colour: the first after the sky that begins so near the eye.
+    bool g_lit = false; // whether g_main.picture has it
+
+    void KeepLight(IDirect3DDevice9* device) {
+        if (g_lit || g_main.depth == nullptr || !g_viewKnown || !IsNight(Scope::FittedNow()) || NearestOf(g_view + 2) >= kGunNearest ||
+            WorldDepth(device) != g_main.depth) {
+            return;
+        }
+        Ref<IDirect3DSurface9> scene;
+        g_lit = SUCCEEDED(device->GetRenderTarget(0, scene.Out())) && scene != nullptr && Resolve(device, scene, g_main.picture);
+        static bool said = false;
+        if (g_lit) {
+            Once(said, "heat: the first light behind the gun is kept for a night vision sight");
         }
     }
 
@@ -1212,7 +1233,9 @@ namespace {
         }
         D3DVIEWPORT9 viewport;
         device->GetViewport(&viewport);
-        const bool inHand = clear && NearestOf(device) < kGunNearest;
+        float rows[2][4] = {};
+        device->GetVertexShaderConstantF(kViewProjection + 2, rows[0], 2);
+        const bool inHand = clear && NearestOf(rows) < kGunNearest;
         const bool first = onWatch || inHand || viewport.MaxZ < kSqueezed;
         if (inHand && !g_held) {
             return;
@@ -1310,6 +1333,7 @@ namespace {
                                            UINT start, UINT count) {
         if (g_drawing) {
             g_viewKnown = SUCCEEDED(device->GetVertexShaderConstantF(kViewProjection, g_view[0], 4));
+            KeepLight(device);
         }
         return g_originalPlaced(device, type, base, least, vertices, start, count);
     }
@@ -1363,12 +1387,6 @@ namespace {
                    static_cast<unsigned>(shape.MultiSampleType));
         g_broken = !made;
         return made;
-    }
-
-    bool Resolve(IDirect3DDevice9* device, IDirect3DSurface9* from, IDirect3DTexture9* to) {
-        Ref<IDirect3DSurface9> surface;
-        return SUCCEEDED(to->GetSurfaceLevel(0, surface.Out())) &&
-               SUCCEEDED(device->StretchRect(from, nullptr, surface, nullptr, D3DTEXF_NONE));
     }
 
     constexpr float kRelief = 0.05f; // of things, for each time a spot is twice as bright as what is round it
@@ -1897,7 +1915,7 @@ namespace {
             canvas->changed = false;
             canvas->covered = Cloud::None;
         }
-        g_held = g_composed = false;
+        g_held = g_composed = g_lit = false;
         g_emittersOld = true;
         g_glows = 0;
     }
@@ -2105,6 +2123,8 @@ IDirect3DTexture9* NightVision::Heat::Texture(IDirect3DDevice9* device, const Sc
 
 IDirect3DTexture9* NightVision::Heat::WithoutGun() { return g_main.depth != nullptr && g_wanted ? g_main.heat : nullptr; }
 
+IDirect3DTexture9* NightVision::Heat::LightWithoutGun() { return g_wanted && g_lit ? static_cast<IDirect3DTexture9*>(g_main.picture) : nullptr; }
+
 IDirect3DTexture9* NightVision::Heat::Near() { return g_main.depth != nullptr && g_wanted && g_held ? static_cast<IDirect3DTexture9*>(g_near) : nullptr; }
 
 void NightVision::Heat::Ripple(IDirect3DDevice9* device, const void* vertices, unsigned triangles, unsigned stride) {
@@ -2128,7 +2148,7 @@ void NightVision::Heat::Ripple(IDirect3DDevice9* device, const void* vertices, u
         device->SetViewport(&viewport);
         device->SetScissorRect(&scissor);
         device->SetTexture(0, canvas->heat);
-        // A thermal sight sees the world behind the gun too.
+        // A sight sees the world behind the gun too.
         device->SetTexture(1, canvas == &g_main && g_held && !IsSight(Scope::FittedNow()) ? static_cast<IDirect3DTexture9*>(g_near) : nullptr);
         device->SetPixelShader(g_rippleShader);
         // Not alpha, by which smoke and falling water know what they cover.

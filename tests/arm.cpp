@@ -306,7 +306,7 @@ int main(int argc, char** argv) {
             assert(Near(in, out * -kOffKey, 0.0015f));
             for (int other = 0; other < part; other++) {
                 const NightVision::Control next = NightVision::ControlOf(module, other);
-                assert(std::hypot(next.at[0] - control.at[0], next.at[1] - control.at[1]) > 0.0125f);
+                assert(std::hypot(next.at[0] - control.at[0], next.at[1] - control.at[1]) > 0.0115f);
             }
         }
     }

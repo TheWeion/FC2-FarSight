@@ -21,12 +21,12 @@
 namespace {
     using namespace NightVision;
 
-    // On a gun's own entity or its pickup's, so that a save has them: the module on its scope, by its number, and 1 for a thermal
-    // sight where its holographic one was.
+    // On a gun's own entity or its pickup's, so that a save has them: the module on its scope, by its number, and what is where its
+    // holographic sight was, by Scope::SightOn.
     constexpr const char* kSaved[] = {"NightVision.ScopeModule", "NightVision.ThermalSight"};
     using Fitting = std::array<int32_t, 2>;
     // What fitting sounds like, by the device the module or sight is nearest to.
-    constexpr Device kLike[] = {Device::Gen3, Device::Gen3, Device::ThermalHigh, Device::ThermalHigh, Device::ThermalLow};
+    constexpr Device kLike[] = {Device::Gen3, Device::Gen3, Device::ThermalHigh, Device::ThermalHigh, Device::ThermalLow, Device::Gen3, Device::Gen3Dual};
     constexpr int kKey = '4';
 
     // The local player's terminal; its implementation, which holds the proxy of the player's entity; and the
@@ -91,7 +91,7 @@ namespace {
     std::atomic<const char*> g_prompt{nullptr};
     std::atomic<bool> g_wears{true};
     Scope::Mount g_mount;
-    // The gun whose holographic sight has been put away for a thermal one.
+    // The gun whose holographic sight has been put away for one of ours.
     uint8_t* g_replaced = nullptr;
 
     const FCSE_EntityDataAPI& Data() { return *FCSE::ApiPointer()->EntityData; }
@@ -151,8 +151,8 @@ namespace {
                Data().GetFloat(entity, "AimingOverhaul.ScopeOcularZ", &ocular.z);
     }
 
-    // The thermal sight a gun would take, being on its holographic one now; None for any other.
-    Module SightOn(void* gun) {
+    // The thermal sight for a gun's side, that being on its holographic one now; None for any other.
+    Module SideOf(void* gun) {
         int32_t holo = 0;
         char dot[128] = {};
         return Data().GetInt(gun, "AimingOverhaul.Holo", &holo) && holo != 0 &&
@@ -172,31 +172,36 @@ namespace {
         }
     }
 
-    // Puts a gun's holographic sight away, or back: with `thermal` once a frame, as Weapon Customization shows it anew whenever the gun
+    // Puts a gun's holographic sight away, or back: `away` once a frame, as Weapon Customization shows it anew whenever the gun
     // changes. The middle of its window goes to `at`.
-    bool Replace(uint8_t* gun, bool thermal, float (&at)[3]) {
+    bool Replace(uint8_t* gun, bool away, float (&at)[3]) {
         constexpr const char* kWindow[] = {"WeaponCustomization.HoloWindow.X", "WeaponCustomization.HoloWindow.Y", "WeaponCustomization.HoloWindow.Z"};
         for (size_t i = 0; i < std::size(kWindow); i++) {
             if (!Data().GetFloat(gun, kWindow[i], &at[i])) {
                 return false;
             }
         }
-        ShowPart(gun, FCSE::Crc32("HOLO_LOD0"), !thermal);
-        g_replaced = thermal ? gun : nullptr;
+        ShowPart(gun, FCSE::Crc32("HOLO_LOD0"), !away);
+        g_replaced = away ? gun : nullptr;
         return true;
     }
 
-    // As worn as its gun, and on a rail where the gun has none.
-    void Dress(uint8_t* sight, uint8_t* weapon, const uint8_t* gun) {
+    Scope::Foot FootOn(const uint8_t* gun) {
+        const uint32_t length = Field<uint32_t>(gun, kNameLength);
+        return length < 16 ? Scope::Foot{} : Scope::FootOn({Field<const char*>(gun, kNameText), length});
+    }
+
+    // As worn as its gun, and on the foot that fits that.
+    void Dress(uint8_t* sight, uint8_t* weapon, int foot) {
         const uint8_t* state = Field<const uint8_t*>(weapon, kWeaponState);
         const float most = state != nullptr ? Field<float>(state, kMostReliability) : 0.0f;
         const int wear = g_wears && g_reliability && most > 0.0f ? Scope::WearOf(g_reliability(weapon, nullptr) / most) : 0;
         Scope::SetWorn(wear);
-        const uint32_t length = Field<uint32_t>(gun, kNameLength);
-        const bool rail = length < 16 || !Scope::HasRail({Field<const char*>(gun, kNameText), length});
         for (int i = 0; i < static_cast<int>(std::size(Scope::kBodyParts)); i++) {
             ShowPart(sight, Scope::kBodyParts[i], i == wear);
-            ShowPart(sight, Scope::kRailParts[i], i == wear && rail);
+            for (int kind = 0; kind < static_cast<int>(std::size(Scope::kFootParts)); kind++) {
+                ShowPart(sight, Scope::kFootParts[kind][i], i == wear && kind == foot);
+            }
         }
     }
 
@@ -295,27 +300,32 @@ namespace {
         }
     }
 
-    // The holographic sight or the thermal one in its place.
-    void TickSight(uint8_t* weapon, uint8_t* gun, Module sight, bool pressed) {
+    // The holographic sight or one of ours in its place, `side` the thermal one for this gun.
+    void TickSight(uint8_t* weapon, uint8_t* gun, Module side, bool pressed) {
         Fitting saved = Saved(weapon);
-        const bool owned = Gear::Owns(sight);
-        if (pressed && owned) {
-            saved[1] = saved[1] == 0;
+        const bool thermal = Gear::Owns(side), night = Gear::Owns(Scope::SightOn(side, 2));
+        Module sight = Scope::SightOn(side, saved[1]);
+        const bool on = Gear::Owns(sight);
+        if (pressed && (thermal || night)) {
+            saved[1] = Scope::StepSight(on ? saved[1] : 0, thermal, night);
             Save(weapon, saved);
-            Sound::Play(Sound::Cue::Fit, kLike[static_cast<size_t>(sight)]);
+            Sound::Play(Sound::Cue::Fit, kLike[static_cast<size_t>(saved[1] != 0 ? Scope::SightOn(side, saved[1]) : sight)]);
+            sight = Scope::SightOn(side, saved[1]);
         }
+        sight = Gear::Owns(sight) ? sight : Module::None;
+        const bool away = sight != Module::None;
         float at[3] = {};
-        const bool on = owned && saved[1] != 0;
-        if ((!on && gun != g_replaced) || !Replace(gun, on, at) || !on) {
+        if ((!away && gun != g_replaced) || !Replace(gun, away, at) || !away) {
             TakeOff();
         } else {
-            g_mount = {sight, gun, {at[0], at[1], at[2]}};
+            const Scope::Foot foot = FootOn(gun);
+            g_mount = {sight, gun, {at[0], at[1] - foot.back, at[2]}};
             Scope::SetFitted(sight);
-            if (uint8_t* model = Scope::ShowModel(gun, sight, at)) {
-                Dress(model, weapon, gun);
+            if (uint8_t* model = Scope::ShowModel(gun, sight, g_mount.at)) {
+                Dress(model, weapon, foot.kind);
             }
         }
-        g_prompt = !g_open || !owned ? nullptr : on ? SightOf(sight).prompt : "4  Sight: red dot";
+        g_prompt = !g_open || !(thermal || night) ? nullptr : away ? SightOf(sight).prompt : "4  Sight: red dot";
     }
 }
 
@@ -343,7 +353,7 @@ void NightVision::Scope::Tick() {
     auto* gun = weapon != nullptr ? static_cast<uint8_t*>(Data().EntityOf(weapon)) : nullptr;
     const bool nightVision = Gear::Owns(Module::NightVision);
     const bool thermal = Gear::Owns(Module::Thermal);
-    if (const Module sight = gun != nullptr ? SightOn(gun) : Module::None; sight != Module::None) {
+    if (const Module sight = gun != nullptr ? SideOf(gun) : Module::None; sight != Module::None) {
         TickSight(weapon, gun, sight, pressed);
         return;
     }
@@ -380,9 +390,7 @@ void NightVision::Scope::ShowControl(const Turning& worked) { ShowSwitches(g_mou
 
 NightVision::Screen::Lens NightVision::Scope::Lens() { return LastLens(); }
 
-bool NightVision::Scope::ThermalSight() { return IsSight(FittedNow()); }
-
-bool NightVision::Scope::ThermalOnGun() { return ThermalSight() || FittedNow() == Module::Thermal; }
+bool NightVision::Scope::NeedsHeat() { return IsSight(FittedNow()) || (FittedNow() == Module::Thermal && LastLens().radius > 0.0f); }
 
 bool NightVision::Scope::Selecting() { return g_open; }
 

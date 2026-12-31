@@ -934,7 +934,7 @@ namespace {
             return red[at.y * kWidth + at.x] / 255.0f;
         }
     };
-    Picture Read(const char* file, const Screen::Lens& lens = {}, bool gun = true) {
+    Picture Read(const char* file, const Screen::Lens& lens = {}, bool gun = true, IDirect3DTexture9* light = nullptr) {
         // As screen.cpp leaves the device.
         g_device->BeginScene();
         for (const D3DRENDERSTATETYPE state : {D3DRS_ZENABLE, D3DRS_ZWRITEENABLE, D3DRS_ALPHABLENDENABLE, D3DRS_ALPHATESTENABLE}) {
@@ -946,6 +946,14 @@ namespace {
         assert(heat != nullptr);
         IDirect3DSurface9 *from = nullptr, *to = nullptr;
         heat->GetSurfaceLevel(0, &from);
+        if (light != nullptr) {
+            IDirect3DSurface9* bright = nullptr;
+            light->GetSurfaceLevel(0, &bright);
+            from->Release();
+            assert(SUCCEEDED(g_device->CreateRenderTarget(kWidth, kHeight, D3DFMT_A8R8G8B8, D3DMULTISAMPLE_NONE, 0, FALSE, &from, nullptr)));
+            assert(SUCCEEDED(g_device->StretchRect(bright, nullptr, from, nullptr, D3DTEXF_NONE)));
+            bright->Release();
+        }
         D3DSURFACE_DESC shape;
         from->GetDesc(&shape);
         assert(shape.Width == kWidth && shape.Height == kHeight);
@@ -1255,6 +1263,17 @@ namespace {
         Frame(main, reflection, scope, late);
         Expect("the face, after a kick", Read(nullptr, {}, false).At(Beside(g_alive, 0, 0, 1.6f)), 0.85f, 1.0f);
         g_kicked = false;
+        // A night vision one has the light there instead, the same world without the gun; and a thermal one none.
+        assert(Heat::LightWithoutGun() == nullptr);
+        g_sight = Module::NatoNight;
+        Frame(main, reflection, scope, late);
+        assert(Heat::LightWithoutGun() != nullptr);
+        const Picture lit = Read(file != nullptr ? (std::string(file) + ".lit.png").c_str() : nullptr, {}, false, Heat::LightWithoutGun());
+        // His skin is lighter than the sight's own black, and the flash beyond the gun is light too.
+        Expect("the light of a face, behind the sight", lit.At(Beside(g_alive, 0, 0, 1.6f)), 0.35f, 1.0f);
+        g_sight = Module::NatoSight;
+        Frame(main, reflection, scope, late);
+        assert(Heat::LightWithoutGun() == nullptr);
         // By the depth kept of the first person nothing is before its screen, its own housing neither; and then a hand is before half.
         assert(ScreenSeen(-0.5f) && ScreenSeen(0.5f));
         g_reloading = true;

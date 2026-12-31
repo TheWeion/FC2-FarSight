@@ -8,9 +8,14 @@
     <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_NATO_DESCRIPTION" value="Pour armes OTAN à viseur holographique" />
     <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_SOVIET_NAME" value="Viseur thermique Katran-2" />
     <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_SOVIET_DESCRIPTION" value="Pour armes du Pacte de Varsovie à viseur holographique" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_PVS17_NAME" value="Viseur nocturne AN/PVS-17B" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_PVS17_DESCRIPTION" value="Pour armes OTAN à viseur holographique" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_MALYSH_NAME" value="Viseur nocturne 1PN93-1" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_MALYSH_DESCRIPTION" value="Pour armes du Pacte de Varsovie à viseur holographique" />
   </section>
   <section name="Tutorial">
     <string enum="COMPUTER_ADVERT_NV5" value="Une bonne lunette de tir ? Faites-la travailler la nuit. Les modules nocturne et thermique se fixent devant toute lunette grossissante, et un seul de chaque suffit pour tous vos fusils. Ils marchent aussi à travers vos lunettes : surveillez le camp sans manquer votre tir." />
     <string enum="COMPUTER_ADVERT_NV6" value="Un point rouge vous montre où vous visez. Un viseur thermique vous montre qui. L'AN/PAS-23 va sur les armes OTAN, le Katran-2 sur celles du Pacte de Varsovie, partout où se monte un viseur holographique. Un point rouge ne dégage pas de chaleur : avec des lunettes thermiques, vous ne le verrez pas." />
+    <string enum="COMPUTER_ADVERT_NV7" value="Le thermique est trop cher ? Un viseur nocturne éclaire le noir en vert et allume un repère rouge au milieu, pour moins. L'AN/PVS-17B va sur les armes OTAN, le 1PN93-1 sur celles du Pacte de Varsovie, partout où se monte un viseur holographique. Le jour noie l'image." />
   </section>
 </oasisstrings>

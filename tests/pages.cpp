@@ -181,7 +181,7 @@ int main(int argc, char** argv) {
         return g_page;
     };
     assert(box("MESSAGEBOX_BAZAAR_AD3") == "MESSAGEBOX_BAZAAR_AD3");
-    for (const char* page : {"MESSAGEBOX_BAZAAR_NV1", "MESSAGEBOX_BAZAAR_NV2", "MESSAGEBOX_BAZAAR_NV3", "MESSAGEBOX_BAZAAR_NV4"}) {
+    for (const char* page : {"MESSAGEBOX_BAZAAR_NV1", "MESSAGEBOX_BAZAAR_NV2", "MESSAGEBOX_BAZAAR_NV3", "MESSAGEBOX_BAZAAR_NV7"}) {
         Of(page);
     }
     std::set<std::string> seen;

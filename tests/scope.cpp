@@ -124,25 +124,35 @@ namespace {
         model[0][0] = 1, model[1][1] = 1, model[1][3] = 0;
         assert(!Scope::PlaceScreen(view, model, 2000, 1000, window));
         // A sight's draw is known by its triangles: all of its nearest level's corners are counted in the file.
-        for (const auto& [sight, name] : {std::pair{NatoSight, "sight_nato"}, std::pair{SovietSight, "sight_soviet"}}) {
+        struct Made {
+            Module sight;
+            const char *name, *entry;
+        };
+        for (const auto& [sight, name, entry] : {Made{NatoSight, "sight_nato", "ThermalSightNato"}, Made{SovietSight, "sight_soviet", "ThermalSightSoviet"},
+                                                 Made{NatoNight, "sight_pvs17", "NightSightNato"}, Made{SovietNight, "sight_malysh", "NightSightSoviet"}}) {
             std::ifstream file(std::string("layer/mods/graphics/objects/nightvision/") + name + "/" + name + ".xbg", std::ios::binary);
             const std::string bytes((std::istreambuf_iterator<char>(file)), {});
             const uint32_t corners = 3 * (SightOf(sight).body + SightOf(sight).glass);
             assert(bytes.find(std::string(reinterpret_cast<const char*>(&corners), 4)) != std::string::npos);
-            // Every state of it is in the file by its name, and the rail with NATO's; and each has its own entry in the game's
+            // Every state of it is in the file by its name, and with NATO's every foot; and each has its own entry in the game's
             // library, as no part of an entry can be hidden without the rest.
             for (const std::string state : {"", "1", "2", "3"}) {
                 assert(bytes.find("BODY" + state + "_LOD0") != std::string::npos);
-                assert((bytes.find("RAIL" + state + "_LOD0") != std::string::npos) == (sight == NatoSight));
+                for (const std::string foot : {"RAIL", "LOW", "HIGH"}) {
+                    assert((bytes.find(foot + state + "_LOD0") != std::string::npos) == !IsSoviet(sight));
+                }
                 for (const std::string world : {"world1", "world2"}) {
                     std::ifstream library("layer-modules/mods/worlds/" + world + "/generated/entitylibrary.fcb/NightVision/" +
-                                          (sight == NatoSight ? "ThermalSightNato.xml" : "ThermalSightSoviet.xml"));
+                                          entry + ".xml");
                     const std::string entries((std::istreambuf_iterator<char>(library)), {});
                     const auto listed = [&](const std::string& part) {
                         return entries.find("\"hidMeshName\" type=\"String\">" + part + "<") != std::string::npos &&
                                entries.find("\"text_hidNodeNameLOD0\" type=\"String\">" + part + "_LOD0<") != std::string::npos;
                     };
-                    assert(listed("BODY" + state) && listed("RAIL" + state) == (sight == NatoSight));
+                    assert(listed("BODY" + state));
+                    for (const std::string foot : {"RAIL", "LOW", "HIGH"}) {
+                        assert(listed(foot + state) == !IsSoviet(sight));
+                    }
                     assert(entries.find("\"hidMeshName\" type=\"String\"><") == std::string::npos);
                 }
             }
@@ -151,7 +161,14 @@ namespace {
                Scope::SightFor("weapon-customization\\reticles\\green-dot.png") == SovietSight && Scope::SightFor("mil-dot.png") == None);
 
         assert(Scope::WearOf(1.0f) == 0 && Scope::WearOf(0.6f) == 1 && Scope::WearOf(0.3f) == 2 && Scope::WearOf(0.0f) == 3);
-        assert(Scope::HasRail("weapons.Primary.M16") && Scope::HasRail("weapons.Special.M249_Saw") && !Scope::HasRail("weapons.Primary.MP5_SD3"));
+        // Onto the gun's own rail where it has one: the M16's lies lower, and goes on farther back, than the M249's.
+        assert(Scope::FootOn("weapons.Primary.M16").kind == 1 && Scope::FootOn("weapons.Primary.M16").back > 0 &&
+               Scope::FootOn("weapons.Special.M249_Saw").kind == 2 && Scope::FootOn("weapons.Primary.MP5_SD3").kind == 0);
+        // Round what is owned of a side's two sights and the red dot.
+        assert(Scope::SightOn(NatoSight, 0) == None && Scope::SightOn(NatoSight, 1) == NatoSight && Scope::SightOn(NatoSight, 2) == NatoNight &&
+               Scope::SightOn(SovietSight, 1) == SovietSight && Scope::SightOn(SovietSight, 2) == SovietNight);
+        assert(Scope::StepSight(0, true, true) == 1 && Scope::StepSight(1, true, true) == 2 && Scope::StepSight(2, true, true) == 0);
+        assert(Scope::StepSight(1, true, false) == 0 && Scope::StepSight(0, false, true) == 2 && Scope::StepSight(2, false, true) == 0);
         assert(Scope::Length(0.0121f) > 0 && Scope::Length(0.0184f) > Scope::Length(0.0156f) && Scope::Length(0.03f) == 0);
         std::puts("scope rules: ok");
     }
@@ -292,12 +309,12 @@ namespace {
     uint8_t g_parts[2][0x34];
     uint8_t* g_partList[2] = {g_parts[0], g_parts[1]};
     bool g_shown[2] = {true, true};
-    // And a sight's: itself and its rail in each of its states.
-    uint8_t g_sightParts[8][0x34];
-    uint8_t* g_sightPartList[8];
-    bool g_sightShown[8];
+    // And a sight's: itself and its three feet in each of its states.
+    uint8_t g_sightParts[16][0x34];
+    uint8_t* g_sightPartList[16];
+    bool g_sightShown[16];
     bool __fastcall FakeShowPart(uint8_t* graphic, void*, uint32_t index, bool visible) {
-        assert((graphic == g_rifle.graphic && index < 2) || (graphic == g_model.graphic && index < 8));
+        assert((graphic == g_rifle.graphic && index < 2) || (graphic == g_model.graphic && index < 16));
         (graphic == g_rifle.graphic ? g_shown : g_sightShown)[index] = visible;
         return true;
     }
@@ -307,15 +324,16 @@ namespace {
         assert(weapon == g_rifle.component);
         return g_left;
     }
-    // Which one of the states is shown, and whether on its rail.
-    int Shown(bool& rail) {
+    // Which one of the states is shown, and on which foot.
+    int Shown(int& foot) {
         int state = -1;
         for (int i = 0; i < 4; i++) {
             assert(!g_sightShown[i] || state < 0);
             state = g_sightShown[i] ? i : state;
         }
-        rail = g_sightShown[4 + state];
-        assert(std::count(g_sightShown + 4, g_sightShown + 8, true) == rail);
+        assert(state >= 0 && std::count(g_sightShown + 4, g_sightShown + 16, true) == 1);
+        foot = static_cast<int>(std::find(g_sightShown + 4, g_sightShown + 16, true) - g_sightShown) / 4 - 1;
+        assert(g_sightShown[4 + 4 * foot + state]);
         return state;
     }
 
@@ -756,10 +774,10 @@ int main(int argc, char** argv) {
     Field<uint32_t>(g_rifle.graphic, 0x34) = 2;
     Field<uint32_t>(g_parts[1], 4) = FCSE::Crc32("HOLO_LOD0");
     Field<void*>(g_model.graphic, 0x30) = g_sightPartList;
-    Field<uint32_t>(g_model.graphic, 0x34) = 8;
-    for (int i = 0; i < 8; i++) {
+    Field<uint32_t>(g_model.graphic, 0x34) = 16;
+    for (int i = 0; i < 16; i++) {
         g_sightPartList[i] = g_sightParts[i];
-        Field<uint32_t>(g_sightParts[i], 4) = i < 4 ? Scope::kBodyParts[i] : Scope::kRailParts[i - 4];
+        Field<uint32_t>(g_sightParts[i], 4) = i < 4 ? Scope::kBodyParts[i] : Scope::kFootParts[i / 4 - 1][i % 4];
         g_sightShown[i] = true; // as the engine makes them
     }
     Field<void*>(g_rifle.component, 0x24) = g_state;
@@ -768,31 +786,31 @@ int main(int argc, char** argv) {
     Field<uint32_t>(g_rifle.entity, 0x24) = 19;
     const auto SightOf = [&] { return static_cast<int>(g_rifle.values["NightVision.ThermalSight"]); };
     Press();
-    assert(SightOf() == 0 && Scope::Prompt() == nullptr && g_shown[1] && !Scope::ThermalSight()); // not bought
+    assert(SightOf() == 0 && Scope::Prompt() == nullptr && g_shown[1] && !Scope::NeedsHeat()); // not bought
     g_owned = 0b1110;
     Scope::Tick();
     assert(std::strstr(Scope::Prompt(), "red dot") != nullptr);
     Press();
-    assert(SightOf() == 1 && std::strstr(Scope::Prompt(), "PAS-23") != nullptr && Scope::ThermalSight());
-    assert(g_spawned == "NightVision.ThermalSightNato" && g_rifle.Count() == 1 && Near(g_matrix[13] * 100, 15.99f) && Near(g_matrix[14] * 100, 17.96f));
+    assert(SightOf() == 1 && std::strstr(Scope::Prompt(), "PAS-23") != nullptr && Scope::NeedsHeat());
+    assert(g_spawned == "NightVision.ThermalSightNato" && g_rifle.Count() == 1 && Near(g_matrix[13] * 100, 12.49f) && Near(g_matrix[14] * 100, 17.96f));
     assert(g_shown[0] && !g_shown[1]);
     const Scope::Mount& mount = Scope::OnGun();
     assert(mount.module == Module::NatoSight && mount.gun == g_rifle.entity && std::equal(mount.at, mount.at + 3, g_matrix + 12));
     // It looks as its gun does, and brings a rail to one without.
-    bool rail = false;
-    assert(Shown(rail) == 0 && !rail);
+    int foot = 0;
+    assert(Shown(foot) == 0 && foot == 1);
     for (const auto& [left, state] : {std::pair{620.0f, 1}, {300.0f, 2}, {10.0f, 3}}) {
         g_left = left;
         Scope::Tick();
-        assert(Shown(rail) == state && !rail);
+        assert(Shown(foot) == state && foot == 1);
     }
     Field<const char*>(g_rifle.entity, 0x14) = "weapons.Primary.G3KA4";
     Scope::SetWears(false);
     Scope::Tick();
-    assert(Shown(rail) == 0 && rail);
+    assert(Shown(foot) == 0 && foot == 0 && Near(g_matrix[13] * 100, 15.99f));
     Scope::SetWears(true);
     Scope::Tick();
-    assert(Shown(rail) == 3 && rail);
+    assert(Shown(foot) == 3 && foot == 0);
     // Walked along far from the world's origin it stays where it is on the gun, as both are drawn. Without what the plugin adds the
     // floats of the world shake it.
     {
@@ -861,7 +879,7 @@ int main(int argc, char** argv) {
     Present();
     // Off again: all as it was. A red dot is drawn as ever, but gives off no heat.
     Press();
-    assert(SightOf() == 0 && g_shown[1] && !Scope::ThermalSight());
+    assert(SightOf() == 0 && g_shown[1] && !Scope::NeedsHeat());
     assert(std::strstr(Scope::Prompt(), "red dot") != nullptr && g_rifle.Count() == 0);
     assert(DrawDot() == 1 && Scope::FrameWindow(sight) == nullptr);
     Scope::CatchReticle(reinterpret_cast<IDirect3DSurface9*>(apart));
@@ -873,12 +891,21 @@ int main(int argc, char** argv) {
     g_owned = 0b11110;
     Press();
     assert(g_spawned == "NightVision.ThermalSightSoviet" && std::strstr(Scope::Prompt(), "Katran-2") != nullptr);
+    // With a night vision one too the key goes on to that, and only then back to the dot.
+    g_owned = 0b1011110;
+    Press();
+    assert(SightOf() == 2 && g_spawned == "NightVision.NightSightSoviet" && std::strstr(Scope::Prompt(), "1PN93-1") != nullptr);
+    assert(Scope::OnGun().module == Module::SovietNight && Scope::NeedsHeat() && !g_shown[1]);
+    Press();
+    assert(SightOf() == 0 && g_shown[1] && std::strstr(Scope::Prompt(), "red dot") != nullptr);
+    Press();
+    assert(SightOf() == 1);
     // Back on its scope the gun shows the module it had.
     g_rifle.values["AimingOverhaul.Holo"] = 0;
     g_rifle.component[0x85] = 1;
     Scope::Tick();
-    assert(g_spawned == "NightVision.ScopeModuleThermal" && !Scope::ThermalSight());
-    std::puts("thermal sight: ok");
+    assert(g_spawned == "NightVision.ScopeModuleThermal" && !Scope::NeedsHeat());
+    std::puts("sights: ok");
 
     // Dropped with its module, and picked up again as another gun.
     g_rifle.Count() = 1;
@@ -899,10 +926,10 @@ int main(int argc, char** argv) {
 
     // Its button or knob, a model of its own that both worlds know, in its place on the same root and moved as it is worked.
     g_rifle.Count() = 0;
-    constexpr const char* kOnGun[] = {"", "ScopeModuleNV", "ScopeModuleThermal", "ThermalSightNato", "ThermalSightSoviet"};
-    for (const Module module : {Module::NightVision, Module::Thermal, Module::NatoSight, Module::SovietSight}) {
+    constexpr const char* kOnGun[] = {"", "ScopeModuleNV", "ScopeModuleThermal", "ThermalSightNato", "ThermalSightSoviet", "NightSightNato", "NightSightSoviet"};
+    for (const Module module : {Module::NightVision, Module::Thermal, Module::NatoSight, Module::SovietSight, Module::NatoNight, Module::SovietNight}) {
         // One of each is spawned after the other, so the last is what is looked at.
-        const int parts = module == Module::NightVision ? 1 : 3;
+        const int parts = IsTube(module) ? 1 : 3;
         for (int part = 0; part < parts; part++) {
             const std::string stem = std::array{"_switch", "_up", "_down"}[part], name = kOnGun[static_cast<int>(module)] + stem;
             for (const std::string world : {"world1", "world2"}) {

@@ -97,4 +97,6 @@
 		<CTextureResource ID="ui\textures\hud\icons_nightvision\hud_icon_module_thermal.xbt" crc_ID="1491708349" />
 		<CTextureResource ID="ui\textures\hud\icons_nightvision\hud_icon_sight_nato.xbt" crc_ID="1574849320" />
 		<CTextureResource ID="ui\textures\hud\icons_nightvision\hud_icon_sight_soviet.xbt" crc_ID="3204001617" />
+		<CTextureResource ID="ui\textures\hud\icons_nightvision\hud_icon_sight_pvs17.xbt" crc_ID="3747802173" />
+		<CTextureResource ID="ui\textures\hud\icons_nightvision\hud_icon_sight_malysh.xbt" crc_ID="3043389360" />
 	</CMagmaConfigUIResource>

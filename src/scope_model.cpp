@@ -5,13 +5,16 @@
 
 namespace {
     constexpr const char* kArchetypes[] = {nullptr, "NightVision.ScopeModuleNV", "NightVision.ScopeModuleThermal",
-                                           "NightVision.ThermalSightNato", "NightVision.ThermalSightSoviet"};
+                                           "NightVision.ThermalSightNato", "NightVision.ThermalSightSoviet",
+                                           "NightVision.NightSightNato", "NightVision.NightSightSoviet"};
     constexpr const char* kSwitches[][NightVision::kParts] = {
         {},
         {"NightVision.ScopeModuleNV_switch"},
         {"NightVision.ScopeModuleThermal_switch", "NightVision.ScopeModuleThermal_up", "NightVision.ScopeModuleThermal_down"},
         {"NightVision.ThermalSightNato_switch", "NightVision.ThermalSightNato_up", "NightVision.ThermalSightNato_down"},
-        {"NightVision.ThermalSightSoviet_switch", "NightVision.ThermalSightSoviet_up", "NightVision.ThermalSightSoviet_down"}};
+        {"NightVision.ThermalSightSoviet_switch", "NightVision.ThermalSightSoviet_up", "NightVision.ThermalSightSoviet_down"},
+        {"NightVision.NightSightNato_switch"},
+        {"NightVision.NightSightSoviet_switch"}};
     NightVision::Attachment g_attachment, g_switch[NightVision::kParts];
 }
 

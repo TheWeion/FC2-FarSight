@@ -9,7 +9,7 @@ from mathutils.bvhtree import BVHTree
 TAU = 2 * math.pi
 # What works the picture's mode is SWITCH, or that is the next one and BACK the one before, and its brightness UP and DOWN, or UP alone
 # where one thing does both.
-OPTIC, BAND, SWITCH, RAIL, UP, DOWN, BACK = range(7)
+OPTIC, BAND, SWITCH, RAIL, UP, DOWN, BACK, LOW, HIGH = range(9)
 
 
 def place(at=(0, 0, 0), axis=(0, 1, 0), turn=0.0):

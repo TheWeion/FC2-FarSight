@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Writes the game data of the layer: the shop's items, their names in every language, the pickups, the shop's
-pictures and the messages of its computer. The goggles go into layer/, the scope modules and thermal sights into
+pictures and the messages of its computer. The goggles go into layer/, the scope modules and sights into
 layer-modules/, which is a package of its own because they are of no use without Aiming Overhaul and Weapon
 Customization.
 
@@ -18,7 +18,7 @@ import subprocess
 import tempfile
 import zlib
 
-from adverts import ADVERTS, PAGES, SIGHTS as SIGHT_WORDS
+from adverts import ADVERTS, NIGHT_SIGHTS as NIGHT_WORDS, PAGES, SIGHTS as SIGHT_WORDS
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 GOGGLES = ROOT / "layer" / "mods"
@@ -31,8 +31,10 @@ DEVICES = [("pnv57e", 10, 1), ("pvs5", 20, 1), ("pvs7", 35, 1), ("pvs15", 50, 2)
 SCOPE_MODULES = [("module_nv", 30, 1), ("module_thermal", 55, 2)]
 # And the thermal sights after them, with the holographic one of Weapon Customization's that each takes the place of.
 SIGHTS = [("sight_nato", 50, 2, "nato holo sight"), ("sight_soviet", 30, 1, "soviet holo sight")]
+# The night vision ones after those, likewise.
+NIGHT_SIGHTS = [("sight_pvs17", 40, 1, "nato holo sight"), ("sight_malysh", 20, 1, "soviet holo sight")]
 # Free ids in both worlds' libraries: one a device, then one a module, then two a device worn, then the armoury's crate,
-# one a device in it, one a sight, the switches, and one a module and sight for what moves on it. A save keeps the ids of what was dropped, so a new one goes last.
+# one a device in it, one a sight, the switches, one a module and sight for what moves on it, and all of a night vision sight's. A save keeps the ids of what was dropped, so a new one goes last.
 FIRST_ENTITY_ID = 81420
 GUN_LIGHTS = "00000501"
 # The parts src/worn.cpp makes on the player's head.
@@ -47,6 +49,7 @@ LATER = [("thermal320", "dim"), ("thermal320", "prev"), ("thermal160", "prev")]
 # What src/scope_model.cpp makes on the gun, by module.
 ON_THE_GUN = ["ScopeModuleNV", "ScopeModuleThermal"]
 SIGHTS_ON_THE_GUN = ["ThermalSightNato", "ThermalSightSoviet"]
+NIGHT_SIGHTS_ON_THE_GUN = ["NightSightNato", "NightSightSoviet"]
 
 # Per language: the names of night vision goggles, thermal goggles and fused goggles; the shop's line under each
 # device and the text on Inventory Overhaul's note; the two modules' names and the line under them.
@@ -170,7 +173,7 @@ def devices():
     for night vision, 1 for thermal and 2 for both."""
     text = (ROOT / "src" / "devices.h").read_text(encoding="utf-8")
     rows = re.findall(r'^\s*\{"([^"]+)", "([^"]+)", "([^"]+)", (.*)$', text, re.M)
-    modules = re.search(r'kModuleIds\[\] = \{"", "([^"]+)", "([^"]+)", "([^"]+)", "([^"]+)"\}', text).groups()
+    modules = re.findall('"([^"]+)"', re.search(r'kModuleIds\[\] = \{"", (.*?)\};', text)[1])
     assert len(rows) == len(DEVICES)
     return [(shop, item, label, 2 if "Mode::Fusion" in rest else 1 if "Mode::NightVision" not in rest else 0)
             for shop, item, label, rest in rows], modules
@@ -320,7 +323,7 @@ def parted(text, model):
     """The same with an entry for each part of the model, which src/scope.cpp shows some of: the engine draws an entry as one, and one
     without a mesh's name is the whole model."""
     data = (GOGGLES / "graphics/objects/nightvision" / model / (model + ".xbg")).read_bytes()
-    parts = sorted({name.decode() for name in re.findall(rb"((?:BODY|RAIL)\d?)_LOD0", data)})
+    parts = sorted({name.decode() for name in re.findall(rb"((?:BODY|RAIL|LOW|HIGH)\d?)_LOD0", data)})
     whole = re.compile(r'( *)<object type="object">\n.*?\n\1</object>\n', re.S)
     assert len(parts) > 1 and len(whole.findall(text)) == 1
 
@@ -341,7 +344,8 @@ def archetypes(game):
             return path.with_suffix(".xml").read_text(encoding="utf-8")
 
         text = library("entitylibrary")
-        for entity_id in range(FIRST_ENTITY_ID, CRATE_ID + 1 + len(DEVICES) + len(SIGHTS) + len(SWITCHES) + len(on_the_gun) + len(KNOBS) + len(DIALS) + 2 * len(on_the_gun) + len(LATER)):
+        first_night = CRATE_ID + 1 + len(DEVICES) + len(SIGHTS) + len(SWITCHES) + 3 * len(on_the_gun) + len(KNOBS) + len(DIALS) + len(LATER)
+        for entity_id in range(FIRST_ENTITY_ID, first_night + 2 * len(NIGHT_SIGHTS)):
             assert '"disEntityId" type="Int64">%d<' % entity_id not in text
 
         def retail(name, text=text):
@@ -369,6 +373,10 @@ def archetypes(game):
             for index, (model, part) in enumerate(pieces):
                 name = "Worn_%s_%s" % (model, part)
                 write(GOGGLES / folder / "NightVision" / (name + ".xml"), held(plain, game, first + index, name, model, "_" + part))
+        for index, ((model, *_), name) in enumerate(zip(NIGHT_SIGHTS, NIGHT_SIGHTS_ON_THE_GUN, strict=True)):
+            write(MODULES / folder / "NightVision" / (name + ".xml"), parted(held(plain, game, first_night + index, name, model), model))
+            write(MODULES / folder / "NightVision" / (name + "_switch.xml"),
+                  held(plain, game, first_night + len(NIGHT_SIGHTS) + index, name + "_switch", model, "_switch"))
         # Their own buttons or knob, which move; the night vision module has the one knob.
         for index, (model, name) in enumerate(on_the_gun):
             write(MODULES / folder / "NightVision" / (name + "_switch.xml"),
@@ -516,7 +524,7 @@ def main():
     with tempfile.TemporaryDirectory() as work:
         game = Game(options.game, options.jackall, pathlib.Path(work))
         shop(game, GOGGLES, [(shop_id, row) for (shop_id, _, _, _), row in zip(goggles, DEVICES)])
-        shop(game, MODULES, list(zip(module_ids, SCOPE_MODULES + SIGHTS, strict=True)))
+        shop(game, MODULES, list(zip(module_ids, SCOPE_MODULES + SIGHTS + NIGHT_SIGHTS, strict=True)))
         said = {layer: [n for n, (_, of_modules) in enumerate(PAGES, 1) if of_modules == (layer is MODULES)] for layer in (GOGGLES, MODULES)}
         for language, (names, texts, module_names, module_line) in WORDS.items():
             messages = {layer: ("Tutorial", [("COMPUTER_ADVERT_NV%d" % n, ADVERTS[language][n - 1]) for n in numbers])
@@ -527,12 +535,12 @@ def main():
                 notes.append((item + "_DESC", note))
             strings(GOGGLES, language, [("WeaponBazaar", bazaar), ("InventoryItems", notes), messages[GOGGLES]])
             strings(MODULES, language, [("WeaponBazaar", [
-                entry for (name, *_), (text, line) in zip(SCOPE_MODULES + SIGHTS, [(text, module_line) for text in module_names]
-                                                          + list(SIGHT_WORDS[language]), strict=True)
+                entry for (name, *_), (text, line) in zip(SCOPE_MODULES + SIGHTS + NIGHT_SIGHTS, [(text, module_line) for text in module_names]
+                                                          + list(SIGHT_WORDS[language]) + [(text, line) for text, (_, line) in zip(NIGHT_WORDS[language], SIGHT_WORDS[language])], strict=True)
                 for entry in ((key(name) + "_NAME", text), (key(name) + "_DESCRIPTION", line))]), messages[MODULES]])
         archetypes(game)
         pictures(game, GOGGLES, [name for name, _, _ in DEVICES])
-        pictures(game, MODULES, [name for name, *_ in SCOPE_MODULES + SIGHTS])
+        pictures(game, MODULES, [name for name, *_ in SCOPE_MODULES + SIGHTS + NIGHT_SIGHTS])
         answers(game)
         for layer, numbers in said.items():
             adverts(game, layer, numbers)

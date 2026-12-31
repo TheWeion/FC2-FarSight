@@ -117,6 +117,7 @@ namespace {
     IDirect3DTexture9* g_near = nullptr;
     std::vector<uint32_t> g_shot; // the last frame's pixels, once one is asked for
     IDirect3DTexture9* g_heat = nullptr;
+    IDirect3DTexture9* g_behind = nullptr; // the light behind the gun
     bool g_heatKnown = true;
     int g_passes = 0, g_resets = 0, g_goggles = 0;
     float g_light = 0.0f;
@@ -585,6 +586,7 @@ void Heat::PassEnded(IDirect3DDevice9* device) { g_passes += device == g_device;
 void Heat::Reset() { g_resets++; }
 IDirect3DTexture9* Heat::Texture(IDirect3DDevice9* device, const Screen::Lens&) { return device == g_device ? g_heat : nullptr; }
 IDirect3DTexture9* Heat::WithoutGun() { return g_heat; }
+IDirect3DTexture9* Heat::LightWithoutGun() { return g_behind; }
 IDirect3DTexture9* Heat::Near() { return g_near; }
 Screen::Lens Scope::FrameLens() { return g_lens; }
 const Scope::Window* Scope::FrameWindow(Module& sight) {
@@ -860,7 +862,7 @@ int main(int argc, char** argv) {
             Release(g_reticle);
         }
         if (part(4)) {
-            // A thermal sight has its picture on its own screen and nowhere else, bare and through whatever is worn.
+            // A sight has its picture on its own screen and nowhere else, bare and through whatever is worn.
             const float mid[2] = {0.5f * static_cast<float>(width), 0.5f * static_cast<float>(height)}, tall = 0.18f * static_cast<float>(height);
             const struct {
                 const char* name;
@@ -875,7 +877,11 @@ int main(int argc, char** argv) {
                          {"nato-gen1", Module::NatoSight, Device::Gen1, Mode::NightVision, Palette::WhiteHot, 1.0f},
                          {"soviet-gen3", Module::SovietSight, Device::Gen3, Mode::NightVision, Palette::WhiteHot, 1.0f},
                          {"nato-thermalhigh", Module::NatoSight, Device::ThermalHigh, Mode::Thermal, Palette::Ironbow, 1.0f},
-                         {"nato-fusion", Module::NatoSight, Device::Fusion, Mode::Fusion, Palette::WhiteHot, 1.0f}};
+                         {"nato-fusion", Module::NatoSight, Device::Fusion, Mode::Fusion, Palette::WhiteHot, 1.0f},
+                         {"pvs17-bare", Module::NatoNight, kNone, Mode::NightVision, Palette::WhiteHot, 1.0f},
+                         {"malysh-bare", Module::SovietNight, kNone, Mode::NightVision, Palette::WhiteHot, 1.0f},
+                         {"pvs17-gen1", Module::NatoNight, Device::Gen1, Mode::NightVision, Palette::WhiteHot, 1.0f},
+                         {"malysh-thermalhigh", Module::SovietNight, Device::ThermalHigh, Mode::Thermal, Palette::WhiteHot, 1.0f}};
             for (const auto& [name, sight, device, mode, palette, slant] : onGun) {
                 const Screen::Look look = device == kNone ? Screen::Look{.sightPalette = palette} : wear(device, mode, palette);
                 Run(to + "sight-none" + size + ".png", scene, 1.5f, look);
@@ -896,13 +902,22 @@ int main(int argc, char** argv) {
                 Run(to + "sight-" + name + size + ".png", scene, 1.5f, look);
                 // The middle of its reticle, which stays a little towards where the gun points, and just outside it.
                 const float mark_ = away - 0.1f * away;
+                // NATO's thermal one is open there, with a stroke to each side. A night vision one's is red to the naked eye.
+                const bool red = IsNight(sight) && device == kNone;
+                const UINT aside = sight == Module::NatoSight ? static_cast<UINT>(0.8f * 0.14f * tall * slant) : 0;
                 uint32_t mark = 0;
                 for (int i = 0; i < 81; i++) {
-                    mark = (std::max)(mark, PixelAt(static_cast<UINT>(mid[0] + mark_) + i % 9 - 4, static_cast<UINT>(mid[1] + mark_) + i / 9 - 4) >> 8 & 0xFF);
+                    mark = (std::max)(mark, PixelAt(static_cast<UINT>(mid[0] + mark_) + aside + i % 9 - 4, static_cast<UINT>(mid[1] + mark_) + i / 9 - 4) >> (red ? 16 : 8) & 0xFF);
+                }
+                if (red) {
+                    // Everything else of it is the phosphor's green.
+                    const uint32_t by = PixelAt(static_cast<UINT>(mid[0] - 0.2f * tall), static_cast<UINT>(mid[1] - 0.2f * tall));
+                    std::printf("  beside its mark: %06x\n", by);
+                    assert((by >> 8 & 0xFF) > 40 && (by >> 16 & 0xFF) + 20 < (by >> 8 & 0xFF));
                 }
                 const uint32_t outside = PixelAt(static_cast<UINT>(beside[0]), static_cast<UINT>(beside[1]));
                 g_onGun = Module::None;
-                std::printf("  the thermal sight, %s: its mark is %u, %06x is %06x beside it\n", name, mark, plain, outside);
+                std::printf("  the sight, %s: its mark is %u, %06x is %06x beside it\n", name, mark, plain, outside);
                 assert(mark > 130);
                 // It is round: past its edge, in the square's own corner, there is nothing of it.
                 const uint32_t corner = PixelAt(cornerX, cornerY);
@@ -931,7 +946,8 @@ int main(int argc, char** argv) {
                 }
                 return all;
             };
-            for (const auto& [sight, name] : {std::pair{Module::NatoSight, "nato"}, std::pair{Module::SovietSight, "soviet"}}) {
+            for (const auto& [sight, name] : {std::pair{Module::NatoSight, "nato"}, std::pair{Module::SovietSight, "soviet"}, std::pair{Module::NatoNight, "pvs17"},
+                                              std::pair{Module::SovietNight, "malysh"}}) {
                 std::vector<int> clean;
                 int last = 0;
                 for (int worn = 0; worn < 4; worn++) {
@@ -962,6 +978,27 @@ int main(int argc, char** argv) {
                 }
                 std::printf("  the sight turned up: %d, %d, %d\n", lit[0], lit[1], lit[2]);
                 assert(lit[1] > lit[0] * 5 / 4 && lit[2] > lit[1] * 9 / 8);
+            }
+            // A night vision one's is its mark's, not its picture's. That shows the light behind the gun where it is known, else the frame's.
+            for (const Module sight : {Module::NatoNight, Module::SovietNight}) {
+                Aim(sight, 0);
+                uint32_t lit[Turning::kGains] = {};
+                std::vector<int> all[Turning::kGains];
+                for (int gain = 0; gain < Turning::kGains; gain++) {
+                    g_behind = gain == 1 ? scene.picture : nullptr;
+                    Run(to + "sight-diode" + std::to_string(gain) + size + ".png", scene, 1.5f, {.sightGain = gain});
+                    for (int i = 0; i < 81; i++) {
+                        lit[gain] = (std::max)(lit[gain], PixelAt(width / 2 + i % 9 - 4, height / 2 + i / 9 - 4) >> 16 & 0xFF);
+                    }
+                    all[gain] = Whole();
+                }
+                g_behind = nullptr;
+                int most = 0;
+                for (size_t i = 0; i < all[0].size(); i++) {
+                    most += std::abs(all[1][i] - all[0][i]) > 40;
+                }
+                std::printf("  the diode turned up: %u, %u, %u, and %d of %zu places otherwise\n", lit[0], lit[1], lit[2], most, all[0].size());
+                assert(lit[1] > lit[0] + 20 && lit[2] > lit[1] + 10 && most * 20 < static_cast<int>(all[0].size()));
             }
             // And a hand before its right half hides that half, bare and through goggles.
             IDirect3DSurface9 *deep = nullptr, *had = nullptr;

@@ -1,0 +1,159 @@
+<Area slot="99" type="Button" FRAMERATE="30" CURRENTFRAME="0" STATICBOX="0 179 0 25" TIMINGS="0 10 20 30 40 50">
+  <USERDATA name="MESSAGEBOX_BAZAAR_NV7_BUTTON">
+    <PROPERTIES />
+  </USERDATA>
+  <CHILDREN>
+    <Element slot="77" type="Placeholder" HIDDEN="false" ISDUPLICATABLE="true" MASKMODE="NOMASK">
+      <USERDATA name="#47CC8C92">
+        <PROPERTIES />
+      </USERDATA>
+      <KEYFRAMES>
+        <Keyframe name="#5264ED6A" IDX="0" INTERPOLATION="None">
+          <ACTIONEXECUTER slot="133" type="ActionExecuter">
+            <ACTIONS>
+              <ACTION ACTIONNAME="#1964B988">
+                <USERDATA name="#1964B988">
+                  <PROPERTIES>
+                    <PROPERTY key="#4BAB415E" type="17">
+                      <LINK slot="99" LASTOBJECTTYPE="Button" IDS="#E223D531 MESSAGEBOX_BAZAAR_NV7_BUTTON" />
+                    </PROPERTY>
+                  </PROPERTIES>
+                </USERDATA>
+              </ACTION>
+            </ACTIONS>
+          </ACTIONEXECUTER>
+          <RectState INTERPOLATIONFLAGS="0" STATECOLOR="FFFFFFFF" ROTATION="0" ORIGIN.x="0" ORIGIN.y="0" LEFT="0" RIGHT="0" TOP="0" BOTTOM="0" />
+        </Keyframe>
+        <Keyframe name="#E579F4E0" IDX="10" INTERPOLATION="None">
+          <ACTIONEXECUTER slot="133" type="ActionExecuter">
+            <ACTIONS>
+              <ACTION ACTIONNAME="Continue">
+                <USERDATA name="Continue">
+                  <PROPERTIES>
+                    <PROPERTY key="#315AC292" type="17">
+                      <LINK slot="101" LASTOBJECTTYPE="Page" IDS="#E223D531 MESSAGEBOX_BAZAAR_NV7" />
+                    </PROPERTY>
+                  </PROPERTIES>
+                </USERDATA>
+              </ACTION>
+              <ACTION ACTIONNAME="#1964B988">
+                <USERDATA name="#1964B988">
+                  <PROPERTIES>
+                    <PROPERTY key="#4BAB415E" type="17">
+                      <LINK slot="99" LASTOBJECTTYPE="Button" IDS="#E223D531 MESSAGEBOX_BAZAAR_NV7_BUTTON" />
+                    </PROPERTY>
+                  </PROPERTIES>
+                </USERDATA>
+              </ACTION>
+            </ACTIONS>
+          </ACTIONEXECUTER>
+          <RectState INTERPOLATIONFLAGS="0" STATECOLOR="FFFFFFFF" ROTATION="0" ORIGIN.x="0" ORIGIN.y="0" LEFT="0" RIGHT="0" TOP="0" BOTTOM="0" />
+        </Keyframe>
+        <Keyframe name="#CE54A723" IDX="20" INTERPOLATION="None">
+          <ACTIONEXECUTER slot="133" type="ActionExecuter">
+            <ACTIONS>
+              <ACTION ACTIONNAME="#1964B988">
+                <USERDATA name="#1964B988">
+                  <PROPERTIES>
+                    <PROPERTY key="#4BAB415E" type="17">
+                      <LINK slot="99" LASTOBJECTTYPE="Button" IDS="#E223D531 MESSAGEBOX_BAZAAR_NV7_BUTTON" />
+                    </PROPERTY>
+                  </PROPERTIES>
+                </USERDATA>
+              </ACTION>
+            </ACTIONS>
+          </ACTIONEXECUTER>
+          <RectState INTERPOLATIONFLAGS="0" STATECOLOR="FFFFFFFF" ROTATION="0" ORIGIN.x="0" ORIGIN.y="0" LEFT="0" RIGHT="0" TOP="0" BOTTOM="0" />
+        </Keyframe>
+        <Keyframe name="#D74F9662" IDX="30" INTERPOLATION="None">
+          <ACTIONEXECUTER slot="133" type="ActionExecuter">
+            <ACTIONS>
+              <ACTION ACTIONNAME="#1964B988">
+                <USERDATA name="#1964B988">
+                  <PROPERTIES>
+                    <PROPERTY key="#4BAB415E" type="17">
+                      <LINK slot="99" LASTOBJECTTYPE="Button" IDS="#E223D531 MESSAGEBOX_BAZAAR_NV7_BUTTON" />
+                    </PROPERTY>
+                  </PROPERTIES>
+                </USERDATA>
+              </ACTION>
+            </ACTIONS>
+          </ACTIONEXECUTER>
+          <RectState INTERPOLATIONFLAGS="0" STATECOLOR="FFFFFFFF" ROTATION="0" ORIGIN.x="0" ORIGIN.y="0" LEFT="0" RIGHT="0" TOP="0" BOTTOM="0" />
+        </Keyframe>
+        <Keyframe name="#980E00A5" IDX="40" INTERPOLATION="None">
+          <ACTIONEXECUTER slot="133" type="ActionExecuter">
+            <ACTIONS>
+              <ACTION ACTIONNAME="#1964B988">
+                <USERDATA name="#1964B988">
+                  <PROPERTIES>
+                    <PROPERTY key="#4BAB415E" type="17">
+                      <LINK slot="99" LASTOBJECTTYPE="Button" IDS="#E223D531 MESSAGEBOX_BAZAAR_NV7_BUTTON" />
+                    </PROPERTY>
+                  </PROPERTIES>
+                </USERDATA>
+              </ACTION>
+            </ACTIONS>
+          </ACTIONEXECUTER>
+          <RectState INTERPOLATIONFLAGS="0" STATECOLOR="FFFFFFFF" ROTATION="0" ORIGIN.x="0" ORIGIN.y="0" LEFT="0" RIGHT="0" TOP="0" BOTTOM="0" />
+        </Keyframe>
+        <Keyframe name="#811531E4" IDX="50" INTERPOLATION="None">
+          <ACTIONEXECUTER slot="133" type="ActionExecuter">
+            <ACTIONS>
+              <ACTION ACTIONNAME="#1964B988">
+                <USERDATA name="#1964B988">
+                  <PROPERTIES>
+                    <PROPERTY key="#4BAB415E" type="17">
+                      <LINK slot="99" LASTOBJECTTYPE="Button" IDS="#E223D531 MESSAGEBOX_BAZAAR_NV7_BUTTON" />
+                    </PROPERTY>
+                  </PROPERTIES>
+                </USERDATA>
+              </ACTION>
+            </ACTIONS>
+          </ACTIONEXECUTER>
+          <RectState INTERPOLATIONFLAGS="0" STATECOLOR="FFFFFFFF" ROTATION="0" ORIGIN.x="0" ORIGIN.y="0" LEFT="0" RIGHT="0" TOP="0" BOTTOM="0" />
+        </Keyframe>
+      </KEYFRAMES>
+      <Placeholder />
+    </Element>
+    <Element slot="76" type="RectShape" HIDDEN="false" ISDUPLICATABLE="true" MASKMODE="NOMASK">
+      <USERDATA name="#68996F8E">
+        <PROPERTIES />
+      </USERDATA>
+      <KEYFRAMES>
+        <Keyframe name="#8DC2B910" IDX="0" INTERPOLATION="None">
+          <RectShapeState INTERPOLATIONFLAGS="0" STATECOLOR="FFFFFFFF" ROTATION="0" ORIGIN.x="0" ORIGIN.y="0" LEFT="0" RIGHT="178" TOP="0" BOTTOM="25" OUTLINEWEIGHT="1" OUTLINECOLOR="FF282828" FILLCOLOR1="FF354B1F" FILLCOLOR2="FF354B1F" FILLCOLOR3="FF354B1F" FILLCOLOR4="FF354B1F" SHADOWCOLOR="FF000000" SHADOWOFFSETX="0" SHADOWOFFSETY="0" />
+        </Keyframe>
+        <Keyframe name="#F0FA3CBD" IDX="10" INTERPOLATION="None">
+          <RectShapeState INTERPOLATIONFLAGS="125829121" STATECOLOR="FFFFFFFF" ROTATION="0" ORIGIN.x="0" ORIGIN.y="0" LEFT="0" RIGHT="178" TOP="0" BOTTOM="25" OUTLINEWEIGHT="1" OUTLINECOLOR="FF282828" FILLCOLOR1="FF557931" FILLCOLOR2="FF557931" FILLCOLOR3="FF557931" FILLCOLOR4="FF557931" SHADOWCOLOR="FF000000" SHADOWOFFSETX="0" SHADOWOFFSETY="0" />
+        </Keyframe>
+        <Keyframe name="#DBD76F7E" IDX="20" INTERPOLATION="None">
+          <RectShapeState INTERPOLATIONFLAGS="125829121" STATECOLOR="FFFFFFFF" ROTATION="0" ORIGIN.x="0" ORIGIN.y="0" LEFT="0" RIGHT="178" TOP="0" BOTTOM="25" OUTLINEWEIGHT="1" OUTLINECOLOR="FF282828" FILLCOLOR1="FF151E0D" FILLCOLOR2="FF151E0D" FILLCOLOR3="FF151E0D" FILLCOLOR4="FF151E0D" SHADOWCOLOR="FF000000" SHADOWOFFSETX="0" SHADOWOFFSETY="0" />
+        </Keyframe>
+        <Keyframe name="#C2CC5E3F" IDX="30" INTERPOLATION="None">
+          <RectShapeState INTERPOLATIONFLAGS="125829121" STATECOLOR="FFFFFFFF" ROTATION="0" ORIGIN.x="0" ORIGIN.y="0" LEFT="0" RIGHT="178" TOP="0" BOTTOM="25" OUTLINEWEIGHT="1" OUTLINECOLOR="FF282828" FILLCOLOR1="FF557931" FILLCOLOR2="FF557931" FILLCOLOR3="FF557931" FILLCOLOR4="FF557931" SHADOWCOLOR="FF000000" SHADOWOFFSETX="0" SHADOWOFFSETY="0" />
+        </Keyframe>
+        <Keyframe name="#8D8DC8F8" IDX="40" INTERPOLATION="None">
+          <RectShapeState INTERPOLATIONFLAGS="0" STATECOLOR="FFFFFFFF" ROTATION="0" ORIGIN.x="0" ORIGIN.y="0" LEFT="0" RIGHT="178" TOP="0" BOTTOM="25" OUTLINEWEIGHT="1" OUTLINECOLOR="FF282828" FILLCOLOR1="FF557931" FILLCOLOR2="FF557931" FILLCOLOR3="FF557931" FILLCOLOR4="FF557931" SHADOWCOLOR="FF000000" SHADOWOFFSETX="0" SHADOWOFFSETY="0" />
+        </Keyframe>
+        <Keyframe name="#9496F9B9" IDX="50" INTERPOLATION="None">
+          <RectShapeState INTERPOLATIONFLAGS="0" STATECOLOR="FFFFFFFF" ROTATION="0" ORIGIN.x="0" ORIGIN.y="0" LEFT="0" RIGHT="178" TOP="0" BOTTOM="25" OUTLINEWEIGHT="1" OUTLINECOLOR="FF282828" FILLCOLOR1="FF557931" FILLCOLOR2="FF557931" FILLCOLOR3="FF557931" FILLCOLOR4="FF557931" SHADOWCOLOR="FF000000" SHADOWOFFSETX="0" SHADOWOFFSETY="0" />
+        </Keyframe>
+      </KEYFRAMES>
+      <RectShape ISOUTLINED="false" ISFILLED="true" BLENDINGMODE="Add" />
+    </Element>
+    <Element slot="50" type="Text" HIDDEN="false" ISDUPLICATABLE="true" MASKMODE="NOMASK">
+      <USERDATA name="#49D78B9C">
+        <PROPERTIES />
+      </USERDATA>
+      <KEYFRAMES>
+        <Keyframe name="#53CA21D4" IDX="0" INTERPOLATION="None">
+          <TextState INTERPOLATIONFLAGS="0" STATECOLOR="FF000000" ROTATION="0" ORIGIN.x="89" ORIGIN.y="14" LEFT="1" RIGHT="178" TOP="0" BOTTOM="29" OFFSETY="0" ABSOFFSETY="0" SHADOWCOLOR="FFFFFFFF" HEIGHT="20" SHADOWOFFSETX="0" SHADOWOFFSETY="0" LEADING="20" TRACKING="0" />
+        </Keyframe>
+      </KEYFRAMES>
+      <Text useStringTable="false" STRING="Continue" ALIGNMENTX="CENTER" ALIGNMENTY="TOP" WRAPPING="false" CLIPPING="false" ELLIPSIS="false" AUTOSIZED="false" BOLD="false" ITALICS="false" UNDERLINED="false" BLENDINGMODE="Normal" ALPHABLENDFIRST="false">
+        <FONTFAMILY present="true" id="#24EE0F45" PACKAGE="\fonts.mgb" />
+      </Text>
+    </Element>
+  </CHILDREN>
+</Area>

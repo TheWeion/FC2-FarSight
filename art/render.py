@@ -11,6 +11,7 @@ from mathutils import Vector
 
 import bake
 import devices
+import export
 import surfaces
 
 VIEWS = {"front": (-0.62, 0.95, 0.42), "back": (0.78, -0.8, 0.5)}
@@ -106,6 +107,10 @@ def main(work, kind, names):
         bake.gpu()
         obj = bpy.data.objects[name]
         if kind == "icon":
+            if name.startswith("sight"):
+                # On the one foot that brings a rail.
+                obj = export.pick(obj, lambda part: part not in (export.LOW, export.HIGH))
+                bpy.data.objects[name].hide_render = True
             icon(obj, order.index(name) if order.index(name) < 7 else name, work)
         else:
             studio_views(obj, work, name, VIEWS)

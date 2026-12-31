@@ -8,9 +8,14 @@
     <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_NATO_DESCRIPTION" value="Per armi NATO con mirino olografico" />
     <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_SOVIET_NAME" value="Mirino termico Katran-2" />
     <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_SOVIET_DESCRIPTION" value="Per armi del Patto di Varsavia con mirino olografico" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_PVS17_NAME" value="Mirino notturno AN/PVS-17B" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_PVS17_DESCRIPTION" value="Per armi NATO con mirino olografico" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_MALYSH_NAME" value="Mirino notturno 1PN93-1" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_MALYSH_DESCRIPTION" value="Per armi del Patto di Varsavia con mirino olografico" />
   </section>
   <section name="Tutorial">
     <string enum="COMPUTER_ADVERT_NV5" value="Avete un buon mirino? Fatelo lavorare di notte. I moduli notturno e termico si fissano davanti a qualsiasi mirino con ingrandimento, e uno per tipo basta per tutti i vostri fucili. Funzionano anche attraverso i visori: tenete d'occhio il campo e non sbagliate il colpo." />
     <string enum="COMPUTER_ADVERT_NV6" value="Un punto rosso mostra dove mirate. Un mirino termico mostra a chi. L'AN/PAS-23 va sulle armi NATO, il Katran-2 su quelle del Patto di Varsavia, ovunque si monti un mirino olografico. Un punto rosso non emana calore: con un visore termico non lo vedrete." />
+    <string enum="COMPUTER_ADVERT_NV7" value="Il termico costa troppo? Un mirino notturno illumina il buio di verde e ci accende in mezzo un segno rosso, per meno. L'AN/PVS-17B va sulle armi NATO, l'1PN93-1 su quelle del Patto di Varsavia, ovunque si monti un mirino olografico. Il giorno cancella l'immagine." />
   </section>
 </oasisstrings>

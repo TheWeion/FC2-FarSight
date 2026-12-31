@@ -207,4 +207,4 @@ def build(material, name, seed, labels, low, age=0.0):
 
 
 def bake_images(folder):
-    return [bpy.data.images.load(os.path.join(folder, "label%d.png" % i)) for i in range(6)]
+    return [bpy.data.images.load(os.path.join(folder, "label%d.png" % i)) for i in range(8)]

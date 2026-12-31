@@ -1,19 +1,20 @@
 // ps_2_a
-// A thermal sight's little screen as the eye has it through the lens of the eyepiece: drawn out and coloured towards the edge as one
+// A sight's little screen as the eye has it through the lens of the eyepiece: drawn out and coloured towards the edge as one
 // strong lens does it, shaded where the eye is off its axis, with the light round the shooter on the glass, and the wear on that.
+float4 lit_as : register(c2);   // the marks' colour
 float4 power : register(c4);    // brightness, how much of the light round it counts
 float4 phosphor : register(c5); // what white is seen as; 1 for thermal goggles: the picture, 1 and the marks, each by itself
-float4 stage : register(c13);   // how far the eye is off its axis, in the eyepiece's widths; how worn, 0 to 3; 1 for the Soviet sight
+float4 box : register(c8);      // the screen, in the eyepiece's widths; 1 for a tube's, which is round
+float4 shown_as : register(c10); // the colour of the screen's phosphor, linear
+float4 stage : register(c13);   // how far the eye is off its axis, in the eyepiece's widths; how worn, 0 to 3; 1 for a Soviet sight
 sampler2D shown : register(s0); // the picture, its marks' light and what they cover
 sampler2D worn : register(s1);  // scratches, gouges and cracks, for each state of wear one more
 sampler2D around : register(s2); // the finished frame, very small
 
-static const float2 kShown = float2(0.8 * 4.0 / 3.0, 0.8); // the screen, in the eyepiece's widths; src/screen.cpp has it too
-
 float3 Screen(float2 p)
 {
-    float2 inside = smoothstep(0.5, 0.49, abs(p / kShown));
-    return tex2D(shown, p / kShown + 0.5).rgb * inside.x * inside.y;
+    float2 inside = smoothstep(0.5, 0.49, abs(p / box.xy));
+    return tex2D(shown, p / box.xy + 0.5).rgb * inside.x * inside.y * (box.z * length(p) < 0.455);
 }
 
 float4 main(float2 uv : TEXCOORD0) : COLOR
@@ -38,6 +39,9 @@ float4 main(float2 uv : TEXCOORD0) : COLOR
         colour += 0.25 * float3(red.r, green.r, blue.r) * (1.0 - float3(red.b, green.b, blue.b));
         lit += 0.25 * float3(red.g, green.g, blue.g);
     }
+    // A phosphor driven hard whitens.
+    float3 light_ = colour * colour;
+    colour = sqrt(shown_as.rgb * light_ + (1.0 - shown_as.rgb) * light_ * light_ * light_ * 0.45);
     // Off its axis the eye loses one side to the dark, and the edge is always a little darker.
     float dim = (1.0 - 0.4 * far * far) * smoothstep(1.02, 0.78, 2.0 * length(p - 2.2 * stage.xy)) * power.x;
     colour *= dim;
@@ -64,5 +68,5 @@ float4 main(float2 uv : TEXCOORD0) : COLOR
     float rim = smoothstep(0.88, 0.92, far);
     colour = lerp(colour, light * (0.02 + 0.11 * saturate(2.0 * p.y)), rim);
     lit *= 1.0 - rim;
-    return lerp(float4((colour + 0.95 * lit) * phosphor.rgb, 1.0), float4(colour.g, 1.0, lit.g, 1.0), phosphor.a);
+    return lerp(float4((colour + 0.95 * lit * lit_as.rgb) * phosphor.rgb, 1.0), float4(colour.g, 1.0, lit.g, 1.0), phosphor.a);
 }

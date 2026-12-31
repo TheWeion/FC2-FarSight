@@ -8,9 +8,14 @@
     <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_NATO_DESCRIPTION" value="Do broni NATO z celownikiem holo" />
     <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_SOVIET_NAME" value="Celownik termowizyjny Katran-2" />
     <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_SOVIET_DESCRIPTION" value="Do broni Układu Warszawskiego z celownikiem holo" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_PVS17_NAME" value="Celownik noktowizyjny AN/PVS-17B" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_PVS17_DESCRIPTION" value="Do broni NATO z celownikiem holo" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_MALYSH_NAME" value="Celownik noktowizyjny 1PN93-1" />
+    <string enum="WEAPONBAZAAR_NIGHTVISION_SIGHT_MALYSH_DESCRIPTION" value="Do broni Układu Warszawskiego z celownikiem holo" />
   </section>
   <section name="Tutorial">
     <string enum="COMPUTER_ADVERT_NV5" value="Masz dobrą lunetę? Niech pracuje też w nocy. Moduł noktowizyjny i termowizyjny mocuje się przed każdą lunetą z powiększeniem, a po jednym wystarczy na wszystkie twoje karabiny. Działają też przez gogle: pilnuj obozu i nie chybiaj." />
     <string enum="COMPUTER_ADVERT_NV6" value="Czerwona kropka pokazuje, gdzie celujesz. Celownik termowizyjny pokazuje, do kogo. AN/PAS-23 pasuje do broni NATO, a Katran-2 do broni Układu Warszawskiego, wszędzie tam, gdzie celownik holo. Kropka nie oddaje ciepła, więc w termowizorze jej nie zobaczysz." />
+    <string enum="COMPUTER_ADVERT_NV7" value="Termowizja za droga? Celownik noktowizyjny rozjaśnia ciemność na zielono i zapala w środku czerwony znak, za mniej. AN/PVS-17B pasuje do broni NATO, a 1PN93-1 do broni Układu Warszawskiego, wszędzie tam, gdzie celownik holo. W dzień obraz się prześwietla." />
   </section>
 </oasisstrings>

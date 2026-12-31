@@ -14,7 +14,8 @@ def plate(number, lines, ground, ink, size=(512, 256), bars=False):
     draw = ImageDraw.Draw(image)
     draw.rounded_rectangle((10, 10, size[0] - 11, size[1] - 11), 14, outline=ink, width=5)
     y = 26
-    for text, height in lines:
+    share = min(1.0, (size[1] - 2 * y) / sum(height * 1.24 for _, height in lines))
+    for text, height in ((text, int(height * share)) for text, height in lines):
         font = ImageFont.truetype(FONT, height)
         while draw.textlength(text, font) > size[0] - 56:
             height -= 1
@@ -36,6 +37,8 @@ plate(2, [("SER  0077416", 58), ("BATT  2 x AA  1.5 V", 42)], (188, 186, 178), (
 plate(3, [("ИЗДЕЛИЕ 57-Б", 54), ("БЛОК ПИТАНИЯ", 44), ("№ 4417     26 В", 44), ("1978 г.", 44)], (148, 148, 142), (36, 36, 36))
 plate(4, [("IMAGER, THERMAL", 56), ("MINI   AN/PAS-23", 46), ("PART NO  0519-3360-1", 36), ("SER NO   01184", 36), ("2 x CR123  3.0 VDC", 36)], (40, 41, 40), (184, 180, 166))
 plate(5, [("ТЕПЛОВИЗОР", 56), ("«КАТРАН-2»", 52), ("№ 0163     2 x АА", 44), ("3 В", 44)], (148, 148, 142), (36, 36, 36))
+plate(6, [("SIGHT, NIGHT VISION", 46), ("MINI   AN/PVS-17B", 44), ("PART NO  0733-2954-2", 34), ("SER NO   02296", 34), ("1 x AA   1.5 VDC", 32)], (40, 41, 40), (184, 180, 166))
+plate(7, [("ПРИЦЕЛ НОЧНОЙ", 48), ("1ПН93-1", 56), ("№ 0871", 40), ("1 х АА   1,5 В", 40)], (148, 148, 142), (36, 36, 36))
 
 # Four coatings in one square: each a dish of glass, seen dark in the middle, its colour thickening to the rim.
 CELL = 128

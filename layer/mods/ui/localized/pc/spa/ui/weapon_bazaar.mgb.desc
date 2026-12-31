@@ -49,6 +49,13 @@
 				</default>
 			</navbar>
 		</MESSAGEBOX_BAZAAR_NV6>
+		<MESSAGEBOX_BAZAAR_NV7>
+			<navbar>
+				<default>
+					<b_prompt1 text="Generic;OK" show="1" icon_xenon="UI\360.mgb;360_a" icon_ps3="UI\ps3.mgb;ps3_cross" />
+				</default>
+			</navbar>
+		</MESSAGEBOX_BAZAAR_NV7>
 		<MESSAGEBOX_BAZAAR_AD2>
 			<navbar>
 				<default>

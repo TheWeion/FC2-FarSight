@@ -1,0 +1,240 @@
+    <object hash="256A1FF9">
+      <value name="Name" type="String">NightSightNato</value>
+      <object type="Entity">
+        <value name="hidName" type="String">NightVision.NightSightNato</value>
+        <value name="disEntityId" type="Int64">81486</value>
+        <value name="text_hidEntityClass" type="String">CEntity</value>
+        <value name="hidEntityClass" type="Hash">50C95067</value>
+        <value name="hidResourceCount" type="UInt32">1</value>
+        <value name="hidPos" type="Vector3">
+          <x>0</x>
+          <y>0</y>
+          <z>0</z>
+        </value>
+        <value name="hidAngles" type="Vector3">
+          <x>0</x>
+          <y>0</y>
+          <z>0</z>
+        </value>
+        <value name="hidPos_precise" type="Vector3">
+          <x>0</x>
+          <y>0</y>
+          <z>0</z>
+        </value>
+        <value name="hidConstEntity" type="Bool">False</value>
+        <object type="Components">
+          <object type="CFileDescriptorComponent">
+            <value name="hidHasAliasName" type="Bool">False</value>
+            <value name="text_fileName" type="String">graphics\objects\nightvision\sight_pvs17\sight_pvs17.xml</value>
+            <value name="fileName" type="Hash">C686B770</value>
+            <value name="hidDescriptor" type="Rml">
+              <hidDescriptor>
+                <component class="GraphicComponent" version="2" detail="0">
+                  <object index="0" boneName="BODY_LOD0" bboxMin="-0.024689,-0.09241,-0.045991" bboxMax="0.026185,0.027497,0.026002" />
+                  <resource fileName="graphics\objects\nightvision\sight_pvs17\sight_pvs17.xbg" bboxMin="-0.024689,-0.09241,-0.045991" bboxMax="0.026185,0.027497,0.026002" />
+                  <skeleton name="BODY" pos="0,0,0" rot="1,-0,-0,-0" />
+                </component>
+              </hidDescriptor>
+            </value>
+          </object>
+          <object type="CGraphicComponent">
+            <value name="hidHasAliasName" type="Bool">False</value>
+            <value name="bCastShadow" type="Bool">True</value>
+            <value name="bReceiveShadow" type="Bool">True</value>
+            <value name="bCastAmbientShadow" type="Bool">True</value>
+            <value name="olgLightGroup" type="Hash">00000501</value>
+            <value name="bAllowCullBySize" type="Bool">False</value>
+            <value name="agAmbientGroup" type="Hash">00000000</value>
+            <value name="bBehaveLikeAPickup" type="Bool">False</value>
+            <value name="bShowInReflection" type="Bool">True</value>
+            <value name="bAlwaysShowInReflection" type="Bool">False</value>
+            <value name="bOverrideLODSphere" type="Bool">False</value>
+            <value name="fLODSphereRadius" type="Float">0</value>
+            <value name="hidSkyOcclusion0" type="Hash">FFFFFFFF</value>
+            <value name="hidSkyOcclusion1" type="Hash">FFFFFFFF</value>
+            <value name="hidSkyOcclusion2" type="Hash">FFFFFFFF</value>
+            <value name="hidSkyOcclusion3" type="Hash">FFFFFFFF</value>
+            <value name="hidGroundColor" type="Hash">FFFFFFFF</value>
+            <value name="hidObjectHeight" type="Float">3</value>
+            <value name="hidHeightAbove" type="Float">0</value>
+            <value name="hidHasAmbientValues" type="Bool">False</value>
+            <object type="object">
+              <value name="hidIndex" type="UInt32">0</value>
+              <value name="text_objModel" type="String">graphics\objects\nightvision\sight_pvs17\sight_pvs17.xbg</value>
+              <value name="objModel" type="Hash">D6CC7237</value>
+              <value name="hidMeshName" type="String">BODY</value>
+              <value name="text_hidNodeName" type="String">BODY</value>
+              <value name="hidNodeName" type="Hash">ED3DE606</value>
+              <value name="text_hidNodeNameLOD0" type="String">BODY_LOD0</value>
+              <value name="hidNodeNameLOD0" type="Hash">DF9E28F4</value>
+              <value name="hidDetailObject" type="Bool">False</value>
+            </object>
+            <object type="object">
+              <value name="hidIndex" type="UInt32">1</value>
+              <value name="text_objModel" type="String">graphics\objects\nightvision\sight_pvs17\sight_pvs17.xbg</value>
+              <value name="objModel" type="Hash">D6CC7237</value>
+              <value name="hidMeshName" type="String">BODY1</value>
+              <value name="text_hidNodeName" type="String">BODY</value>
+              <value name="hidNodeName" type="Hash">ED3DE606</value>
+              <value name="text_hidNodeNameLOD0" type="String">BODY1_LOD0</value>
+              <value name="hidNodeNameLOD0" type="Hash">0ED90889</value>
+              <value name="hidDetailObject" type="Bool">False</value>
+            </object>
+            <object type="object">
+              <value name="hidIndex" type="UInt32">2</value>
+              <value name="text_objModel" type="String">graphics\objects\nightvision\sight_pvs17\sight_pvs17.xbg</value>
+              <value name="objModel" type="Hash">D6CC7237</value>
+              <value name="hidMeshName" type="String">BODY2</value>
+              <value name="text_hidNodeName" type="String">BODY</value>
+              <value name="hidNodeName" type="Hash">ED3DE606</value>
+              <value name="text_hidNodeNameLOD0" type="String">BODY2_LOD0</value>
+              <value name="hidNodeNameLOD0" type="Hash">884D7A27</value>
+              <value name="hidDetailObject" type="Bool">False</value>
+            </object>
+            <object type="object">
+              <value name="hidIndex" type="UInt32">3</value>
+              <value name="text_objModel" type="String">graphics\objects\nightvision\sight_pvs17\sight_pvs17.xbg</value>
+              <value name="objModel" type="Hash">D6CC7237</value>
+              <value name="hidMeshName" type="String">BODY3</value>
+              <value name="text_hidNodeName" type="String">BODY</value>
+              <value name="hidNodeName" type="Hash">ED3DE606</value>
+              <value name="text_hidNodeNameLOD0" type="String">BODY3_LOD0</value>
+              <value name="hidNodeNameLOD0" type="Hash">4311A982</value>
+              <value name="hidDetailObject" type="Bool">False</value>
+            </object>
+            <object type="object">
+              <value name="hidIndex" type="UInt32">4</value>
+              <value name="text_objModel" type="String">graphics\objects\nightvision\sight_pvs17\sight_pvs17.xbg</value>
+              <value name="objModel" type="Hash">D6CC7237</value>
+              <value name="hidMeshName" type="String">HIGH</value>
+              <value name="text_hidNodeName" type="String">BODY</value>
+              <value name="hidNodeName" type="Hash">ED3DE606</value>
+              <value name="text_hidNodeNameLOD0" type="String">HIGH_LOD0</value>
+              <value name="hidNodeNameLOD0" type="Hash">75BD604E</value>
+              <value name="hidDetailObject" type="Bool">False</value>
+            </object>
+            <object type="object">
+              <value name="hidIndex" type="UInt32">5</value>
+              <value name="text_objModel" type="String">graphics\objects\nightvision\sight_pvs17\sight_pvs17.xbg</value>
+              <value name="objModel" type="Hash">D6CC7237</value>
+              <value name="hidMeshName" type="String">HIGH1</value>
+              <value name="text_hidNodeName" type="String">BODY</value>
+              <value name="hidNodeName" type="Hash">ED3DE606</value>
+              <value name="text_hidNodeNameLOD0" type="String">HIGH1_LOD0</value>
+              <value name="hidNodeNameLOD0" type="Hash">25C77153</value>
+              <value name="hidDetailObject" type="Bool">False</value>
+            </object>
+            <object type="object">
+              <value name="hidIndex" type="UInt32">6</value>
+              <value name="text_objModel" type="String">graphics\objects\nightvision\sight_pvs17\sight_pvs17.xbg</value>
+              <value name="objModel" type="Hash">D6CC7237</value>
+              <value name="hidMeshName" type="String">HIGH2</value>
+              <value name="text_hidNodeName" type="String">BODY</value>
+              <value name="hidNodeName" type="Hash">ED3DE606</value>
+              <value name="text_hidNodeNameLOD0" type="String">HIGH2_LOD0</value>
+              <value name="hidNodeNameLOD0" type="Hash">A35303FD</value>
+              <value name="hidDetailObject" type="Bool">False</value>
+            </object>
+            <object type="object">
+              <value name="hidIndex" type="UInt32">7</value>
+              <value name="text_objModel" type="String">graphics\objects\nightvision\sight_pvs17\sight_pvs17.xbg</value>
+              <value name="objModel" type="Hash">D6CC7237</value>
+              <value name="hidMeshName" type="String">HIGH3</value>
+              <value name="text_hidNodeName" type="String">BODY</value>
+              <value name="hidNodeName" type="Hash">ED3DE606</value>
+              <value name="text_hidNodeNameLOD0" type="String">HIGH3_LOD0</value>
+              <value name="hidNodeNameLOD0" type="Hash">680FD058</value>
+              <value name="hidDetailObject" type="Bool">False</value>
+            </object>
+            <object type="object">
+              <value name="hidIndex" type="UInt32">8</value>
+              <value name="text_objModel" type="String">graphics\objects\nightvision\sight_pvs17\sight_pvs17.xbg</value>
+              <value name="objModel" type="Hash">D6CC7237</value>
+              <value name="hidMeshName" type="String">LOW</value>
+              <value name="text_hidNodeName" type="String">BODY</value>
+              <value name="hidNodeName" type="Hash">ED3DE606</value>
+              <value name="text_hidNodeNameLOD0" type="String">LOW_LOD0</value>
+              <value name="hidNodeNameLOD0" type="Hash">1A53FADB</value>
+              <value name="hidDetailObject" type="Bool">False</value>
+            </object>
+            <object type="object">
+              <value name="hidIndex" type="UInt32">9</value>
+              <value name="text_objModel" type="String">graphics\objects\nightvision\sight_pvs17\sight_pvs17.xbg</value>
+              <value name="objModel" type="Hash">D6CC7237</value>
+              <value name="hidMeshName" type="String">LOW1</value>
+              <value name="text_hidNodeName" type="String">BODY</value>
+              <value name="hidNodeName" type="Hash">ED3DE606</value>
+              <value name="text_hidNodeNameLOD0" type="String">LOW1_LOD0</value>
+              <value name="hidNodeNameLOD0" type="Hash">A5CDF802</value>
+              <value name="hidDetailObject" type="Bool">False</value>
+            </object>
+            <object type="object">
+              <value name="hidIndex" type="UInt32">10</value>
+              <value name="text_objModel" type="String">graphics\objects\nightvision\sight_pvs17\sight_pvs17.xbg</value>
+              <value name="objModel" type="Hash">D6CC7237</value>
+              <value name="hidMeshName" type="String">LOW2</value>
+              <value name="text_hidNodeName" type="String">BODY</value>
+              <value name="hidNodeName" type="Hash">ED3DE606</value>
+              <value name="text_hidNodeNameLOD0" type="String">LOW2_LOD0</value>
+              <value name="hidNodeNameLOD0" type="Hash">23598AAC</value>
+              <value name="hidDetailObject" type="Bool">False</value>
+            </object>
+            <object type="object">
+              <value name="hidIndex" type="UInt32">11</value>
+              <value name="text_objModel" type="String">graphics\objects\nightvision\sight_pvs17\sight_pvs17.xbg</value>
+              <value name="objModel" type="Hash">D6CC7237</value>
+              <value name="hidMeshName" type="String">LOW3</value>
+              <value name="text_hidNodeName" type="String">BODY</value>
+              <value name="hidNodeName" type="Hash">ED3DE606</value>
+              <value name="text_hidNodeNameLOD0" type="String">LOW3_LOD0</value>
+              <value name="hidNodeNameLOD0" type="Hash">E8055909</value>
+              <value name="hidDetailObject" type="Bool">False</value>
+            </object>
+            <object type="object">
+              <value name="hidIndex" type="UInt32">12</value>
+              <value name="text_objModel" type="String">graphics\objects\nightvision\sight_pvs17\sight_pvs17.xbg</value>
+              <value name="objModel" type="Hash">D6CC7237</value>
+              <value name="hidMeshName" type="String">RAIL</value>
+              <value name="text_hidNodeName" type="String">BODY</value>
+              <value name="hidNodeName" type="Hash">ED3DE606</value>
+              <value name="text_hidNodeNameLOD0" type="String">RAIL_LOD0</value>
+              <value name="hidNodeNameLOD0" type="Hash">54188A5F</value>
+              <value name="hidDetailObject" type="Bool">False</value>
+            </object>
+            <object type="object">
+              <value name="hidIndex" type="UInt32">13</value>
+              <value name="text_objModel" type="String">graphics\objects\nightvision\sight_pvs17\sight_pvs17.xbg</value>
+              <value name="objModel" type="Hash">D6CC7237</value>
+              <value name="hidMeshName" type="String">RAIL1</value>
+              <value name="text_hidNodeName" type="String">BODY</value>
+              <value name="hidNodeName" type="Hash">ED3DE606</value>
+              <value name="text_hidNodeNameLOD0" type="String">RAIL1_LOD0</value>
+              <value name="hidNodeNameLOD0" type="Hash">4F56F44B</value>
+              <value name="hidDetailObject" type="Bool">False</value>
+            </object>
+            <object type="object">
+              <value name="hidIndex" type="UInt32">14</value>
+              <value name="text_objModel" type="String">graphics\objects\nightvision\sight_pvs17\sight_pvs17.xbg</value>
+              <value name="objModel" type="Hash">D6CC7237</value>
+              <value name="hidMeshName" type="String">RAIL2</value>
+              <value name="text_hidNodeName" type="String">BODY</value>
+              <value name="hidNodeName" type="Hash">ED3DE606</value>
+              <value name="text_hidNodeNameLOD0" type="String">RAIL2_LOD0</value>
+              <value name="hidNodeNameLOD0" type="Hash">C9C286E5</value>
+              <value name="hidDetailObject" type="Bool">False</value>
+            </object>
+            <object type="object">
+              <value name="hidIndex" type="UInt32">15</value>
+              <value name="text_objModel" type="String">graphics\objects\nightvision\sight_pvs17\sight_pvs17.xbg</value>
+              <value name="objModel" type="Hash">D6CC7237</value>
+              <value name="hidMeshName" type="String">RAIL3</value>
+              <value name="text_hidNodeName" type="String">BODY</value>
+              <value name="hidNodeName" type="Hash">ED3DE606</value>
+              <value name="text_hidNodeNameLOD0" type="String">RAIL3_LOD0</value>
+              <value name="hidNodeNameLOD0" type="Hash">029E5540</value>
+              <value name="hidDetailObject" type="Bool">False</value>
+            </object>
+          </object>
+        </object>
+      </object>
+    </object>

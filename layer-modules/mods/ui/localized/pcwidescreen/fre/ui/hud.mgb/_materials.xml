@@ -43,6 +43,8 @@
   <Material name="hud_icon_module_thermal" texture="\textures\hud\icons_nightvision\hud_icon_module_thermal.png" REGION="0 0 1 1" />
   <Material name="hud_icon_sight_nato" texture="\textures\hud\icons_nightvision\hud_icon_sight_nato.png" REGION="0 0 1 1" />
   <Material name="hud_icon_sight_soviet" texture="\textures\hud\icons_nightvision\hud_icon_sight_soviet.png" REGION="0 0 1 1" />
+  <Material name="hud_icon_sight_pvs17" texture="\textures\hud\icons_nightvision\hud_icon_sight_pvs17.png" REGION="0 0 1 1" />
+  <Material name="hud_icon_sight_malysh" texture="\textures\hud\icons_nightvision\hud_icon_sight_malysh.png" REGION="0 0 1 1" />
   <Material name="hud_icon_ithaca" texture="\textures\hud\icons_weapons\hud_icon_ithaca.png" REGION="0 0 1 1" />
   <Material name="hud_icon_M16" texture="\textures\hud\icons_weapons\hud_icon_M16.png" REGION="0 0 1 1" />
   <Material name="hud_icon_m2" texture="\textures\hud\icons_weapons\hud_icon_m2.png" REGION="0 0 1 1" />
