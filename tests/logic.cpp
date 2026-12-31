@@ -96,9 +96,8 @@ static void CheckParts() {
                 const ArmPose::Vec own = {control.own[0] - first.own[0], control.own[1] - first.own[1], control.own[2] - first.own[2]};
                 assert(ArmPose::Length(own - seen) < 0.001f && ArmPose::Length(turned(control) - turned(first)) < 1e-5f);
             }
-            // At a mounted gun it is as far beside the picture in that wider view, and past the 10 cm that view begins at.
-            const ArmPose::Vec far = Worn::Beside(ArmPose::Vec{control.own[0], control.own[1], control.own[2]}, 1.55f);
-            assert(std::fabs(far.x / far.y / 1.55f - control.own[0] / control.own[1]) < 1e-4f && far.y > 0.14f);
+            // At a mounted gun it is past the 10 cm that view begins at.
+            assert(control.own[1] * ArmPose::kOff > 0.14f);
         }
     }
 }

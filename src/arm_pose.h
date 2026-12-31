@@ -354,6 +354,11 @@ struct Motion {
     float latched = 0.0f, seated = 0.0f, stow = 0.0f;
     bool loose = false; // a gun not before the eye, which can be brought nearer
     Vec out{};          // which way the button stands out, as it is turned
+    // Whether the control is the right hand's, which leaves a wheel or a mounted gun for it as well as the left one. Where it is and how
+    // the hand lies there are then told as in a mirror.
+    bool right = false;
+    float round = 1.0f; // which way the hand turns with a knob
+    float wide = 0.0f;  // of Stretched
 };
 // How far a wrist bends, in radians, and how much of its length an arm reaches out to at ease.
 inline constexpr float kWristBends = 0.45f, kAtEase = 0.97f;
@@ -462,7 +467,7 @@ Goal ToGoggles(const Arm& arm, const float* camera, const Motion& motion, Vec wr
     if (motion.knob) {
         // Round with the knob, from half a turn short of that to half past it, and back with the fingers loose.
         const float turn = Smooth(motion.press / kTurned) - Smooth((motion.press - kTurned) / (1.0f - kTurned));
-        const Turn round = About(lies(Row(camera, 0)), kDetent * (turn - 0.5f) * over);
+        const Turn round = About(lies(Row(camera, 0)), motion.round * kDetent * (turn - 0.5f) * over);
         fingersTo = round(fingersTo);
         palmTo = round(palmTo);
         grip = turned(round, grip, touch);
@@ -488,11 +493,66 @@ Goal ToGoggles(const Arm& arm, const float* camera, const Motion& motion, Vec wr
     return goal;
 }
 
+// At a wheel or a mounted gun his arms are drawn with the world: in its view, `wide` times as wide as the one for a gun in his hands, and
+// nothing of them that is nearer the eye than 10 cm. So they are posed as if they were not and then, by `share`, drawn out from the eye,
+// farther than those 10 cm and as much wider: he sees the same. This is `view`, so drawn out. `wide` is 0 where there is no need.
+inline constexpr float kOff = 1.5f;
+inline void Stretched(const float* view, float wide, float share, float (&out)[16]) {
+    std::copy_n(view, 16, out);
+    for (int i = 0; wide > 0.0f && i < 3; i++) {
+        SetRow(out, i, Row(view, i) * (1.0f + ((i == 1 ? 1.0f : wide) * kOff - 1.0f) * share));
+    }
+}
+
+// A bone as in a mirror before his eyes that has right for left. The right arm's, so turned, are a left arm's: the game's have their
+// third axis the other way round.
+inline void Mirror(const float* view, float* m) {
+    const Vec across = Row(view, 0), eye = Row(view, 3);
+    const auto flip = [&](Vec v) { return v - across * (2.0f * Dot(v, across)); };
+    SetRow(m, 0, flip(Row(m, 0)));
+    SetRow(m, 1, flip(Row(m, 1)));
+    SetRow(m, 2, flip(Row(m, 2)) * -1.0f);
+    SetRow(m, 3, flip(Row(m, 3) - eye) + eye);
+}
+// What is on his right is for that hand, unless it has a gun to hold.
+inline void ToRight(Motion& motion) {
+    if (motion.held != Held::Wheel || motion.control.x < 0.01f) {
+        return;
+    }
+    motion.right = true;
+    motion.control.x = -motion.control.x;
+    motion.out.x = -motion.out.x;
+    // How it lies at a knob is told from one that faces right, and this one now faces left.
+    motion.turned = {motion.turned.x, -motion.turned.y, (motion.knob ? 3.1415927f : 0.0f) - motion.turned.z};
+}
+
 // Both arms.
 template <class Bone>
 void Reach(const Arm (&arms)[2], std::span<const Limb> left, std::span<const Limb> right, const float* camera, const Motion& motion, Bone bone) {
     const float reach = motion.reach;
     if (reach <= 0.0f) {
+        return;
+    }
+    if (motion.right) {
+        // The one is back on what it held as the other gets to the control.
+        Motion one = motion, other = motion;
+        one.right = other.right = false;
+        one.reach = reach * (1.0f - motion.across);
+        one.across = 0.0f;
+        other.reach = reach * motion.across;
+        other.across = 1.0f;
+        other.round = -motion.round;
+        const auto mirror = [&] {
+            for (size_t i = 0; i < right.size(); i++) {
+                if (right[i] != Limb::None) {
+                    Mirror(camera, bone(static_cast<int>(i)));
+                }
+            }
+        };
+        Reach(arms, left, right, camera, one, bone);
+        mirror();
+        Reach({arms[1], arms[0]}, right, left, camera, other, bone);
+        mirror();
         return;
     }
     const Vec wrist = Row(bone(arms[0].hand), 3), from = Row(bone(arms[1].hand), 3);
@@ -512,6 +572,14 @@ void Reach(const Arm (&arms)[2], std::span<const Limb> left, std::span<const Lim
     const Hand held = Mix(Mix(motion.manner.shape, kPress, 0.6f * std::sin(3.1415927f * std::clamp(motion.latched, 0.0f, 1.0f))), kOpen,
                           0.8f * std::clamp((motion.stow - 1.0f) * 6.0f, 0.0f, 1.0f));
     Shape(arms[0], Smooth(reach / 0.18f), std::clamp((reach - 0.70f) / 0.30f, 0.0f, 1.0f), Mix(held, control, Smooth(motion.across)), bone);
+    float out[16];
+    Stretched(camera, motion.wide, Smooth(reach), out);
+    for (size_t i = 0; motion.wide > 0.0f && i < left.size(); i++) {
+        if (left[i] != Limb::None) {
+            float* m = bone(static_cast<int>(i));
+            Along(m, camera, out, m);
+        }
+    }
 }
 
 }

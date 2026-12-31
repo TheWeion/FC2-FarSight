@@ -28,7 +28,6 @@ struct Look {
     float on = 0; // seconds since the worn pair was switched on, 0 while off
     Device aimed = kNone; // the pair on the ground or in the crate that the game would pick up now
     float working = 0; // how far the wearer's hand is over to the button or knob he sees beside the picture
-    bool distant = false; // and whether that is held further off than on foot, and so smaller
     Palette sightPalette = Palette::WhiteHot; // of a thermal module or sight on the gun
     int sightGain = 1, gain = 1; // how bright that is turned, and the goggles
     int part = kModes;           // which of the buttons and knobs that hand is at

@@ -876,7 +876,7 @@ namespace {
         // shortcut: as the game's own field of view, 60 degrees high, has it; another moves the light by a little.
         const Control control = ControlOf(look.device, look.part);
         const float scale = 0.866f / control.own[1];
-        g_constants.work = {control.own[0] * scale, -control.own[2] * scale, 0.7f * Smooth(look.working), look.distant ? 0.12f : 0.3f};
+        g_constants.work = {control.own[0] * scale, -control.own[2] * scale, 0.7f * Smooth(look.working), 0.3f};
         if (Through()) {
             const float height = static_cast<float>(desc.Height);
             g_constants.lens = {(g_lens.x - 0.5f * static_cast<float>(desc.Width)) / height, g_lens.y / height - 0.5f, g_lens.radius / height};

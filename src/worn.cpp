@@ -133,7 +133,7 @@ namespace {
         const Models models = worn ? kModels[static_cast<size_t>(controls.wearing)] : Models{};
         float pressed[kParts][16], ownMount[16];
         g_wide = own ? WideOf(player) : 0.0f;
-        Worn::Own(ControlOf(controls.wearing, controls.part), g_wide, ownMount);
+        Worn::Own(ControlOf(controls.wearing, controls.part), ownMount);
         // Made as he puts the pair on, to be there when he reaches for it.
         g_working = own ? controls.across : 0.0f;
         for (int i = 0; i < kParts; i++) {

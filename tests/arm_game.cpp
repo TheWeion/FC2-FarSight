@@ -159,6 +159,29 @@ int main() {
     assert(apart() < 1e-4f);
     PoseDetour(g_fakeSkeleton);
     assert(std::fabs(At(kLeftHand).m[12] - upright.m[12] - 0.1f) < 0.02f);
+    // At a mounted gun both are drawn out from his eye alike, so that he sees them where they were.
+    const auto seen = [&](const float* m, float wide) {
+        const ArmPose::Vec from = ArmPose::Row(m, 3) - ArmPose::Row(&Field<float>(camera, kChildMatrix), 3);
+        const float* view = &Field<float>(camera, kChildMatrix);
+        return ArmPose::Vec{Dot(from, ArmPose::Row(view, 0)) / wide, Dot(from, ArmPose::Row(view, 1)), Dot(from, ArmPose::Row(view, 2)) / wide};
+    };
+    const auto hangs = [&](float (&placed)[16]) {
+        // A knob on that housing, 10 cm ahead and 8 to the right.
+        const float knob[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.08f, 0.1f, 0, 1};
+        apart();
+        ArmPose::Times(knob, &Field<float>(housing, kChildMatrix), placed);
+    };
+    float near[16], far[16], nearHand[16], farHand[16];
+    hangs(near);
+    ArmPose::Times(At(kLeftHand).m, world, nearHand);
+    const ArmPose::Vec knobNear = seen(near, 1.0f), handNear = seen(nearHand, 1.0f);
+    g_motion.wide = 1.55f;
+    PoseDetour(g_fakeSkeleton);
+    hangs(far);
+    ArmPose::Times(At(kLeftHand).m, world, farHand);
+    assert(Length(seen(far, 1.55f) - knobNear * ArmPose::kOff) < 1e-4f && Length(seen(farHand, 1.55f) - handNear * ArmPose::kOff) < 1e-4f);
+    g_motion.wide = 0.0f;
+    PoseDetour(g_fakeSkeleton);
     // Another's is left where it was put, and so is his once the camera is elsewhere.
     g_own[1] = nullptr;
     assert(std::fabs(apart() - 0.06f) < 1e-4f);

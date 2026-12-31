@@ -14,7 +14,7 @@ bool Install();
 void Update(const Controls& controls);
 // How far his hand is over to a button or knob he sees, 0 to 1.
 float Working();
-// How wide his arms are drawn, as Beside has it.
+// How wide his arms are drawn, as Stretched has it.
 float Wide();
 // What binds that piece, and the button or knob on it, to his view.
 std::array<const uint8_t*, 8> OwnBindings();

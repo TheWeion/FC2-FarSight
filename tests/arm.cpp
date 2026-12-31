@@ -60,13 +60,14 @@ namespace {
             std::copy_n(control.at, 3, control.own);
         }
         const float (&told)[3] = own ? control.own : control.at;
-        const Vec at = NightVision::Worn::Beside(Vec{told[0], told[1], told[2]}, number(15));
+        const Vec at = {told[0], told[1], told[2]};
         Motion motion = {argv[4][0] == 'g' ? Held::Gun : argv[4][0] == 'p' ? Held::Paper : argv[4][0] == 's' ? Held::Sight : Held::Wheel, number(6), number(7),
                          control.knob, at, number(8), number(9)};
-        motion.housing = NightVision::Worn::Beside(motion.housing, number(15));
+        motion.wide = own && !sight ? number(15) : 0.0f;
         motion.loose = sight && argc > 10 && argv[10][0] == 'l';
         motion.turned = sight ? Vec{control.turned[0], control.turned[1], control.turned[2]} : NightVision::Worn::Lying(control, own);
         motion.out = NightVision::Worn::Out(control, own && !sight);
+        ToRight(motion);
         motion.manner = NightVision::HandlingOf(device).manner;
         motion.latched = number(12);
         motion.seated = number(13);
@@ -242,6 +243,35 @@ int main(int argc, char** argv) {
         const Turn twist = About(Unit(Row(posed[hand].m, 3) - Row(posed[fore].m, 3), {}), 1.0f);
         Bend(arms[0], left, {Row(posed[hand].m, 3), twist, {}, 0.0f}, [&](int i) { return now[i].m; });
         assert(Near(Row(now[watch].m, 1), twist(Row(posed[watch].m, 1)), 1e-3f) && Near(Row(now[fore].m, 1), Row(posed[fore].m, 1), 1e-3f));
+    }
+    // At a mounted gun he sees the hand where he sees it on foot, in a view as much wider and past where that one begins. What is on his
+    // right is the right hand's, and the left one is on the gun meanwhile.
+    for (const float across : {0.0f, 0.5f, 1.0f}) {
+        const Bone camera = At(0, 0.1f, 1.6f);
+        const auto view = [&](const Bone& bone) { return Row(bone.m, 3) - Row(camera.m, 3); };
+        std::vector<Bone> plain = posed, wide = posed, other = posed;
+        Motion motion = {Held::Wheel, 1.0f, 1.0f, true, {0.080f, 0.105f, -0.004f}, across, 0.2f};
+        motion.out = {1, 0, 0};
+        Reach(arms, left, right, camera.m, motion, [&](int i) { return plain[i].m; });
+        motion.wide = 1.55f;
+        Reach(arms, left, right, camera.m, motion, [&](int i) { return wide[i].m; });
+        motion.wide = 0.0f;
+        ToRight(motion);
+        assert(motion.right);
+        Reach(arms, left, right, camera.m, motion, [&](int i) { return other[i].m; });
+        for (int i = 0; i < count; i++) {
+            const Vec from = view(plain[i]), to = view(wide[i]);
+            assert(left[i] == Limb::None ? Near(from, to) : Near({to.x / 1.55f, to.y, to.z / 1.55f}, from * kOff));
+            assert(Near(Cross(Row(other[i].m, 0), Row(other[i].m, 1)), Row(other[i].m, 2), 3e-3f));
+        }
+        const auto moved = [&](const Arm& arm) { return Length(Row(other[arm.hand].m, 3) - Row(posed[arm.hand].m, 3)); };
+        assert(across < 1.0f ? moved(arms[0]) > 0.05f : moved(arms[0]) == 0.0f);
+        assert(across > 0.0f ? moved(arms[1]) > 0.05f : moved(arms[1]) == 0.0f);
+        if (across == 1.0f) {
+            // Thumb and finger on either side of it, and the hand outside.
+            const Vec knob = {0.080f, 0.105f, -0.004f}, thumb = view(other[arms[1].digits[0][2]]), finger = view(other[arms[1].digits[1][2]]);
+            assert(Length(finger - knob) < 0.07f && Length(thumb - knob) < 0.11f && view(other[arms[1].hand]).x > 0.10f);
+        }
     }
     // A sight's button at hand, and a module's farther ahead than the arm is long: the wrist stays all but straight, and from the hip the
     // gun comes in until the finger is there, but one before the eye stays.

@@ -259,7 +259,9 @@ namespace {
             ArmPose::Along(placed, matrix, kNowhere, g_viewCamera.m);
             g_viewAge = 0;
         } else if (g_bones != nullptr && bone == g_camera && std::find(std::begin(g_own), std::end(g_own), child) != std::end(g_own)) {
-            ArmPose::Times(View().m, matrix, placed);
+            float view[16];
+        ArmPose::Stretched(View().m, g_motion.wide, 1.0f, view);
+        ArmPose::Times(view, matrix, placed);
         }
     }
 
@@ -355,14 +357,13 @@ void NightVision::Arm::Update(const Controls& controls, const SightControls& sig
     float eyes[16] = {};
     ArmPose::Housing housing;
     const bool seen = pawn != nullptr && !Player::FirstPerson(pawn) && Worn::Eyes(pawn, controls.wearing, eyes, housing);
-    if (!seen) {
-        housing = Worn::Beside(housing, Worn::Wide());
-        housing = controls.wearing != kNone && controls.stow > 0.0f ? Worn::InHand(housing, controls.wearing, controls.stow) : housing;
+    if (!seen && controls.wearing != kNone && controls.stow > 0.0f) {
+        housing = Worn::InHand(housing, controls.wearing, controls.stow);
     }
-    // On its way from one key to the next, and for himself with a wide view as far out as that has it.
-    const float wide = Worn::Wide(), slid = ArmPose::Smooth(controls.slid);
+    // On its way from one key to the next.
+    const float slid = ArmPose::Smooth(controls.slid);
     const Control from = ControlOf(controls.wearing, controls.slid < 1.0f ? controls.from : controls.part);
-    const auto placeOf = [&](const Control& c) { return seen ? ArmPose::Vec{c.at[0], c.at[1], c.at[2]} : Worn::Beside(ArmPose::Vec{c.own[0], c.own[1], c.own[2]}, wide); };
+    const auto placeOf = [&](const Control& c) { return seen ? ArmPose::Vec{c.at[0], c.at[1], c.at[2]} : ArmPose::Vec{c.own[0], c.own[1], c.own[2]}; };
     const ArmPose::Vec at = ArmPose::Mix(placeOf(from), placeOf(control), slid);
     const ArmPose::Vec turned = Worn::Lying(control, !seen);
     uint8_t* camera = g_playerCamera ? g_playerCamera() : nullptr;
@@ -401,6 +402,8 @@ void NightVision::Arm::Update(const Controls& controls, const SightControls& sig
     g_motion = {g_motion.held, shown, controls.lowered, control.knob, at, controls.across, controls.Seen(controls.part).press, turned, housing,
                 HandlingOf(controls.wearing).manner, controls.latched, controls.seated < 1.0f ? controls.seated : 0.0f, controls.stow};
     g_motion.out = Worn::Out(control, !seen);
+    g_motion.wide = seen ? 0.0f : Worn::Wide();
+    ArmPose::ToRight(g_motion);
 }
 
 void NightVision::Arm::Unload() {
