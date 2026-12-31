@@ -53,6 +53,10 @@ view at that depth. The sky is laid after it and stays cold. The core also takes
 model of a swaying crown (leaves of 1.5 to 6 pixels) the two together leave a fifth to a quarter of the change from frame to frame through a
 scope's module, and as much as before where the crown stands before the sky, which is as different in life.
 
+[No thermal camera sees a flashlight's light](https://inspectandtest.net/guides/infrared-camera-light/), only a lamp that has grown warm, and the
+player's own is out of his sight. The relief taken from the finished picture is by how many times brighter a spot is than what is round it, so a
+beam adds none.
+
 [Thermal cameras see through smoke](https://en.wikipedia.org/wiki/Thermal_imaging_camera), whose grains are smaller than the waves they see
 by, but smoke fresh from an engine or a fire is hot. So it is added to what is behind it and hides nothing: a man in it is still seen.
 How much it adds is our own guess. Dust a wheel or the wind raises is as warm as the ground it is of and left out, and so is the puff of the

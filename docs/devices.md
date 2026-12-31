@@ -121,9 +121,20 @@ scale, set from the real ratios beside them.
   [526 nm](https://curtpalme.com/forum_archived/crt_phosphor_research_20090315.pdf): (0, 1, 0.1) (e), not used. We use 0.05 blue, so bright parts can still wash towards white. White phosphor is later than 2008.
 - Warm-up and shutdown. PNV-57E: brightens over 1.5 s, and the tubes hold their charge, so the picture dies away over several seconds (owners speak of
   minutes) (e). PVS-5: 0.6 s up, 0.5 s down (e). Gen 3: 0.25 s up, at once off (e).
-- Bright light. PNV-57E: no brightness control; one lamp washes out the whole picture (e). PVS-5: slow control dims the whole picture, 0.3 s (e).
-  PVS-7D: automatic brightness, quick, but the picture still dims round a flare (e); [it cuts out after 70 +-30 s of daylight, and one lamp or muzzle flash
-  does not trip it](https://archive.org/download/MManuals/UsArmyTm11-5855-262-10-2NightVisionGoggles2000.pdf). PVS-15: [autogated](https://spartanat.com/en/photo-file-anpvs-15-nachtsichtgerat): detail stays round the light and only its halo shows.
+- Bright light by night, which is what the player's own flashlight is. The Flashlight mod says when it is lit, and the picture where it falls.
+  Where it falls on nothing near, nothing changes. How strong each effect is, is our guess (e); which tube has it is not:
+  - PNV-57E: its manual (БШ 3.803.053 ТО) allows no more than 0.005 lux of added light on the road and forbids switching it on above 1 lux; a flashlight
+    gives some 10 at 5 m (e). Nothing turns it down, so the beam burns out and flares over the whole picture.
+  - PVS-5: slow control dims the whole picture round the beam, which burns out. It [blooms as a Gen 1 does](https://www.flir.com/discover/ots/whats-the-difference-between-gen-2-and-gen-3-night-vision/),
+    [loses much of its sharpness](https://patents.google.com/patent/US5146077) as its voltage is turned down, and shows its honeycomb (TM 11-5855-238-23&P).
+  - PVS-7D: the same, but less: [an ungated Gen 3 blurs in strong light](https://patents.google.com/patent/US5336881), with
+    [a faint honeycomb; it cuts out after 70 +-30 s of daylight, and one lamp or muzzle flash does not trip it](https://archive.org/download/MManuals/UsArmyTm11-5855-262-10-2NightVisionGoggles2000.pdf).
+  - PVS-15 and PSQ-20: [autogated](https://spartanat.com/en/photo-file-anpvs-15-nachtsichtgerat), the PSQ-20 as its leaflet has it good from "highlight conditions to total darkness".
+    What is in the beam [stays sharp and is not burnt out](https://patents.google.com/patent/US5146077); round it, it is dark.
+  - The night vision scope module and the AN/PVS-17B as those: [the AN/PVS-22's tube](https://www.knightarmco.com/wp-content/uploads/2023/02/NVD-UM-0008-ANPVS-22-and-A1-User-Manual.pdf)
+    and [the AN/PVS-17B's](https://wbparts.com/rfq/5855-01-491-0140.html) are gated.
+  - 1PN93-1: under too much light its picture ["rises to maximum and falls down fast or fluctuates"](https://npzoptics.com/files/1PN93-1.pdf).
+    Here it swells and sinks less than three times a second, slow enough not to bring on a fit.
 - Brightness by hand: the [AN/PSQ-20](https://www.l3harris.com/all-capabilities/enhanced-night-vision-goggle-envg-an-psq-20b) has it for the tube and
   the thermal picture, and the [X200xp](https://personalcare.manualsonline.com/manuals/mfg/l3_communications/thermal_eye_x200xp.html?p=15) and
   [Renegade-320](https://x20.org/product/renegade-320-thermal-scope/) for their displays: on each by something else than the modes. The Army's manual of the [PVS-7D](https://archive.org/download/MManuals/UsArmyTm11-5855-262-10-2NightVisionGoggles2000.pdf) lists every control, and there is none for it;
