@@ -40,7 +40,13 @@ The better ones go on sale later in the story. Where the figures come from is in
 
 Pictures of each are in [media/models](media/models).
 
+## Getting started
+
+![Buying, collecting and wearing the goggles, fitting sights and scope modules, and which guns take them](media/guide/getting-started.png)
+
 ## Controls and settings
+
+![The keys on a keyboard and what each does](media/guide/controls.png)
 
 | Key | Does |
 |---|---|
@@ -52,7 +58,9 @@ Pictures of each are in [media/models](media/models).
 | . and , | next and previous mode of the thermal module or sight on the gun, goggles or none: white hot or black hot; the night vision ones have only the one |
 | Shift + . or , | what is on the gun brighter or darker; of a night vision sight its red mark too |
 
-They count while playing, not in the pause menu, the main menu, a message or the shop's computer.
+![The picker, the name of a pair to pick up, the line that says what is on the gun, and the view through goggles and a sight](media/guide/screen.png)
+
+The keys count while playing, not in the pause menu, the main menu, a message or the shop's computer.
 
 Under `[FarSight]` in `bin\fcse.ini` and on FCSE's Mod Configuration Menu: the six keys (Shift is always Shift), `Enemies notice night vision`, `Sound effects`, `Sights wear with the gun`, and `Debug: unlock everything`, which lends every goggle and, with the scope modules installed, every sight and module and the Weapon Customization optics they go on. Switch it off and what was lent goes back.
 
@@ -73,7 +81,7 @@ ninja -C build
 
 - `tests/run.sh` runs the logic tests, then each module on the real `Dunia.dll` (Steam) under wine with the engine's functions faked. Set `FC2_DUNIA` to that file's path, or the second part is skipped.
 - `tools/compile_shaders.sh` rebuilds the shaders' `.h` files with Microsoft's compiler: set `FC2_D3DX` to the `d3dx9_36.dll` that came with the game. It refuses Wine's.
-- `tools/make_sounds.py` makes the sounds, `art/promo.py` and `tools/make_trailer.py` the pictures of the models and the trailer, `art/` the models and icons ([docs/models.md](docs/models.md)), `tools/make_layer.py` the game data.
+- `tools/make_sounds.py` makes the sounds, `art/promo.py` and `tools/make_trailer.py` the pictures of the models and the trailer, `art/guide.py` the diagrams above, `art/` the models and icons ([docs/models.md](docs/models.md)), `tools/make_layer.py` the game data.
 
 ## Releases
 
