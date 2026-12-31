@@ -13,7 +13,9 @@ inline constexpr uint32_t kBodyParts[] = {FCSE::Crc32("BODY_LOD0"), FCSE::Crc32(
 inline constexpr uint32_t kFootParts[][4] = {
     {FCSE::Crc32("RAIL_LOD0"), FCSE::Crc32("RAIL1_LOD0"), FCSE::Crc32("RAIL2_LOD0"), FCSE::Crc32("RAIL3_LOD0")},
     {FCSE::Crc32("LOW_LOD0"), FCSE::Crc32("LOW1_LOD0"), FCSE::Crc32("LOW2_LOD0"), FCSE::Crc32("LOW3_LOD0")},
-    {FCSE::Crc32("HIGH_LOD0"), FCSE::Crc32("HIGH1_LOD0"), FCSE::Crc32("HIGH2_LOD0"), FCSE::Crc32("HIGH3_LOD0")}};
+    {FCSE::Crc32("HIGH_LOD0"), FCSE::Crc32("HIGH1_LOD0"), FCSE::Crc32("HIGH2_LOD0"), FCSE::Crc32("HIGH3_LOD0")},
+    {FCSE::Crc32("WOOD_LOD0")},
+    {FCSE::Crc32("TUBE_LOD0")}};
 
 // Weapon Customization's own optics on such a cover, which it has fast to the gun: art of its own, under their names on the gun.
 inline constexpr uint32_t kTheirDot = FCSE::Crc32("HOLO_LOD0"), kTheirScope = FCSE::Crc32("SCOPE_AR16_LOD0");
@@ -24,8 +26,8 @@ bool InstallModel();
 uint8_t* ShowModel(const Mount& mount);
 // Its buttons or knob, which move by themselves.
 void ShowSwitches(const Mount& mount, const Turning& worked);
-// Theirs, as the cover of `gun` has them, unseen until shown; a null gun takes them off.
-uint8_t* ShowTheirs(uint8_t* gun);
+// Theirs, as the cover of `gun` has them, so many metres farther back than on the gun, unseen until shown; a null gun takes them off.
+uint8_t* ShowTheirs(uint8_t* gun, float back = 0.0f);
 // The gun's space in its skeleton's, by its root or by its cover.
 bool SpaceOf(uint8_t* gun, bool cover, float (&space)[16]);
 // Lets go of all as the world, which frees it, unloads.

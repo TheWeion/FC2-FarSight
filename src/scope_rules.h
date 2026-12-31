@@ -77,15 +77,21 @@ constexpr int32_t StepSight(int32_t now, bool thermal, bool night) { return now 
 constexpr int WearOf(float left) { return left >= 0.75f ? 0 : left >= 0.5f ? 1 : left >= 0.25f ? 2 : 3; }
 
 // What a NATO sight or a module stands on, by its gun's archetype: 0 the rail it brings along, or the gun's own, which lies 1 lower or
-// 2 higher under the holographic sight's window. How far on from there it goes, metres, as the M16's is nearer to the eye than any
-// other's. And whether that rail is on the gun's cover, which opens as it is loaded.
+// 2 higher under the holographic sight's window; or, a module alone, 3 astride the wood or 4 round the gas tube. How far on from
+// there a sight goes, metres, as the M16's is nearer to the eye than any other's. Whether that rail is on the gun's cover, which opens as
+// it is loaded. And how far back the scope goes to leave a module room on the rail, four of its slots.
 struct Foot {
     int kind;
-    float on;
-    bool cover;
+    float on = 0.0f;
+    bool cover = false;
+    float back = 0.0f;
 };
 constexpr Foot FootOn(std::string_view gun) {
-    return gun.starts_with("weapons.Primary.M16") ? Foot{1, 0.025f, false} : gun.starts_with("weapons.Special.M249") ? Foot{2, 0.0f, true} : Foot{};
+    return gun.starts_with("weapons.Primary.M16")        ? Foot{1, 0.025f}
+           : gun.starts_with("weapons.Special.M249")     ? Foot{2, 0.0f, true, 0.060f}
+           : gun.starts_with("weapons.Special.M1903")    ? Foot{3}
+           : gun.starts_with("weapons.Primary.Dragunov") ? Foot{4}
+                                                         : Foot{0};
 }
 
 // The round screen in its eyepiece, from the middle of the holographic sight's window, in the gun's model space: so much nearer to the
@@ -177,9 +183,8 @@ inline bool ReadLens(const Corner (&quad)[4], const float (&constants)[16], Circ
 
 // How far a scope reaches ahead of its ocular, metres, told by the ocular's radius, which every gun it is on
 // gives alike: the AR-16's, the M1903's and the Dragunov's. 0 for a scope not measured.
-inline constexpr float kShortScope = 0.0925f; // the AR-16's, which is on a mount: on the others there is nothing for a module to stand on
 inline float Length(float ocularRadius) {
-    constexpr float kScopes[][2] = {{0.0121f, kShortScope}, {0.0156f, 0.2674f}, {0.0184f, 0.3272f}};
+    constexpr float kScopes[][2] = {{0.0121f, 0.0925f}, {0.0156f, 0.2674f}, {0.0184f, 0.3272f}};
     for (const auto& [radius, length] : kScopes) {
         if (std::fabs(ocularRadius - radius) < 0.0005f) {
             return length;

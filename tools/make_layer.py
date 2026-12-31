@@ -330,7 +330,7 @@ def lit(text):
 def parted(text, model):
     """The same with an entry for each part of the model, which src/scope.cpp shows some of."""
     data = (GOGGLES / "graphics/objects/nightvision" / model / (model + ".xbg")).read_bytes()
-    return with_parts(text, sorted({name.decode() for name in re.findall(rb"((?:BODY|RAIL|LOW|HIGH)\d?)_LOD0", data)}))
+    return with_parts(text, sorted({name.decode() for name in re.findall(rb"((?:BODY|RAIL|LOW|HIGH|WOOD|TUBE)\d?)_LOD0", data)}))
 
 
 def cover_optics(plain, entity_id):

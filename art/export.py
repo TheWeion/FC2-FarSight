@@ -17,7 +17,7 @@ from mathutils import Matrix
 
 import bake
 import devices
-from kit import DOWN, HIGH, LOW, RAIL, SWITCH, UP
+from kit import DOWN, HIGH, LOW, RAIL, SWITCH, TUBE, UP, WOOD
 
 ROOT = "graphics\\objects\\nightvision"
 # How far each level is drawn to, in metres, and its share of the triangles, of at most FULL at the nearest.
@@ -26,7 +26,7 @@ FULL = 8000
 STATIC = 0x0BCA
 MODULES = ("module_nv", "module_thermal")
 # What a sight stands on, of which a gun shows one: by name the part, and how far aside art/devices.py has it, in metres.
-FEET = {"RAIL": (RAIL, 0), "LOW": (LOW, 0.15), "HIGH": (HIGH, -0.15)}
+FEET = {"RAIL": (RAIL, 0), "LOW": (LOW, 0.15), "HIGH": (HIGH, -0.15), "WOOD": (WOOD, 0.3), "TUBE": (TUBE, -0.3)}
 
 
 def level(obj, triangles):

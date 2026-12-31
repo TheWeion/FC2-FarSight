@@ -3,7 +3,7 @@ import math
 
 from mathutils import Matrix, Vector
 
-from kit import BACK, BAND, DOWN, HIGH, LOW, OPTIC, RAIL, SWITCH, TAU, UP, Kit, oval, place, smooth
+from kit import BACK, BAND, DOWN, HIGH, LOW, OPTIC, RAIL, SWITCH, TAU, TUBE, UP, WOOD, Kit, oval, place, smooth
 
 # Cells of the lens texture.
 GREEN, AMBER, GERMANIUM, INFRARED = range(4)
@@ -601,28 +601,36 @@ def housing(width=41.0, grow=0.0):
     return oval(width + 2 * grow, 21.4 - UNDERSIDE + 2 * grow, 4.6, 44, 0, (21.4 + UNDERSIDE) / 2)
 
 
+# What carries a module on each gun, so that it does not hang from the glass, and how far aside it is made, as FEET below.
+BRIDGES = {RAIL: 0, LOW: 150, HIGH: -150, WOOD: 300, TUBE: -300}
+
+
 def bridge(k):
-    """What carries a module, so that it does not hang from the glass. The AR-16 has rail before its scope, LOW. On the FAL and the G3 the
-    one the scope stands on ends just before it, RAIL; and on the M249 that is under the scope's mount, so that a bracket is bolted to
-    its front, HIGH. The Dragunov and the M1903 have nothing to hold on to, and there the ring does it alone."""
-    for part, (aside, _) in FEET.items():
+    """A clamp on the gun's rail: the AR-16's before its scope, LOW, and the M249's, HIGH, where the scope makes room for it. The FAL and the G3
+    have but the one their scope came with, which ends there, and so it brings more of it, RAIL. The M1903 and the Dragunov have none: there
+    it stands astride the wood, WOOD, above where his fingers are, and with two bands round the cover of the gas tube, TUBE."""
+    for part, aside in BRIDGES.items():
         k.part, k.at = part, Matrix.Translation((aside, 0, 0))
-        if part == LOW:
-            k.box((23, 30, 8.4), (0, 21, -19.4), "black", 1.2)
-            grab(k, 21, 32, -5.2, "black")
+        if part in (WOOD, TUBE):
+            side = ([(9, -29.6), (13.6, -33), (16.6, -37), (17.6, -41)] if part == WOOD else
+                    [(11, -15.4), (15.6, -19), (16.6, -26), (18, -32.5), (21, -38), (21.2, -46)])
+            k.box((23, 48, 3.4), (0, 31, -17), "black", 1)
+            for y in (13, 49):
+                k.slab([(-x, z) for x, z in reversed(side)] + side, y - 5, y + 5, "black", None, 0.8)
+                if part == WOOD:
+                    k.box((17, 10, 15), (0, y, -23.4), "black", 1)
+                for x in (-1, 1):
+                    k.screw((x * (side[-1][0] - 0.6), y, side[-1][1] + (3 if part == WOOD else 4.4)), (x, 0, 0), 2.3, kind="hex")
             continue
-        # Back under the scope's bell to its mount, which begins 16.5 behind.
-        k.slab([(-10.4, -30.6), (10.4, -30.6), (12, -29), (12, -22.4), (10.4, -20.8), (-10.4, -20.8), (-12, -22.4), (-12, -29)], -16.4, 34, "black", None, 0.8)
-        k.box((20, 31, 7), (0, 18.4, -18.6), "black", 1.2)
-        for x in (-1, 1):
-            for y in (9, 27):
-                k.screw((x * 12, y, -25.8), (x, 0, 0), 2.1, kind="hex")
+        y, lower = 17 if part == HIGH else 21, -5.2 if part == LOW else 1.1
+        k.box((23, 30, 8.4), (0, y, -19.4), "black", 1.2)
+        grab(k, y, 32, lower, "black")
         if part == RAIL:
-            grab(k, -5.4, 18, 0.3, "black")
-        else:
+            rail(k, (0, 31.3, -34.2), 61.4, None, 6, material="black")
+            k.box((14, 44, 9), (0, 24, -45), "black", 1)
+            k.box((23, 12, 6), (0, 54, -40), "black", 1)
             for x in (-1, 1):
-                k.box((3.4, 12, 8.4), (x * 12.2, -10.3, -25.8), "black", 0.8)
-                k.screw((x * 13.9, -10.3, -25.8), (x, 0, 0), 2.6, kind="hex")
+                k.screw((x * 11.5, 54, -40), (x, 0, 0), 2.4, kind="hex")
     k.part, k.at = OPTIC, Matrix()
 
 

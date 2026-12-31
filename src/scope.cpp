@@ -187,9 +187,9 @@ namespace {
         return true;
     }
 
-    Scope::Foot FootOn(const uint8_t* gun) {
+    Scope::Foot FootOf(const uint8_t* gun) {
         const uint32_t length = Field<uint32_t>(gun, kNameLength);
-        return length < 16 ? Scope::Foot{} : Scope::FootOn({Field<const char*>(gun, kNameText), length});
+        return length < 16 ? Scope::FootOn({}) : Scope::FootOn({Field<const char*>(gun, kNameText), length});
     }
 
     // How worn a sight looks with its gun.
@@ -202,7 +202,7 @@ namespace {
     // What there is now on the gun, on the foot that fits that, or none.
     void Put(const Scope::Mount& mount, int wear, int foot) {
         g_mount = mount;
-        g_mount.cover = FootOn(mount.gun).cover;
+        g_mount.cover = FootOf(mount.gun).cover;
         if (!Scope::SpaceOf(mount.gun, g_mount.cover, g_mount.space)) {
             g_mount = {};
         }
@@ -215,24 +215,35 @@ namespace {
         }
     }
 
-    // Weapon Customization has its optics fast to the gun, where the M249's cover would open through them: while it is open the cover
-    // has them. `part` is the one on the gun now, 0 where that is ours or none.
-    void CarryTheirs(uint8_t* gun, uint32_t part) {
-        const bool cover = gun != nullptr && FootOn(gun).cover;
-        uint8_t* carried = Scope::ShowTheirs(cover ? gun : nullptr);
+    // Where the scope on the gun is to Aiming Overhaul, which has the eye go with it: so far back from where Weapon Customization, as it
+    // sets the gun up, has it.
+    void SetBack(void* gun, float back, Ocular& ocular) {
+        float own = 0.0f;
+        if (Data().GetFloat(gun, "WeaponCustomization.ScopeOcularY", &own) && std::fabs(own - back - ocular.y) > 1e-4f) {
+            ocular.y = own - back;
+            Data().SetFloat(gun, "AimingOverhaul.ScopeOcularY", ocular.y);
+            FCSE::ApiPointer()->Send("AimingOverhaul.GunChanged", nullptr, 0);
+        }
+    }
+
+    // Weapon Customization has its optics fast to the gun, where the M249's cover would open through them and a module has no rail: while
+    // that is open, or they are to be farther back, the cover has them. `part` is the one on the gun now, 0 where that is ours or none.
+    void CarryTheirs(uint8_t* gun, uint32_t part, float back = 0.0f) {
+        const bool cover = gun != nullptr && FootOf(gun).cover;
+        uint8_t* carried = Scope::ShowTheirs(cover ? gun : nullptr, back);
         float shut[16], now[16];
         if (carried == nullptr || !Scope::SpaceOf(gun, false, shut) || !Scope::SpaceOf(gun, true, now)) {
             return;
         }
-        const bool open = part != 0 && !std::equal(shut, shut + 16, now, [](float a, float b) { return std::fabs(a - b) < 1e-3f; });
+        const bool there = part != 0 && (back > 0.0f || !std::equal(shut, shut + 16, now, [](float a, float b) { return std::fabs(a - b) < 1e-3f; }));
         if (part != 0) {
-            ShowPart(gun, part, !open);
+            ShowPart(gun, part, !there);
         }
         for (const uint32_t one : {Scope::kTheirDot, Scope::kTheirScope}) {
             ShowPart(carried, one, one == part);
         }
         Attachment::DrawAs(gun, carried);
-        if (!open) {
+        if (!there) {
             Attachment::SetVisible(carried, false);
         }
     }
@@ -261,7 +272,7 @@ namespace {
     void Show(uint8_t* gun, Module module, const Ocular& ocular) {
         // Clear of the front of the scope, on its axis.
         const float length = Scope::Length(ocular.radius);
-        Put({length > 0.0f ? module : Module::None, gun, {ocular.x, ocular.y + length, ocular.z}}, 0, length == Scope::kShortScope ? FootOn(gun).kind : -1);
+        Put({length > 0.0f ? module : Module::None, gun, {ocular.x, ocular.y + length, ocular.z}}, 0, FootOf(gun).kind);
         Scope::SetFitted(module);
     }
 
@@ -350,7 +361,7 @@ namespace {
         if ((!away && gun != g_replaced) || !Replace(gun, away, at) || !away) {
             TakeOff();
         } else {
-            const Scope::Foot foot = FootOn(gun);
+            const Scope::Foot foot = FootOf(gun);
             const int wear = WearOf(weapon);
             Put({sight, gun, {at[0], at[1] + foot.on, at[2]}}, wear, foot.kind);
             Scope::SetFitted(sight);
@@ -391,22 +402,26 @@ void NightVision::Scope::Tick() {
     }
     Ocular ocular;
     const bool scoped = gun != nullptr && OnScope(weapon, gun, ocular);
-    CarryTheirs(gun, scoped ? kTheirScope : 0);
-    if (!scoped || (!nightVision && !thermal)) {
-        g_prompt = nullptr;
-        TakeOff();
-        return;
-    }
-    Fitting saved = Saved(weapon);
+    const bool owned = scoped && (nightVision || thermal);
+    Fitting saved = owned ? Saved(weapon) : Fitting{};
     Module module = Fitted(saved[0], nightVision, thermal);
-    if (pressed) {
+    if (owned && pressed) {
         module = Step(module, nightVision, thermal);
         saved[0] = static_cast<int32_t>(module);
         Save(weapon, saved);
         Sound::Play(Sound::Cue::Fit, kLike[static_cast<size_t>(module)]);
     }
-    g_prompt = g_open ? PromptFor(module) : nullptr;
-    Show(gun, module, ocular);
+    g_prompt = owned && g_open ? PromptFor(module) : nullptr;
+    const float room = scoped ? FootOf(gun).back : 0.0f, back = module != Module::None ? room : 0.0f;
+    if (room > 0.0f) {
+        SetBack(gun, back, ocular);
+    }
+    CarryTheirs(gun, scoped ? kTheirScope : 0, back);
+    if (owned) {
+        Show(gun, module, ocular);
+    } else {
+        TakeOff();
+    }
 }
 
 void NightVision::Scope::Unload() {

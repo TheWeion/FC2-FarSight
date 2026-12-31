@@ -109,7 +109,7 @@ def main(work, kind, names):
         if kind == "icon":
             if name.startswith(("sight", "module")):
                 # On the one foot that brings a rail.
-                obj = export.pick(obj, lambda part: part not in (export.LOW, export.HIGH))
+                obj = export.pick(obj, lambda part: part not in (export.LOW, export.HIGH, export.WOOD, export.TUBE))
                 bpy.data.objects[name].hide_render = True
             icon(obj, order.index(name) if order.index(name) < 7 else name, work)
         else:

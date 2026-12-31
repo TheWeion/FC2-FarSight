@@ -141,8 +141,10 @@ namespace {
             // library, as no part of an entry can be hidden without the rest.
             for (const std::string& state : worn ? std::vector<std::string>{"", "1", "2", "3"} : std::vector<std::string>{""}) {
                 assert(bytes.find("BODY" + state + "_LOD0") != std::string::npos);
-                for (const std::string foot : {"RAIL", "LOW", "HIGH"}) {
-                    assert((bytes.find(foot + state + "_LOD0") != std::string::npos) == !IsSoviet(sight));
+                // A module has two more, for the guns without a rail.
+                const auto fits = [&](const std::string& foot) { return worn ? !IsSoviet(sight) && foot != "WOOD" && foot != "TUBE" : true; };
+                for (const std::string foot : {"RAIL", "LOW", "HIGH", "WOOD", "TUBE"}) {
+                    assert((bytes.find(foot + state + "_LOD0") != std::string::npos) == fits(foot));
                 }
                 for (const std::string world : {"world1", "world2"}) {
                     std::ifstream library("layer-modules/mods/worlds/" + world + "/generated/entitylibrary.fcb/NightVision/" +
@@ -153,8 +155,8 @@ namespace {
                                entries.find("\"text_hidNodeNameLOD0\" type=\"String\">" + part + "_LOD0<") != std::string::npos;
                     };
                     assert(listed("BODY" + state));
-                    for (const std::string foot : {"RAIL", "LOW", "HIGH"}) {
-                        assert(listed(foot + state) == !IsSoviet(sight));
+                    for (const std::string foot : {"RAIL", "LOW", "HIGH", "WOOD", "TUBE"}) {
+                        assert(listed(foot + state) == fits(foot));
                     }
                     assert(entries.find("\"hidMeshName\" type=\"String\"><") == std::string::npos);
                 }
@@ -167,6 +169,9 @@ namespace {
         // Onto the gun's own rail where it has one: the M16's lies lower and it goes farther on, and the M249's is on its cover.
         const Scope::Foot rifle = Scope::FootOn("weapons.Primary.M16"), saw = Scope::FootOn("weapons.Special.M249_Saw");
         assert(rifle.kind == 1 && rifle.on > 0 && !rifle.cover && saw.kind == 2 && saw.cover && Scope::FootOn("weapons.Primary.MP5_SD3").kind == 0);
+        // Round the wood and the gas tube where there is none, and only the M249's scope has to make room.
+        assert(rifle.back == 0 && saw.back > 0 && Scope::FootOn("weapons.Special.M1903_Merc").kind == 3 && Scope::FootOn("weapons.Primary.Dragunov.AI").kind == 4 &&
+               Scope::FootOn("weapons.Primary.FNFAL").kind == 0 && Scope::FootOn({}).kind == 0);
         // Raised, or at the hip a degree off, a sight looks where the shots go; held low, along the gun, by the world's own scale; and
         // held aside no farther than where all that it shows is still in the picture.
         const auto points = [&](float right, float up) {
@@ -320,6 +325,13 @@ namespace {
     bool SetFloatFn(void* entity, const char* key, float value) {
         Of(entity).values[key] = value;
         return true;
+    }
+    // Aiming Overhaul, told that the gun's data is another.
+    int g_changed = 0;
+    uint32_t SendFn(const char* channel, const void*, size_t) {
+        assert(std::strcmp(channel, "AimingOverhaul.GunChanged") == 0);
+        g_changed++;
+        return 1;
     }
     const char* g_dot = "";
     bool GetStringFn(void*, const char* key, char* buffer, size_t capacity) {
@@ -655,6 +667,7 @@ int main(int argc, char** argv) {
     api.Hook = &HookFn;
     api.EntityData = &data;
     api.Listen = &ListenFn;
+    api.Send = &SendFn;
     assert(FCSE::Bind(&api) && Scope::Install());
     std::puts("scope install: ok");
 
@@ -953,8 +966,12 @@ int main(int argc, char** argv) {
         g_rifle.component[0x85] = 1;
         Field<const char*>(g_rifle.entity, 0x14) = "weapons.Special.M249_Saw";
         Field<uint32_t>(g_rifle.entity, 0x24) = 24;
+        // Weapon Customization has set it up, and what it gives it is both mods'.
+        const float ocular = g_rifle.values["AimingOverhaul.ScopeOcularY"];
+        g_rifle.values["WeaponCustomization.ScopeOcularY"] = ocular;
         g_rifle.values["AimingOverhaul.ScopeOcularRadius"] = 0.0121f;
         g_rifle.Count() = 0;
+        g_changed = 0;
         const auto seen = [](Thing& thing) { return (Field<uint32_t>(thing.entity, 0x70) & 0x100) != 0; };
         // Where on the gun a thing on the cover is while that is shut.
         const auto on = [&](Thing& thing, const float (&at)[3]) {
@@ -966,14 +983,28 @@ int main(int argc, char** argv) {
         Scope::Tick();
         Scope::Tick();
         const Scope::Mount& mount = Scope::OnGun();
-        assert(mount.cover && mount.module == Module::Thermal && on(g_model, mount.at) && on(g_theirs, {0, 0, 0}) && Near(mount.space[0], 1) && Near(mount.space[14] * 100, 0));
-        assert(Shown(foot) == 0 && foot == 2 && g_shown[0] && !seen(g_theirs) && g_rifle.Count() == 2);
+        assert(mount.cover && mount.module == Module::Thermal && on(g_model, mount.at) && on(g_theirs, {0, -0.06f, 0}) && Near(mount.space[0], 1) && Near(mount.space[14] * 100, 0));
+        // The scope has gone back on the cover for the module to have the rail, and Aiming Overhaul is told, once.
+        assert(Near(mount.at[1] * 100, (ocular - 0.06f + 0.0925f) * 100) && Near(g_rifle.values["AimingOverhaul.ScopeOcularY"] * 100, (ocular - 0.06f) * 100) && g_changed == 1);
+        assert(Shown(foot) == 0 && foot == 2 && !g_shown[0] && seen(g_theirs) && g_carried[0] && !g_carried[1] && g_rifle.Count() == 2);
+        // Set up anew, it goes back again.
+        g_rifle.values["AimingOverhaul.ScopeOcularY"] = ocular;
+        g_shown[0] = true;
+        Scope::Tick();
+        assert(Near(mount.at[1] * 100, (ocular - 0.06f + 0.0925f) * 100) && g_changed == 2 && !g_shown[0]);
+        // Without a module it is where it was, on the gun while the cover is shut and on that while it is open.
+        const float fitted = g_rifle.values["NightVision.ScopeModule"];
+        g_rifle.values["NightVision.ScopeModule"] = 0;
+        Scope::Tick();
+        assert(mount.module == Module::None && Near(g_rifle.values["AimingOverhaul.ScopeOcularY"] * 100, ocular * 100) && g_changed == 3 && on(g_theirs, {0, 0, 0}));
+        assert(g_shown[0] && !seen(g_theirs));
         std::copy_n(open, 16, posed(1));
         Scope::Tick();
         assert(!g_shown[0] && seen(g_theirs) && g_carried[0] && !g_carried[1] && Near(mount.space[0], open[4]) && !Near(mount.space[14], 0));
         std::copy_n(shut, 16, posed(1));
         Scope::Tick();
-        assert(g_shown[0] && !seen(g_theirs));
+        assert(g_shown[0] && !seen(g_theirs) && g_changed == 3);
+        g_rifle.values["NightVision.ScopeModule"] = fitted;
         // Its holographic sight likewise, but not one that ours stands in for.
         g_rifle.values["AimingOverhaul.Holo"] = 1;
         g_rifle.values["NightVision.ThermalSight"] = 0;
@@ -986,7 +1017,8 @@ int main(int argc, char** argv) {
         g_rifle.values["AimingOverhaul.Holo"] = 0;
         std::copy_n(shut, 16, posed(1));
         Scope::Tick();
-        assert(g_spawned == "NightVision.ScopeModuleThermal" && g_rifle.Count() == 2);
+        Scope::Tick();
+        assert(g_spawned == "NightVision.ScopeModuleThermal" && g_rifle.Count() == 2 && seen(g_theirs) && g_changed == 4);
     }
     std::puts("on a cover: ok");
 

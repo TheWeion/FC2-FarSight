@@ -41,8 +41,8 @@ uint8_t* NightVision::Scope::ShowModel(const Mount& mount) {
     return entity;
 }
 
-uint8_t* NightVision::Scope::ShowTheirs(uint8_t* gun) {
-    return Hang(g_theirs, gun, "NightVision.CoverOptics", true, {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1});
+uint8_t* NightVision::Scope::ShowTheirs(uint8_t* gun, float back) {
+    return Hang(g_theirs, gun, "NightVision.CoverOptics", true, {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -back, 0, 1});
 }
 
 bool NightVision::Scope::SpaceOf(uint8_t* gun, bool cover, float (&space)[16]) {
