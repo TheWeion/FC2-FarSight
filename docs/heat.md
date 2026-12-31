@@ -55,8 +55,11 @@ scope's module, and as much as before where the crown stands before the sky, whi
 
 [Thermal cameras see through smoke](https://en.wikipedia.org/wiki/Thermal_imaging_camera), whose grains are smaller than the waves they see
 by, but smoke fresh from an engine or a fire is hot. So it is added to what is behind it and hides nothing: a man in it is still seen.
-How much it adds is our own guess. Dust is as warm as the ground it is of and left out, and so is the puff of the player's own gun. What
-smokes glows too: the game says which of an engine's smokes is on (`0x00105D60`, `+0x118`), and while one is, the engine is hot, running
+How much it adds is our own guess. Dust a wheel or the wind raises is as warm as the ground it is of and left out, and so is the puff of the
+player's own gun. What a hit throws up is not (`kThrown`: rounds, blasts, blades and what they break): shooters see
+[the dirt it kicks up](https://www.snipershide.com/shooting/threads/hacked-jim-lr-mwir-thermal-spotter-for-elr.7186733) and
+[hot fragments of the round](https://coldboremiracle.com/tag/armasight/). It adds as smoke does, but less, again by our own guess. So does a
+splash: as cool as the river it was seen only from afar, where it stands before the bank or the sky. What smokes glows too: the game says which of an engine's smokes is on (`0x00105D60`, `+0x118`), and while one is, the engine is hot, running
 or not. Water does not let long waves through and shows its own warmth
 ([FLIR](https://www.flir.com/discover/professional-tools/how-does-emissivity-affect-thermal-imaging/)), so a fall is as cool as the river.
 
@@ -197,6 +200,7 @@ Each has a line in `bin\fcse.log`, written once:
 | `the first falling water is drawn` | as smoke, below |
 | `the first smoke is drawn` | a system's emitters are found by its name, and in a particle's draw |
 | `smoke by shader S, N triangles, blended A to B` | what is taken for smoke, blood, falling water or a flame, each kind of draw once |
+| `the first dust or splash of a hit is drawn` | as smoke |
 | `the first blood is drawn` | a wound's particles are found |
 | `the first see-through thing in the player's hand is drawn` / `in the world` | syrettes and the like are found by their triangles |
 | `the first flame or blood before the player's own hands is drawn on them` | the game draws some of it with the first person's projection |
