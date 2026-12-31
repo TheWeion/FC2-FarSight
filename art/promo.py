@@ -1,7 +1,8 @@
 """Pictures of the models for the mod's pages and trailer, from art/blend as they ship:
   blender -b -P art/promo.py -- <out folder> still <name>... | banner <name> | all | sights | spin <name> <frames>
 A still is one object in a dark room, `banner` the same at the right of a wide picture with room for letters, `all` the seven goggles
-together, `sights` what goes on a gun, and `spin` a turn of one, frame by frame."""
+together, `sights` what goes on a gun, and `spin` a turn of one, frame by frame. The .blend files find their maps in the work folder art/build.sh made them in: run that first if
+it is gone."""
 import math
 import os
 import sys
