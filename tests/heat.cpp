@@ -376,6 +376,7 @@ namespace {
     IDirect3DPixelShader9 *g_flat, *g_leaf, *g_flame, *g_ripple;
     IDirect3DVertexDeclaration9* g_layout;
     IDirect3DVertexBuffer9* g_box;
+    constexpr UINT kBoxAt = 24 * 20; // where in it the box is
     IDirect3DIndexBuffer9* g_boxIndices;
 
     struct View {
@@ -423,14 +424,45 @@ namespace {
             }
         }
         void* to = nullptr;
-        assert(SUCCEEDED(g_device->CreateVertexBuffer(sizeof(corners), 0, 0, D3DPOOL_MANAGED, &g_box, nullptr)));
+        assert(SUCCEEDED(g_device->CreateVertexBuffer(2 * sizeof(corners), 0, 0, D3DPOOL_MANAGED, &g_box, nullptr)));
         g_box->Lock(0, 0, &to, 0);
+        std::memcpy(static_cast<uint8_t*>(to) + kBoxAt, corners, sizeof(corners));
+        // Before it what is not to be drawn, as in the buffer all of the game's particles share: another shape, to be seen from anywhere.
+        for (auto& corner : corners) {
+            for (int i = 0; i < 3; i++) {
+                corner[i] *= 9.0f;
+            }
+        }
         std::memcpy(to, corners, sizeof(corners));
         g_box->Unlock();
         assert(SUCCEEDED(g_device->CreateIndexBuffer(sizeof(indices), 0, D3DFMT_INDEX16, D3DPOOL_MANAGED, &g_boxIndices, nullptr)));
         g_boxIndices->Lock(0, 0, &to, 0);
         std::memcpy(to, indices, sizeof(indices));
         g_boxIndices->Unlock();
+    }
+
+    // Neither Direct3D nor DXVK gives a stream's offset back with a state block, but the one of when that was made. Wine does.
+    HRESULT(WINAPI* g_apply)(IDirect3DStateBlock9*) = nullptr;
+    HRESULT WINAPI ApplyWithoutOffset(IDirect3DStateBlock9* block) {
+        const HRESULT done = g_apply(block);
+        IDirect3DVertexBuffer9* buffer = nullptr;
+        UINT offset = 0, stride = 0;
+        g_device->GetStreamSource(0, &buffer, &offset, &stride);
+        g_device->SetStreamSource(0, buffer, 0, stride);
+        if (buffer != nullptr) {
+            buffer->Release();
+        }
+        return done;
+    }
+    void LoseOffsets() {
+        IDirect3DStateBlock9* block = nullptr;
+        assert(SUCCEEDED(g_device->CreateStateBlock(D3DSBT_ALL, &block)));
+        void** apply = *reinterpret_cast<void***>(block) + 5;
+        DWORD had = 0;
+        assert(VirtualProtect(apply, sizeof(*apply), PAGE_READWRITE, &had));
+        g_apply = reinterpret_cast<decltype(g_apply)>(std::exchange(*apply, reinterpret_cast<void*>(&ApplyWithoutOffset)));
+        VirtualProtect(apply, sizeof(*apply), had, &had);
+        block->Release();
     }
 
     // Everything of the device's that could be left changed.
@@ -580,7 +612,7 @@ namespace {
         g_device->SetVertexShader(skinned ? g_skinnedShader : g_rigid);
         g_device->SetPixelShader(pixel);
         g_device->SetVertexDeclaration(g_layout);
-        g_device->SetStreamSource(0, g_box, 0, 20);
+        g_device->SetStreamSource(0, g_box, kBoxAt, 20);
         g_device->SetIndices(g_boxIndices);
         const std::vector<DWORD> before = Snapshot();
         if (triangles != 0) {
@@ -1352,6 +1384,7 @@ int main(int argc, char** argv) {
     assert(d3d != nullptr && SUCCEEDED(d3d->CreateDevice(0, D3DDEVTYPE_HAL, window, D3DCREATE_HARDWARE_VERTEXPROCESSING, &present, &g_device)));
     Field<void*>(g_wrapper, 0x38) = g_device;
     MakeObjects();
+    LoseOffsets();
 
     // One dies of two hits, a while before the thermal goes on.
     Heat::Want(false);

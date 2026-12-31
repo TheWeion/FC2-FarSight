@@ -1765,6 +1765,14 @@ namespace {
         if (g_state != nullptr ? FAILED(g_state->Capture()) : FAILED(device->CreateStateBlock(D3DSBT_ALL, g_state.Out()))) {
             return;
         }
+        // A state block doesn't hold where in its buffer a stream starts, and the particle that is drawn after this needs that.
+        struct {
+            Ref<IDirect3DVertexBuffer9> buffer;
+            UINT offset, stride;
+        } streams[kStreams] = {};
+        for (UINT i = 0; i < kStreams; i++) {
+            device->GetStreamSource(i, streams[i].buffer.Out(), &streams[i].offset, &streams[i].stride);
+        }
         Ref<IDirect3DSurface9> others[3];
         for (DWORD i = 0; i < std::size(others); i++) {
             device->GetRenderTarget(i + 1, others[i].Out());
@@ -1815,6 +1823,9 @@ namespace {
         }
         // Last, as a new target takes the viewport and the scissors with it.
         g_state->Apply();
+        for (UINT i = 0; i < kStreams; i++) {
+            device->SetStreamSource(i, streams[i].buffer, streams[i].offset, streams[i].stride);
+        }
     }
 
     // A hitch cannot be seen from a test, so the log tells what its frame had to draw. A load is one too.
