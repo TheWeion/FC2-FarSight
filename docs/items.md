@@ -36,7 +36,11 @@ Inventory Overhaul's list last showed, and what became of the bought name: 0 non
 - What is bought waits in the armoury until it is picked up there. Pairs from a save before that are carried as they were.
 - When the last of a pair goes, its name is taken out of the shop's record, so it can be bought again.
 - The modules are not dropped; the bought name is all there is to them.
-- **Unlock all** only changes the answers given to the rest of the plugin. Nothing is written, and an unlocked pair cannot be dropped.
+- **Unlock all** only changes the answers given to the rest of the plugin: nothing of ours is written, and an unlocked pair cannot be dropped.
+  Sights and modules are among it where both mods and the layer with their models are there (`Scope::Ready`).
+- They go on Weapon Customization's optics, which it looks for in the wallet by itself. So unlocked, the four that are missing are added to the
+  wallet's names, by the engine's own two calls for that, and `NightVision.Lent` on the player's entity has a bit for each. A save keeps both, so
+  whenever the setting is off those are taken out again and none that was bought. Until then the shop has them as bought.
 
 ## In the armoury
 

@@ -97,7 +97,7 @@ namespace {
 
     void Tick(float seconds) {
         g_seconds += seconds;
-        Gear::Tick();
+        Gear::Tick(Scope::Ready());
         const uint32_t carried = Gear::Carried();
         Keys keys = Input::Read(g_controls.picking, Arm::Reaching());
         // One hand for both: each waits for the other.
@@ -212,7 +212,7 @@ extern "C" __declspec(dllexport) bool FCSE_Load(const FCSE_PluginAPI* api) {
         {"Drop key (while choosing)", FCSE_CHOICE(kDropKey), &OnKey, &g_dropKey, kKeyNames, kCount, 0, 0, nullptr, 0, 0},
         {"Enemies notice night vision", FCSE_CHECKBOX(true), &OnDetection, nullptr, nullptr, 0, 0, 0, nullptr, 0, 0},
         {"Sound effects", FCSE_CHECKBOX(true), &OnSound, nullptr, nullptr, 0, 0, 0, nullptr, 0, 0},
-        {"Thermal sights wear with the gun", FCSE_CHECKBOX(true), &OnWear, nullptr, nullptr, 0, 0, 0, nullptr, 0, 0},
+        {"Sights wear with the gun", FCSE_CHECKBOX(true), &OnWear, nullptr, nullptr, 0, 0, 0, nullptr, 0, 0},
         {"Debug: unlock everything", FCSE_CHECKBOX(false), &OnUnlock, nullptr, nullptr, 0, 0, 0, nullptr, 0, 0},
     };
     api->RegisterSettings("Night Vision", settings, std::size(settings));

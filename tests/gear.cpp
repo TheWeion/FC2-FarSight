@@ -338,6 +338,25 @@ namespace {
     float g_place[3], g_yaw;
     int g_freed = 0, g_destroyed = 0, g_picks = 0;
 
+    // Room at the wallet's end, and a name made there of another: a long one's text is elsewhere, as the engine has it.
+    Name* __fastcall FakeAddNames(void* array, void*, Name* end, uint32_t count) {
+        uint32_t& size = Field<uint32_t>(g_wallet, 0x18);
+        assert(array == g_wallet + 0x14 && end == g_names + size && count == 1);
+        size++;
+        return end;
+    }
+    Name* __fastcall FakeCopyName(Name* to, void*, const Name* from) {
+        assert(from->capacity >= 16);
+        const char* text = Field<const char*>(from, 4);
+        *to = {nullptr, {}, from->length, from->length < 16 ? 15 : from->length};
+        if (from->length < 16) {
+            std::memcpy(to->text, text, from->length);
+        } else {
+            Field<const char*>(to, 4) = text;
+        }
+        return to;
+    }
+
     void Buy(const char* name) {
         uint32_t& count = Field<uint32_t>(g_wallet, 0x18);
         Name& bought = g_names[count++];
@@ -347,7 +366,8 @@ namespace {
     int InWallet(const char* name) {
         int found = 0;
         for (uint32_t i = 0; i < Field<uint32_t>(g_wallet, 0x18); i++) {
-            found += std::strcmp(g_names[i].text, name) == 0;
+            const Name& one = g_names[i];
+            found += std::string_view(one.capacity < 16 ? one.text : Field<const char*>(&one, 4), one.length) == name;
         }
         return found;
     }
@@ -435,28 +455,41 @@ namespace {
         const uint32_t gen3 = Bit(Device::Gen3), low = Bit(Device::ThermalLow);
         // A menu, then a world with nothing bought: nothing is written.
         Field<void*>(g_implementation, 8) = nullptr;
-        Gear::Tick();
+        Gear::Tick(true);
         assert(Gear::Carried() == 0 && !Gear::Drop(Device::Gen3));
         Field<void*>(g_implementation, 8) = g_player.proxy;
-        Gear::Tick();
+        Gear::Tick(true);
         assert(Gear::Carried() == 0 && g_writes == 0);
 
-        // Everything unlocked shows, writes nothing, and none of it can be dropped.
+        // Everything unlocked shows, writes nothing, and none of it can be dropped. Without what the scope modules need there are none.
         Gear::SetUnlockAll(true);
-        Gear::Tick();
-        assert(Gear::Carried() == 0x7F && Gear::Owns(Module::NightVision) && Gear::Owns(Module::Thermal) && !Gear::Owns(Module::None));
+        Gear::Tick(false);
+        assert(Gear::Carried() == 0x7F && !Gear::Owns(Module::NightVision) && !Gear::Owns(Module::Thermal) && Field<uint32_t>(g_wallet, 0x18) == 0);
         assert(!Gear::Drop(Device::Gen3) && g_spawned.empty() && g_writes == 0);
+        // With it, the optics they go on are lent, once, and only those that were go back, whether in this game or from a save of it.
+        Buy("nato holo sight");
+        for (int frame = 0; frame < 3; frame++) {
+            Gear::Tick(true);
+            assert(Gear::Owns(Module::NightVision) && Gear::Owns(Module::SovietNight) && !Gear::Owns(Module::None));
+            assert(Field<uint32_t>(g_wallet, 0x18) == 4 && g_writes == 1 && g_player.values["NightVision.Lent"] == "14");
+        }
+        for (const char* name : {"nato holo sight", "soviet holo sight", "nato scope mount", "soviet scope mount"}) {
+            assert(InWallet(name) == 1);
+        }
         Gear::SetUnlockAll(false);
+        Gear::Tick(true);
         assert(Gear::Carried() == 0 && !Gear::Owns(Module::Thermal));
+        assert(Field<uint32_t>(g_wallet, 0x18) == 1 && InWallet("nato holo sight") == 1 && g_player.values["NightVision.Lent"] == "0");
+        Field<uint32_t>(g_wallet, 0x18) = 0;
 
         // The shop, among names that are not ours.
         Items() = "item Oil_can 1 0\n";
         for (const char* name : {"camo suit", "nvg gen3", "thermal low", "nvg"}) {
             Buy(name);
         }
-        Gear::Tick();
+        Gear::Tick(true);
         const int written = g_writes;
-        Gear::Tick();
+        Gear::Tick(true);
         // It waits, and is not carried, until the pair in the crate is picked up: once.
         assert(g_writes == written && Gear::Carried() == 0 && Gear::Waiting() == (gen3 | low));
         assert(Items() == "item Oil_can 1 0\n");
@@ -503,7 +536,7 @@ namespace {
         // Inventory Overhaul's X takes the row out: it lies against a wall at the feet.
         g_wall = true;
         Items() = "item NightVision.PVS-7 1 0\n";
-        Gear::Tick();
+        Gear::Tick(true);
         assert(g_spawned == "OA_MissionPickups.MissionPickups.NightVision_thermal160" && Near(g_place[0], 5) && Near(g_place[2], 10));
         assert(Gear::Carried() == gen3 && InWallet("thermal low") == 0);
 
@@ -514,25 +547,25 @@ namespace {
         g_archetype = false;
         g_freed = 0;
         Items().clear();
-        Gear::Tick();
+        Gear::Tick(true);
         assert(g_destroyed == 1 && g_freed == 1 && Gear::Carried() == gen3 && Items() == "item NightVision.PVS-7 1 0\n");
         g_archetype = true;
 
         // Items too long to read whole is left alone.
         Items() = std::string(20000, 'a');
         const int before = g_writes;
-        Gear::Tick();
+        Gear::Tick(true);
         assert(g_writes == before);
         Items().clear();
         g_player.values.erase("NightVision.Gear");
 
         // Another save, still loading: no wallet yet.
         g_hasWallet = false;
-        Gear::Tick();
+        Gear::Tick(true);
         assert(Gear::Carried() == 0);
         g_hasWallet = true;
         Buy("nvg gen2");
-        Gear::Tick();
+        Gear::Tick(true);
         assert(Gear::Carried() == 0 && Gear::Waiting() == Bit(Device::Gen2));
         Gear::Unload();
         assert(Gear::Waiting() == 0);
@@ -546,7 +579,7 @@ namespace {
         std::memset(&bought, 0, sizeof bought);
         std::memcpy(bought.text, &name, sizeof name);
         bought.length = bought.capacity = 16;
-        Gear::Tick();
+        Gear::Tick(true);
         assert(Gear::Owns(Module::NightVision) && !Gear::Owns(Module::Thermal) && Gear::Waiting() == Bit(Device::Gen2));
     }
 }
@@ -588,6 +621,8 @@ int main(int argc, char** argv) {
     Fake(0x4DD4F0, FakeLock);
     Fake(0x4E2CC0, FakeComponent);
     Fake(0x580A60, FakeLayer);
+    Fake(0x8A5250, &FakeAddNames);
+    Fake(0x3050, &FakeCopyName);
     Fake(0x4EAA80, FakeSpawn);
     Fake(0x4E01B0, FakePlace);
     Fake(0x4E01C0, FakeAngles);

@@ -105,6 +105,14 @@ namespace {
     constexpr uint32_t kWalletClass = FCSE::Crc32("CEconomyComponent");
     constexpr ptrdiff_t kBoughtNames = 0x14;
     constexpr ptrdiff_t kBoughtCount = 0x18;
+    // Room for so many more names at the array's end, and a name made there from another.
+    FCSE::Relocation<EngineString*(__fastcall*)(void*, void*, EngineString*, uint32_t)> g_addNames{FCSE::Uplay(0x008A5250)};
+    FCSE::Relocation<EngineString*(__fastcall*)(EngineString*, void*, const EngineString*)> g_copyName{FCSE::Uplay(0x00003050)};
+
+    // Weapon Customization's optics, which our sights and modules go on. It looks in the wallet for them by itself, so all unlocked they are
+    // lent there; and which were, a bit each, is in the player's own data, saved with the wallet, for them to be given back.
+    constexpr const char* kOptics[] = {"nato holo sight", "soviet holo sight", "nato scope mount", "soviet scope mount"};
+    constexpr const char* kLentKey = "NightVision.Lent";
 
     // CPickup::Pick, which every pickup's own Pick runs; RET 8, and it lets go of the picker's proxy. Hooked here
     // and not at CPickupMissionItem's, where Inventory Overhaul looks for its bytes.
@@ -115,6 +123,7 @@ namespace {
     bool g_installed = false;
     bool g_canDrop = false;
     bool g_all = false;
+    bool g_ready = false; // whether the scope modules can be used at all
     bool g_crate = false;
     uint32_t g_carried = 0;
     uint32_t g_waiting = 0;
@@ -134,6 +143,44 @@ namespace {
             }
         }
         return nullptr;
+    }
+
+    // The last name takes its place. The engine writes its next one over the freed end without a look, and a name this short holds no
+    // memory of its own.
+    // shortcut: two of the optics' names are too long for that and lose some 20 bytes each time they are given back; free them if ever
+    // that is more than the debug setting's.
+    void Unbuy(uint8_t* wallet, std::string_view named) {
+        if (EngineString* name = FindBought(wallet, named)) {
+            std::swap(*name, Field<EngineString*>(wallet, kBoughtNames)[--Field<uint32_t>(wallet, kBoughtCount)]);
+        }
+    }
+
+    void LendOptics(void* player, uint8_t* wallet) {
+        int32_t lent = 0;
+        Data().GetInt(player, kLentKey, &lent);
+        const int32_t before = lent;
+        for (int i = 0; wallet != nullptr && g_addNames && g_copyName && i < static_cast<int>(std::size(kOptics)); i++) {
+            const int32_t bit = 1 << i;
+            if (!g_all || !g_ready) {
+                if ((lent & bit) != 0) {
+                    Unbuy(wallet, kOptics[i]);
+                }
+                lent &= ~bit;
+            } else if (FindBought(wallet, kOptics[i]) == nullptr) {
+                EngineString name = {};
+                name.text = kOptics[i];
+                name.length = static_cast<uint32_t>(std::strlen(kOptics[i]));
+                name.capacity = sizeof name.inlined + name.length; // so it is not taken for one inside
+                EngineString* end = Field<EngineString*>(wallet, kBoughtNames) + Field<uint32_t>(wallet, kBoughtCount);
+                if (EngineString* added = g_addNames(wallet + kBoughtNames, nullptr, end, 1)) {
+                    g_copyName(added, nullptr, &name);
+                    lent |= bit;
+                }
+            }
+        }
+        if (lent != before) {
+            Data().SetInt(player, kLentKey, lent);
+        }
     }
 
     // Where a ray from `from` first meets something solid.
@@ -202,16 +249,11 @@ namespace {
         bool Bought(Device device) override {
             return wallet != nullptr && FindBought(wallet, SpecOf(device).id) != nullptr;
         }
-        // The last name takes its place. The engine writes its next one over the freed end without a look, and
-        // a name this short holds no memory of its own.
         bool Unbuy(Device device) override {
-            EngineString* name = wallet != nullptr ? FindBought(wallet, SpecOf(device).id) : nullptr;
-            if (name == nullptr) {
-                return wallet != nullptr;
+            if (wallet != nullptr) {
+                Gear::Unbuy(wallet, SpecOf(device).id);
             }
-            uint32_t& count = Field<uint32_t>(wallet, kBoughtCount);
-            std::swap(*name, Field<EngineString*>(wallet, kBoughtNames)[--count]);
-            return true;
+            return wallet != nullptr;
         }
         bool Place(Device device) override { return g_canDrop && Spawn(device, player); }
         bool Keeps() override { return g_crate; }
@@ -285,9 +327,13 @@ bool Install(bool crate) {
     return g_canDrop;
 }
 
-void Tick() {
+void Tick(bool modules) {
+    g_ready = modules;
     if (void* player = PlayerNow()) {
-        Settle(player, [](Ledger&, Game&) { return true; });
+        Settle(player, [&](Ledger&, Game& game) {
+            LendOptics(player, game.wallet);
+            return true;
+        });
     } else {
         Unload();
     }
@@ -305,7 +351,7 @@ uint32_t Carried() { return g_all ? (1u << kDevices) - 1 : g_carried; }
 
 uint32_t Waiting() { return g_waiting; }
 
-bool Owns(Module module) { return module != Module::None && (g_all || g_modules[static_cast<size_t>(module)]); }
+bool Owns(Module module) { return module != Module::None && ((g_all && g_ready) || g_modules[static_cast<size_t>(module)]); }
 
 bool Drop(Device device) {
     void* player = PlayerNow();

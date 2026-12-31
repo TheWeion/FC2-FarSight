@@ -54,7 +54,7 @@ Pictures of each are in [media/models](media/models).
 
 They count while playing, not in the pause menu, the main menu, a message or the shop's computer.
 
-Under `[Night Vision]` in `bin\fcse.ini` and on FCSE's Mod Configuration Menu: the six keys (Shift is always Shift), `Enemies notice night vision`, `Sound effects`, `Thermal sights wear with the gun`, and `Debug: unlock everything`, which lends every goggle and module without touching the save.
+Under `[Night Vision]` in `bin\fcse.ini` and on FCSE's Mod Configuration Menu: the six keys (Shift is always Shift), `Enemies notice night vision`, `Sound effects`, `Sights wear with the gun`, and `Debug: unlock everything`, which lends every goggle and, with the scope modules installed, every sight and module and the Weapon Customization optics they go on. Switch it off and what was lent goes back.
 
 ## Installing
 
