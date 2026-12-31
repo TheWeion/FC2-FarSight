@@ -186,11 +186,12 @@ A module is as thick as the scope's own front end and closed round that by a rin
 Its rail is on the feed cover, the bone `CASING`, which a reload throws open by some 105 degrees. What stands on the rail goes with it: ours is bound to that
 bone, by `kToCover` in `src/scope_model.cpp`, where that lies while shut. Weapon Customization's own holographic sight and scope are parts of the gun's
 model, rigid on its body, and stayed in the air. So while the cover is open they are hidden there and `NightVision.CoverOptics`, the same file with only
-those two parts shown, is drawn on the cover instead; Weapon Customization's file and its own state are left as they are.
+those two parts shown, is drawn on the cover instead. Weapon Customization hides parts of those names on all but the player's own gun, by a hook on the engine's
+call for it, so `ShowPart` takes the name away for as long as that lasts; Weapon Customization's file and its own state are left as they are.
 
-Its scope stands at the very front of that rail, which left a module ahead of it in the air. So while one is fitted the scope is 60 mm farther back, four of the
-rail's slots (`Foot::back`): it is the copy on the cover that is seen, shut or open, and `AimingOverhaul.ScopeOcularY` says where, on which Aiming Overhaul puts
-the eye as far behind it as ever. `WeaponCustomization.ScopeOcularY` keeps the scope's own place, and without a module it is back there. Aiming Overhaul's iron sights need nothing.
+Its scope stands at the very front of that rail, which left a module ahead of it in the air. So the scope is 60 mm farther back, four of the
+rail's slots (`Foot::back`), with a module or without: it is the copy on the cover that is seen, shut or open, and `AimingOverhaul.ScopeOcularY` says where, on which Aiming Overhaul puts
+the eye as far behind it as ever. `WeaponCustomization.ScopeOcularY` keeps the scope's own place, where it is until the copy has loaded. Aiming Overhaul's iron sights need nothing.
 
 ## Tests
 
