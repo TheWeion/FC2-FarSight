@@ -82,7 +82,7 @@ do the rings write alpha, by which smoke and water know what they cover, or bend
 
 The gun's own flash is drawn after the gun's colour, with which the scene has the gun's depth again. That pass is not squeezed as its depth
 pass is: it goes through an ordinary viewport, and only its projection, at `c8`, begins 1 cm from the eye where the world's begins at 10. That
-cut the front sight's shape out of a flash seen through a thermal sight, so there a flash with that projection is drawn over everything (`PastGun`).
+cut the front sight's shape out of a flash seen through a sight of ours, so there a flash with that projection is drawn over everything (`PastGun`).
 The world's own flames, smoke and water come before the gun's colour.
 
 ## The gun in hand

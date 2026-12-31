@@ -21,7 +21,7 @@ The better ones go on sale later in the story. Where the figures come from is in
 - **The hands**: the left one reaches up, swings them down, each pair in its own way, and presses the button or turns the knob that changes the picture, while the right one lowers the gun, or holds on to the map, the notebook or a wheel (`arm.cpp`). At a wheel or a mounted gun the right one works what is on the right. Changing to another pair puts the first in a bag at the hip and takes the next one out of it. Nothing else can be done with the hands meanwhile. The brightness has a button or knob of its own where the real one has. They move with the hands, on the goggles and on what is on the gun. From outside, as with Third Person, the goggles are seen on the head (`worn.cpp`), and the hand goes to them there. See [docs/worn.md](docs/worn.md).
 - **Soldiers notice** night vision by its type (`detect.cpp`), with or without Combat Overhaul. Thermals give off nothing. See [docs/detection.md](docs/detection.md).
 - **Scope modules** (`scope.cpp`), night vision for 30 diamonds and thermal for 55, need Aiming Overhaul and Weapon Customization. Hold reload for the selector and press 4. Their picture is seen through goggles too. See [docs/scope.md](docs/scope.md).
-- **Thermal sights** take the place of Weapon Customization's holographic ones: the AN/PAS-23 for 50 diamonds on NATO guns, the Katran-2 for 30 on Warsaw Pact ones. Press 4 there too. They scratch, dent and rust as the gun wears down, and their glass scratches and cracks. A red dot gives off no heat, so thermal goggles do not show it.
+- **Sights** take the place of Weapon Customization's holographic ones. Thermal: the AN/PAS-23 for 50 diamonds on NATO guns, the Katran-2 for 30 on Warsaw Pact ones. Night vision: the AN/PVS-17B for 40 and the 1PN93-1 for 20. Press 4 there too. They scratch, dent and rust as the gun wears down, and their glass scratches and cracks. A red dot gives off no heat, so thermal goggles do not show it.
 - **Bullet Time's** effects show through the goggles as that pair would show them, its rings behind the rounds in thermal too; its gauge stays as it is.
 - **The shop's computer** has messages about all of it, and Inventory Overhaul's note a picture of each pair (`pages.cpp`).
 - **What you buy** waits in an open weapon crate in the armoury, until you pick it up there (`crate.cpp`). See [docs/items.md](docs/items.md).
@@ -36,8 +36,8 @@ The better ones go on sale later in the story. Where the figures come from is in
 | ] | next mode, and on through them while held: white hot, black hot, red hot, ironbow; on the AN/PSQ-20 night vision and both at once too |
 | [ | the previous mode, the same way |
 | Shift + ] or [ | the goggles brighter or darker: low, normal, high |
-| . and , | next and previous mode of the thermal module or sight on the gun, goggles or none: white hot or black hot; the night vision module has only the one |
-| Shift + . or , | what is on the gun brighter or darker |
+| . and , | next and previous mode of the thermal module or sight on the gun, goggles or none: white hot or black hot; the night vision ones have only the one |
+| Shift + . or , | what is on the gun brighter or darker; of a night vision sight its red mark |
 
 They count while playing, not in the pause menu, the main menu, a message or the shop's computer.
 

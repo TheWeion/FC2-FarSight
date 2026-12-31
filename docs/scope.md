@@ -1,4 +1,4 @@
-# Scope modules and thermal sights
+# Scope modules and sights
 
 With Aiming Overhaul and Weapon Customization both loaded, a bought night vision or thermal module goes on a gun's
 magnifying scope. They are looked for by file name at the first frame, when every plugin is in; without both there is
@@ -43,8 +43,9 @@ either end (`SightControls` in `src/controls.h`). It is `Brightness` in `src/scr
   Two more keys turn the brightness up and down. So do the arrows of the [AN/PAS-23](https://www.thefirearmblog.com/blog/2021/07/02/insight-mtm/), whose round
   key beside them opens the menu with the two pictures, and `UP` and `DOWN` of the [SU-232/PAS](https://manualsdir.com/manuals/402178/eotech-cnvd-t-su-232_pas-clip-on-night-vision-device-thermal.html?page=25).
   The Katran-2's two are part of the same guess, and so far apart that a finger on one leaves the other bare.
-- **night vision**: no other mode, so one control: how far the tube is turned up by the knob on its left, as on the
-  [AN/PVS-22](https://www.knightarmco.com/wp-content/uploads/2018/04/AN-PVS-22-A1-4-12-18.pdf).
+- **night vision**: no other mode, so one control. The module's knob says how far the tube is turned up, as on the
+  [AN/PVS-22](https://www.knightarmco.com/wp-content/uploads/2018/04/AN-PVS-22-A1-4-12-18.pdf); a sight's how bright its red mark is, as on the
+  [AN/PVS-17](https://www.junpin360.com/html/2013-07-08/2110.html). Its tube sees to itself.
 
 The left hand goes there off the gun (0.4 s), slides a finger from one key to another if need be (0.16 s), works it as it does the goggles' (0.36 s) and goes back, by the same rules (see
 [worn.md](worn.md)), but the right one keeps the gun where it is and the sights stay up, so that the change is seen. With the gun at the
@@ -85,11 +86,12 @@ A holographic sight's dot is drawn the same way, but is light and not heat: a th
 dropped. Its corners say where on the screen they are, where a reticle's say where in the lens. Night vision shows it, and Aiming
 Overhaul's laser; a thermal picture is made of heat alone and has neither.
 
-## The thermal sights
+## The sights
 
-They stand where Weapon Customization's holographic sight does, which has to be bought first, and 4 changes between the two. The gun
+They stand where Weapon Customization's holographic sight does, which has to be bought first, and 4 goes from that to the thermal one and the
+night vision one, of those that are owned. The gun
 is on that sight while its `AimingOverhaul.Holo` is 1, and its dot tells its side: `red-dot.png` on NATO guns, `green-dot.png` on
-Warsaw Pact ones. `NightVision.ThermalSight` on the gun's entity is 1 while it is fitted, and is saved and handed on like a module.
+Warsaw Pact ones. `NightVision.ThermalSight` on the gun's entity is 1 while the thermal one is fitted and 2 for the night vision one, and is saved and handed on like a module.
 
 While it is fitted, once a frame, as Weapon Customization sets the gun up anew whenever it changes:
 
@@ -99,8 +101,10 @@ While it is fitted, once a frame, as Weapon Customization sets the gun up anew w
 The model has its housing four times, `BODY` and `BODY1` to `BODY3`, each more worn than the last, and one is shown: by how much is left
 of the gun's reliability (`0x0012E9F0`, over its most at `+0x24`, `+0x10`), from three quarters, half and a quarter down. Scratches and
 chips come first, then dents and rust, on steel alone: the castings are aluminium and take a pale bloom instead, and rubber neither. With
-`Thermal sights wear with the gun` off it is always the first. The AN/PAS-23's clamp needs a Picatinny rail: the AR-16 and the M249 have
-their own, and the others get `RAIL`, in the same states, where Weapon Customization's red dot had its own. The engine hides and
+`Thermal sights wear with the gun` off it is always the first. NATO's two clamp onto a Picatinny rail. The AR-16 and the M249 have
+their own, one lower under the holographic sight's window and one higher: there it is `LOW` or `HIGH`, and on the AR-16 the sight goes 35 mm back, or its
+clamp would hold on to the rail's last tooth. The others get `RAIL`, which brings a rail along, where Weapon Customization's red dot had its own.
+All are there in the same states, and `FootOn` in `src/scope_rules.h` says which is for what gun. The engine hides and
 shows the entries of an archetype's graphic component, not a model's parts, so each part has an entry (`parted` in `tools/make_layer.py`).
 
 Its screen is round, 18.5 mm in radius and 74 mm behind that middle: `kSightRadius` and `kSightNearer` in `src/scope_rules.h`,
@@ -115,7 +119,7 @@ takes the red dot's place at short range. With the depth not to be read (see [he
 housing is in the way.
 
 It is a little 4 to 3 display behind one strong lens: `sight_ps.hlsl` lays the reticle over the picture, and `sight_lens_ps.hlsl` is the
-eyepiece. The display is 0.8 of the eyepiece high, so the round cuts its corners and there is black over and under it. The lens draws out
+eyepiece. A thermal one's display is 0.8 of the eyepiece high, so the round cuts its corners and there is black over and under it. The lens draws out
 and colours its edge, one side goes dark when the eye is off the axis, and the light round the shooter lies faintly on the glass. The
 display follows where the gun points by no more than a tenth of the eyepiece, or it would leave the glass at the hip.
 
@@ -131,6 +135,19 @@ and colours. A real thermal pair would see but a warm pane there, as neither gla
 The game draws the gun's depth before the world's, so that the world is never shaded behind the gun: there is nothing there for the
 screen to show. Aiming Overhaul leaves the gun out of that pass for its scopes. For a thermal sight all of that depth is cleared again
 before the world's first draw: cleared only round where the gun last pointed, a kick brought the front sight into the picture as a hole.
+
+A night vision sight has the light there instead, through the same tube as the module's, round and in green, with its marks in red.
+`KeepLight` in `src/heat.cpp` keeps the scene as it is just before the first draw of the gun's colour, which is after the sky, the flames
+and the water: the first draw past the sky that begins nearer the eye than 5 cm. So the gun's own muzzle flash is not in it. Without that it
+has the finished frame, gun and all.
+
+## The hands
+
+The game's reloads and inspections know nothing of what is on the gun, and took the left hand through it. While one of ours is on the gun in hand
+the arm is led round it (`KeepClear` in `src/arm_pose.h`): what is on the gun is two bars, the arm balls along its bones, and the hand moves and turns by no more
+than it takes, over the top or underneath. Tried out on every first-person clip of all ten guns, it went 24 mm in at worst before; now it is under 7 but for a few
+frames of the M249's reload (15), the M1903 as it breaks (18) and the G3's bolt (19). The SPAS-12's inspection still takes the sleeve of the upper arm 20 mm in, which is
+not led.
 
 ## The model
 

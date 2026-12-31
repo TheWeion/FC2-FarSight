@@ -9,17 +9,17 @@ The arms dealer's list is `<WeaponBazaar>` in `gamemodesconfig.xml`. JackAll mer
 item that is not there as taken out, so `WeaponBazaar.xml` holds the whole stock list with ours after it. Weapon Customization
 ships the same file; both mods' items come through in either order.
 
-The modules and thermal sights are of no use without Aiming Overhaul and Weapon Customization, and the shop cannot ask what is installed. So they are a
+The modules and sights are of no use without Aiming Overhaul and Weapon Customization, and the shop cannot ask what is installed. So they are a
 package of their own, `layer-modules/`, to be installed with those two.
 
 A picture is a material in the game's ten `ui/hud.mgb` files, over a 128 x 32 texture. `assets/icons/<device number>.png` becomes one, or
-`<model>.png` for a module or sight; an item without one shows none, like the stock equipment. A thermal sight's `dependencyItem` is
+`<model>.png` for a module or sight; an item without one shows none, like the stock equipment. A sight's `dependencyItem` is
 Weapon Customization's holographic sight for the same guns.
 
 ## The shop's computer
 
 `CBazaarComputerUI::PopBazaarAd` shows one of nine messages, `MESSAGEBOX_BAZAAR_AD1` to `9`, each a page of the ten `ui/weapon_bazaar.mgb`.
-Ours are the first of them over again as `MESSAGEBOX_BAZAAR_NV1` to `6`, with our words (`tools/adverts.py`) and pictures; 5 and 6, on
+Ours are the first of them over again as `MESSAGEBOX_BAZAAR_NV1` to `7`, with our words (`tools/adverts.py`) and pictures; 5 to 7, on
 modules and sights, are in `layer-modules/`. Each has a button of its own too, as the game's nine have: the button names the page it
 closes, and one that names another leaves the player in a box that cannot be closed. What the button says and does is not in the page but
 beside it, in `weapon_bazaar.mgb.desc`: a page that file does not name gets a Continue that closes the box and gives nothing back to the
@@ -70,7 +70,7 @@ wide picture that is the machete's instead, with the material of the pair's shop
 
 ## Ids
 
-Entity ids 81420 to 81426 are the pickups and 81427 and 81428 the modules on the gun, and 81429 to 81442 the goggles worn, harness and housing, 81443 the crate and 81444 to 81450 the pairs in it, 81451 and 81452 the thermal sights, 81453 to 81458 the thermal goggles' button or knob and the housing about it, 81459 to 81462 the button or knob of what is on the gun, 81463 to 81470 the tubes' knob and housing, 81471 to 81474 the brightness's on the goggles with thermal, and 81477 to 81482 its keys on the gun, 81483 the Renegade-320's second, and 81484 and 81485 its and the X200xp's button for the mode before. A mod that uses the same ones clashes.
+Entity ids 81420 to 81426 are the pickups and 81427 and 81428 the modules on the gun, and 81429 to 81442 the goggles worn, harness and housing, 81443 the crate and 81444 to 81450 the pairs in it, 81451 and 81452 the thermal sights, 81453 to 81458 the thermal goggles' button or knob and the housing about it, 81459 to 81462 the button or knob of what is on the gun, 81463 to 81470 the tubes' knob and housing, 81471 to 81474 the brightness's on the goggles with thermal, and 81477 to 81482 its keys on the gun, 81483 the Renegade-320's second, 81484 and 81485 its and the X200xp's button for the mode before, and 81486 to 81489 the night vision sights and their knobs. A mod that uses the same ones clashes.
 
 ## The layer
 

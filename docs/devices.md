@@ -170,6 +170,23 @@ The sights that go in a red dot's place: [scope.md](scope.md).
 - Both are 90 mm long here, shorter than in life, to stand where the red dot did, clear of the hands.
 - No thermal sight without magnification is known from the Warsaw Pact's own time. The Shakhin, the usual Russian answer, [magnifies 3.1x](https://gunrf.ru/rg_pricel_shakhin_eng.html) and came after 2008.
 - The display is small, round and lit, in black, pixel edges just visible on the 160 (e).
+- What the AN/PAS-23 lays over its picture is [an open cross of short strokes](https://www.manualsdir.com/manuals/402177/eotech-mtm-mini-thermal-monocular.html), with a dot in it only while its laser is on.
+  The Katran-2's chevrons are ours: nothing found shows its display.
+
+And the night vision ones:
+
+| | AN/PVS-17B | 1PN93-1 "Malysh" |
+|---|---|---|
+| In use by 2008 | [from 2001, bought again in 2007](https://americanspecialops.com/equipment/pvs-17) | [the family from 1995](https://gunrf.ru/rg_pricel_magnus_eng.html), so Russian and not the Pact's |
+| Power, here 1x | [2.25x](https://en.wikipedia.org/wiki/AN/PVS-17) | [4x](https://gunrf.ru/rg_pricel_magnus_eng.html) |
+| Tube | [Gen 3](https://en.wikipedia.org/wiki/AN/PVS-17) | [Gen 2+ or 3](https://gunrf.ru/rg_pricel_magnus_eng.html) |
+| Size, weight | [260 x 71 x 121 mm, 0.92 kg](https://namu.moe/w/AN/PVS-17) | [207 x 79 x 176 mm, 1.0 kg](https://gunrf.ru/rg_pricel_magnus_eng.html) |
+| Mark | [a red dot of about 2 MOA, as bright as one likes](https://www.junpin360.com/html/2013-07-08/2110.html) | [red: four chevrons for 400 to 1000 m, ticks beside them](https://npzoptics.com/files/1PN93-1.pdf) |
+| Goes on | [a rail](https://en.wikipedia.org/wiki/AN/PVS-17) | [the side rail of a Kalashnikov](https://roe.ru/eng/catalog/land-forces/strelkovoe-oruzhie/sights/1pn93-1-ak) |
+| Price | [about $7,000 in 2007](https://www.strategypage.com/htmw/htweap/articles/20070722.aspx) | [45,000 roubles](https://opticstrade.com/pricely_nochnogo_videniya/pricel_nochnogo_videniya_pn_6k_1pn93) and more, used |
+
+- Both are 116 mm long here, to stand where the red dot did. Those of the Soviet army itself, the 1PN34, 1PN51 and 1PN58, are [around 2 kg](https://gunrf.ru/rg_pricel_magnus_eng.html) and up to half a metre long.
+- The 1PN93-1's marks are twice as far apart as in life, for the smaller screen, and without their numbers.
 
 ## What gives the wearer away
 
@@ -230,5 +247,7 @@ Weapon Customization asks 12-40 for scope mounts, 20-35 for holographic sights, 
 | Thermal scope module | `thermal scope module` | 55 | 2 |
 | AN/PAS-23 thermal sight | `nato thermal sight` | 50 | 2 |
 | Katran-2 thermal sight | `soviet thermal sight` | 30 | 1 |
+| AN/PVS-17B night vision sight | `nato night sight` | 40 | 1 |
+| 1PN93-1 night vision sight | `soviet night sight` | 20 | 1 |
 
-All eleven cost 460. The PSQ-20 is dear on purpose: [first issued in April 2008, at $10,000 to $18,000](https://en.wikipedia.org/wiki/AN/PSQ-20).
+All thirteen cost 520. The PSQ-20 is dear on purpose: [first issued in April 2008, at $10,000 to $18,000](https://en.wikipedia.org/wiki/AN/PSQ-20).
