@@ -148,7 +148,7 @@ namespace {
     alignas(16) uint8_t g_wrapper[0x40], g_manager[0x40], g_weather[0x500];
     alignas(16) uint8_t g_provider[0x90], g_other[0x10];
     constexpr UINT kWidth = 1280, kHeight = 720;
-    constexpr uint32_t kTransform = 0x1234;
+    constexpr uint32_t kTransform = 0x1234, kEmitter = 0x4321;
 
     int g_engineDraws = 0;
     // The thermal sight on the gun, and the screen its model was found to have. It looks at the living man's face.
@@ -216,39 +216,48 @@ namespace {
     void __fastcall FakeActivate(uint8_t*) {}
     void __fastcall FakeLock(uint8_t*) {}
     void __fastcall FakeSmoke(uint8_t* effects, void*, int32_t which) { Field<int32_t>(effects, 0x118) = which; }
-    // Two textures in memory, of a waterfall and of smoke, and the chain to the first from its path.
-    IDirect3DTexture9 *g_fall, *g_smokeCloud;
-    uint8_t g_resource[0x30], g_engineTexture[0x10], g_deviceTexture[0x20];
-    // An engine's smoke, a fall's spray and a wound's blood, each system with two emitters of which the second draws, and from their numbers what they
-    // give a draw in the engine's second pass.
+    // An engine's smoke, a fall's spray, a wound's blood, dust and fire, each system with two emitters of which the second draws, and from their
+    // numbers what they give a draw in the engine's second pass.
     constexpr uint32_t kPass = 1;
     struct System {
         alignas(4) uint8_t resource[0x40], parameters[0x10], emitters[2 * 0x1C], emitter[8], materials[0x10], material[0x40];
-        uint32_t numbers[2];
+        uint32_t numbers[2][2]; // each with whose turn it is
+        const uint8_t*& Material() { return Field<const uint8_t*>(materials, 4 + 4 * kPass); }
     };
-    System g_systems[3];
+    System g_systems[5];
+    System &g_engineSmoke = g_systems[0], &g_fallSpray = g_systems[1], &g_woundBlood = g_systems[2], &g_roadDust = g_systems[3], &g_woodFire = g_systems[4];
+    constexpr uint32_t kDustNumber = 4;
     const uint8_t* g_table[8];
-    const uint8_t* const* g_tableHeld = g_table;
+    const uint32_t g_turns[8] = {2, 2, 2, 2, 2, 2, 2, 2};
+    struct {
+        const uint8_t* const* emitters = g_table;
+        uint32_t count = 8, room = 8;
+        const uint32_t* turns = g_turns;
+    } g_tableHeld;
     void PutSystem(System& system, uint32_t number) {
-        system.numbers[0] = 0; // of one no longer there
-        system.numbers[1] = number;
+        // The first is no longer there: its number is the dust's now.
+        system.numbers[0][0] = kDustNumber;
+        system.numbers[0][1] = 1;
+        system.numbers[1][0] = number;
+        system.numbers[1][1] = 2;
         Field<void*>(system.resource, 0x38) = system.parameters;
         Field<void*>(system.parameters, 0) = system.emitters;
         Field<uint32_t>(system.parameters, 4) = 2;
-        Field<void*>(system.emitters, 0x08) = &system.numbers[0];
-        Field<void*>(system.emitters, 0x1C + 0x08) = &system.numbers[1];
+        Field<void*>(system.emitters, 0x08) = system.numbers[0];
+        Field<void*>(system.emitters, 0x1C + 0x08) = system.numbers[1];
         g_table[number] = system.emitter;
         Field<void*>(system.emitter, 0) = system.materials;
-        Field<void*>(system.materials, 4 + 4 * kPass) = system.material;
+        system.Material() = system.material;
+        Field<uint32_t>(system.material, 0x10) = kEmitter;
     }
-    const uint8_t* g_emitting = nullptr; // whose particles are drawn
+    System* g_emitting = nullptr; // whose particles are drawn
+    bool g_queued = true;         // or past the engine's queue, which tells the shader nothing
     uint8_t* __fastcall FakeLoaded(uint8_t* manager, void*, const uint32_t* path) {
         assert(manager == g_other);
-        return *path == FCSE::Crc32("graphics\\gfx\\waterfall\\gfx_waterfall_2_brown.xbt") ? g_resource
-               : *path == FCSE::Crc32("vehicles.motors.wrangler_smoke")                        ? g_systems[0].resource
-               : *path == FCSE::Crc32("environment.waterfall_gen.waterfall_crash_mid")         ? g_systems[1].resource
-               : *path == FCSE::Crc32("healing_effects.heal.large_blood")                      ? g_systems[2].resource
-                                                                                                : nullptr;
+        return *path == FCSE::Crc32("vehicles.motors.wrangler_smoke")                  ? g_engineSmoke.resource
+               : *path == FCSE::Crc32("environment.waterfall_gen.waterfall_crash_mid") ? g_fallSpray.resource
+               : *path == FCSE::Crc32("healing_effects.heal.large_blood")              ? g_woundBlood.resource
+                                                                                       : nullptr;
     }
     int g_freed = 0;
     void __fastcall FakeUnlist(uint8_t*) {}
@@ -555,8 +564,10 @@ namespace {
         for (int i = 0; i < 3; i++) {
             Field<float>(g_provider, 0x28 + 20 * i) = 1.0f;
         }
-        const uint8_t* providers[] = {g_other, g_emitting != nullptr ? g_emitting + 0x10 : g_other, g_provider};
-        reinterpret_cast<ParametersFn>(g_detours.at(0x41B130))(g_other, nullptr, providers, 3);
+        const uint8_t* providers[] = {g_other, g_emitting != nullptr ? g_emitting->Material() + 0x10 : g_other, g_provider};
+        if (g_queued) {
+            reinterpret_cast<ParametersFn>(g_detours.at(0x41B130))(g_other, nullptr, providers, 3);
+        }
         const Vec half = {(most.x - least.x) / 2, (most.y - least.y) / 2, (most.z - least.z) / 2};
         const Vec middle = {least.x + half.x, least.y + half.y, least.z + half.z};
         const float world[3][4] = {{half.x, 0, 0, place.x + middle.x}, {0, half.y, 0, place.y + middle.y}, {0, 0, half.z, place.z + middle.z}};
@@ -696,6 +707,8 @@ namespace {
         EndPass();
         Begin(reflection, 0.999f, 1.0f, false);
         EndPass();
+        // Each has got the memory of the other by now.
+        std::swap(g_engineSmoke.Material(), g_roadDust.Material());
         for (const View* view : {&scope, &main}) {
             if (view == &main) {
                 // The first person, squeezed against the eye: a gun, and the hand that holds it.
@@ -741,25 +754,25 @@ namespace {
             g_device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
             Box(83, FromEye(0, 0, 0), {-9.0f, 10.0f, -1.2f}, {-3.0f, 30.0f, -1.199f}, {0.1f, 0.2f, 0.3f, 0.6f}, g_flat);
             // A waterfall as bright as day before the sky, and the hem of it over a man; and dust, there and over his neighbour.
-            g_device->SetTexture(3, g_fall);
+            g_emitting = &g_fallSpray;
             Box(57, FromEye(3.0f, 12.0f, 4.0f), {-0.5f, 0.0f, -0.6f}, {0.5f, 0.001f, 0.6f}, {0.9f, 0.9f, 0.9f, 0.9f}, g_flat);
             Box(57, FromEye(3.0f, 11.9f, 4.0f), {-0.5f, 0.0f, 0.0f}, {0.5f, 0.001f, 0.6f}, {0.9f, 0.9f, 0.9f, 0.9f}, g_flat);
             Box(57, Beside(g_wading, 0.0f, -1.0f, 1.0f), {-0.5f, 0.0f, 0.0f}, {0.5f, 0.001f, 0.2f}, {0.9f, 0.9f, 0.9f, 0.3f}, g_flat); // both its faces: half in all
-            g_device->SetTexture(3, g_smokeCloud);
+            g_emitting = &g_roadDust;
             Box(57, FromEye(4.6f, 12.0f, 4.0f), {-0.5f, 0.0f, -0.6f}, {0.5f, 0.001f, 0.6f}, {0.9f, 0.9f, 0.9f, 0.9f}, g_flat);
             Box(57, Beside(g_alive, 0.0f, -1.0f, 1.0f), {-0.5f, 0.0f, 0.0f}, {0.5f, 0.001f, 0.8f}, {0.9f, 0.9f, 0.9f, 0.9f}, g_flat);
             // Of the same texture an engine's smoke, before the sky and the ground, and then a fall's spray; and smoke again on both.
-            for (const auto& [system, x] : {std::pair{&g_systems[0], -3.2f}, {&g_systems[1], -4.4f}, {&g_systems[0], -4.7f}}) {
-                g_emitting = system->material;
+            for (const auto& [system, x] : {std::pair{&g_engineSmoke, -3.2f}, {&g_fallSpray, -4.4f}, {&g_engineSmoke, -4.7f}}) {
+                g_emitting = system;
                 Box(57, FromEye(x, 12.0f, 4.0f), {-0.5f, 0.0f, -0.6f}, {0.5f, 0.001f, 0.6f}, {0.1f, 0.1f, 0.1f, 0.5f}, g_flat);
             }
             Box(57, FromEye(2.6f, 5.0f, -1.3f), {-0.3f, 0.0f, -0.2f}, {0.3f, 0.001f, 0.2f}, {0.1f, 0.1f, 0.1f, 0.9f}, g_flat);
             // Blood out of his chest, before the ground too; and a syringe before him, see-through and so drawn as late, and a pane that is no such thing.
-            g_emitting = g_systems[2].material;
+            g_emitting = &g_woundBlood;
             Box(57, Beside(g_alive, 0.42f, -0.5f, 0.95f), {-0.12f, 0.0f, -0.05f}, {0.12f, 0.001f, 0.05f}, {0.3f, 0.0f, 0.0f, 0.9f}, g_flat);
             Box(1, Beside(g_alive, -0.1f, -0.5f, 0.95f), {-0.04f, 0.0f, -0.04f}, {0.04f, 0.001f, 0.04f}, {0.9f, 0.9f, 0.9f, 0.5f}, g_flat, 756);
             Box(1, Beside(g_alive, 0.1f, -0.5f, 0.95f), {-0.04f, 0.0f, -0.04f}, {0.04f, 0.001f, 0.04f}, {0.9f, 0.9f, 0.9f, 0.5f}, g_flat);
-            g_emitting = g_systems[0].material;
+            g_emitting = &g_engineSmoke;
             // With the smoke's shader and all, what the game never shows: without colour, not as puffs are drawn, or into another picture.
             const auto unseen = [](float x, uint32_t triangles) {
                 Box(57, FromEye(x, 12.0f, 4.0f), {-0.2f, 0.0f, -0.6f}, {0.2f, 0.001f, 0.6f}, {0.1f, 0.1f, 0.1f, 0.5f}, g_flat, triangles);
@@ -781,13 +794,19 @@ namespace {
             }
             g_device->SetRenderTarget(0, view->colour);
             g_device->SetViewport(&viewport);
-            g_emitting = nullptr;
-            g_device->SetTexture(3, nullptr);
+            g_emitting = &g_woodFire;
             g_device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
             g_device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
             // A flame behind the wall's edge, and one that only bends the light.
             Box(57 | Bit(32), FromEye(kFlameX, 8.5f, -0.6f), {-0.5f, 0.0f, -0.6f}, {0.5f, 0.001f, 0.6f}, {2.0f, 0.9f, 0.2f, 1}, g_flame);
             Box(57 | Bit(32) | Bit(40), FromEye(-2.0f, 20.0f, 3.0f), {-1, 0, -1}, {1, 0.001f, 1}, {2.0f, 0.9f, 0.2f, 1}, g_flame);
+            // As blended as that a box past the queue, with the flame's shader still in place; and the sun on a splash.
+            g_queued = false;
+            Box(57 | Bit(32), FromEye(1.0f, 12.0f, 4.0f), {-0.2f, 0.0f, -0.6f}, {0.2f, 0.001f, 0.6f}, {0.3f, 0.3f, 0.3f, 1}, g_flat);
+            g_queued = true;
+            g_emitting = &g_fallSpray;
+            Box(57 | Bit(32), FromEye(1.6f, 12.0f, 4.0f), {-0.2f, 0.0f, -0.6f}, {0.2f, 0.001f, 0.6f}, {0.3f, 0.3f, 0.3f, 1}, g_flat);
+            g_emitting = nullptr;
             EndPass();
             if (view == &main) {
                 // The watch's dial and strap, which are blended, so that they come with the colour: from nearer the eye as well.
@@ -805,13 +824,14 @@ namespace {
                 const auto puff = [](uint64_t permutation, const Vec& at, IDirect3DPixelShader9* pixel) {
                     Box(permutation, at, {-0.004f, 0.0f, -0.004f}, {0.004f, 0.0001f, 0.004f}, {2.0f, 0.9f, 0.2f, 0.9f}, pixel);
                 };
-                g_emitting = g_systems[2].material;
+                g_emitting = &g_woundBlood;
                 puff(57, OnGun(0.01f, 0.28f), g_flat);
-                g_emitting = nullptr;
+                g_emitting = &g_woodFire;
                 g_device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
                 g_device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
                 puff(57 | Bit(32), OnGun(-0.01f, 0.28f), g_flame);
                 puff(57 | Bit(32), OnGun(0.0f, 1.5f), g_flame);
+                g_emitting = nullptr;
                 g_device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
                 g_device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
                 // A dot that hangs in a sight's glass.
@@ -834,9 +854,11 @@ namespace {
                 g_device->SetRenderState(D3DRS_STENCILPASS, D3DSTENCILOP_KEEP);
                 g_device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
                 g_device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+                g_emitting = &g_woodFire;
                 Box(57 | Bit(32), Beside(g_alive, 0.27f, -0.5f, 1.75f - g_raised), {-0.07f, 0.0f, -0.07f}, {0.07f, 0.001f, 0.07f}, {2.0f, 0.9f, 0.2f, 1}, g_flame);
                 g_device->SetRenderState(D3DRS_STENCILENABLE, FALSE);
                 Box(57 | Bit(32), Beside(g_alive, -0.27f, -0.5f, 1.75f - g_raised), {-0.07f, 0.0f, -0.07f}, {0.07f, 0.001f, 0.07f}, {2.0f, 0.9f, 0.2f, 1}, g_flame);
+                g_emitting = nullptr;
                 EndPass();
             }
         }
@@ -1046,6 +1068,8 @@ namespace {
         Expect("where it is twice as thick", picture.At(FromEye(3.0f, 12.0f, 4.3f)), 0.24f, 0.35f);
         Expect("dust before the sky", picture.At(FromEye(4.6f, 12.0f, 4.0f)), 0.0f, 0.12f);
         // Its boxes have two faces, each of which lets half through.
+        Expect("a box the engine draws past its queue", picture.At(FromEye(1.0f, 12.0f, 4.0f)), 0.0f, 0.12f);
+        Expect("a splash that shines", picture.At(FromEye(1.6f, 12.0f, 4.0f)), 0.0f, 0.12f);
         Expect("smoke before the sky", picture.At(FromEye(-3.2f, 12.0f, 4.0f)), 0.33f, 0.45f);
         Expect("a box without colour", picture.At(FromEye(-1.8f, 12.0f, 4.0f)), 0.0f, 0.12f);
         Expect("a box not drawn as puffs are", picture.At(FromEye(-1.2f, 12.0f, 4.0f)), 0.0f, 0.12f);
@@ -1287,10 +1311,13 @@ int main(int argc, char** argv) {
     *At<void**>(0x1609834) = g_manager;
     *At<uint32_t*>(0x16080B4) = kTransform;
     *At<void**>(0xFE4174) = g_weather;
-    PutSystem(g_systems[0], 3);
-    PutSystem(g_systems[1], 5);
-    PutSystem(g_systems[2], 6);
+    PutSystem(g_engineSmoke, 3);
+    PutSystem(g_fallSpray, 5);
+    PutSystem(g_woundBlood, 6);
+    PutSystem(g_roadDust, kDustNumber);
+    PutSystem(g_woodFire, 7);
     *At<const void**>(0xF974F8 + 0x0C) = &g_tableHeld;
+    *At<uint32_t*>(0x1608104) = kEmitter;
     *At<uint32_t*>(0x16090EC) = kPass;
     Field<float>(g_weather, 0x260) = 13.0f * 3600.0f;
 
@@ -1325,12 +1352,6 @@ int main(int argc, char** argv) {
     assert(d3d != nullptr && SUCCEEDED(d3d->CreateDevice(0, D3DDEVTYPE_HAL, window, D3DCREATE_HARDWARE_VERTEXPROCESSING, &present, &g_device)));
     Field<void*>(g_wrapper, 0x38) = g_device;
     MakeObjects();
-    for (IDirect3DTexture9** texture : {&g_fall, &g_smokeCloud}) {
-        assert(SUCCEEDED(g_device->CreateTexture(4, 4, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, texture, nullptr)));
-    }
-    Field<void*>(g_resource, 0x28) = g_engineTexture;
-    Field<void*>(g_engineTexture, 0x0C) = g_deviceTexture;
-    Field<void*>(g_deviceTexture, 0x18) = g_fall;
 
     // One dies of two hits, a while before the thermal goes on.
     Heat::Want(false);

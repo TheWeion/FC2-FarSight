@@ -45,13 +45,16 @@ namespace {
         float warmth; // 1 alive, 0 as cold as the ground
         Spot trunk;   // which keeps its own longer, a share of what it had alive
     };
+    // A particle system's, as the engine keeps it: by a number, which another has once it is gone, and by which of those it is.
+    struct Emitter {
+        uint32_t number, turn;
+    };
     struct World {
         Weather weather;
         Levels levels;
         std::vector<Body> dead;
         std::vector<Spot> spots;
-        std::array<const void*, 6> falls = {}; // the textures of falling water, compared, never used
-        std::vector<uint32_t> smokes, sprays, bloods; // by their emitters' numbers
+        std::vector<Emitter> smokes, waters, bloods;
     };
     std::mutex g_mutex; // over g_world alone
     World g_world;
@@ -165,19 +168,12 @@ namespace {
     // Whether its engine runs, smokes or burns.
     bool Vehicle::Hot() const { return running || (effects != nullptr && entity.Get() != nullptr && Field<int32_t>(effects, kEffectsSmoke) >= 0); }
 
-    // The resources in memory, by their path's CRC-32: null for one that is not. In a texture's, the engine's texture, in that
-    // the device's, in that Direct3D's.
+    // The resources in memory, by their path's CRC-32: null for one that is not.
     using LoadedFn = uint8_t*(__fastcall*)(uint8_t* manager, void* unused, const uint32_t* path);
     FCSE::Relocation<uint8_t**> g_resources{FCSE::Uplay(0x01606294)};
     FCSE::Relocation<LoadedFn> g_loaded{FCSE::Uplay(0x00298DB0)};
-    constexpr ptrdiff_t kTextureChain[] = {0x28, 0x0C, 0x18};
-    // Particles of these are falls, foam and wakes.
-    constexpr uint32_t kFalls[] = {
-        FCSE::Crc32("graphics\\gfx\\waterfall\\gfx_waterfall_1_brown.xbt"), FCSE::Crc32("graphics\\gfx\\waterfall\\gfx_waterfall_2_brown.xbt"),
-        FCSE::Crc32("graphics\\gfx\\waterfall\\gfx_waterfall_3_brown.xbt"), FCSE::Crc32("graphics\\gfx\\water\\gfx_waterfall_3.xbt"),
-        FCSE::Crc32("graphics\\gfx\\water\\gfx_water_foam.xbt"), FCSE::Crc32("graphics\\gfx\\water\\gfx_xwaterpipeline_solid.xbt")};
 
-    // Smoke shares its textures with dust and with the spray under a fall, so both go by the system they are of: what a vehicle gives
+    // Smoke shares its textures with dust and with the spray under a fall, so each goes by the system it is of: what a vehicle gives
     // off, what burns or has just gone off, and what a rocket leaves behind it. Not the puff of one's own gun, which would blind him.
     template <size_t Count>
     consteval std::array<uint32_t, Count> Named(const char* const (&names)[Count]) {
@@ -214,8 +210,17 @@ namespace {
         "weapons.weapons.rpg_rocket_eject_loop", "weapons.weapons.rpg_rocket_impact", "weapons.weapons.mortar_shell_impact",
         "weapons.weapons.flare_gun_loop", "weapons.malfunction.mounted_overheat_low", "weapons.malfunction.mounted_overheat_medium",
         "weapons.malfunction.mounted_overheat_high"});
-    constexpr auto kSprays = Named({"environment.waterfall_gen.waterfall_crash_thin", "environment.waterfall_gen.waterfall_crash_mid",
-                                    "environment.waterfall_gen.waterfall_crash_large"});
+    // Falls and their spray, foam, wakes and splashes.
+    constexpr auto kWaters = Named({
+        "environment.waterfall_gen.waterfall_thin", "environment.waterfall_gen.waterfall_mid", "environment.waterfall_gen.waterfall_large",
+        "environment.waterfall_gen.waterfall_crash_thin", "environment.waterfall_gen.waterfall_crash_mid",
+        "environment.waterfall_gen.waterfall_crash_large", "environment.river.little_remous", "environment.river.medium_remous",
+        "environment.river.big_remous", "environment.river.border_wave", "environment.weather.rain_splash",
+        "environment.water_effects.object_water_hit", "vehicles.land.water_smash", "vehicles.wheel_track.wheel_mud_b",
+        "vehicles.wheel_track.wheel_water_b", "vehicles.boats.surface_watertrail_side", "vehicles.boats.surface_watertrail_rear",
+        "vehicles.boats.side_watersmash", "bullet_impact.bullet_impact.b_imp_water", "grenade_impact.grenade_impact.gre_imp_water",
+        "misc_animation.swim.out_hand_mvt", "misc_animation.swim.out_hand_stand", "misc_animation.swim.out_chest_mvt",
+        "misc_animation.swim.out_diving", "misc_animation.swim.in_diving", "destructibility.objects.waterpump_explo_loop"});
     // Out of a wound, as the player tends his own or a round or a blade makes one.
     constexpr auto kBloods = Named({"healing_effects.heal.large_blood", "healing_effects.heal.medium_blood", "healing_effects.heal.blood_ribs",
                                     "misc_animation.scripted_event.large_blood_jack_greet", "bullet_impact.bullet_impact.b_imp_flesh",
@@ -224,24 +229,23 @@ namespace {
     // the engine keeps it by.
     constexpr ptrdiff_t kSystemParameters = 0x38;
     constexpr ptrdiff_t kEmitterSize = 0x1C, kEmitterNumber = 0x08;
-    constexpr uint32_t kMostEmitters = 32, kMostNumbers = 0x10000;
+    constexpr uint32_t kMostEmitters = 32;
 
     template <size_t Count>
-    std::vector<uint32_t> EmittersOf(uint8_t* resources, const std::array<uint32_t, Count>& systems) {
-        std::vector<uint32_t> numbers;
+    std::vector<Emitter> EmittersOf(uint8_t* resources, const std::array<uint32_t, Count>& systems) {
+        std::vector<Emitter> found;
         for (const uint32_t& system : systems) {
             const uint8_t* resource = g_loaded(resources, nullptr, &system);
             const uint8_t* parameters = resource != nullptr ? Field<const uint8_t*>(resource, kSystemParameters) : nullptr;
             const uint8_t* emitters = parameters != nullptr ? Field<const uint8_t*>(parameters, 0) : nullptr;
             const uint32_t count = emitters != nullptr ? (std::min)(Field<uint32_t>(parameters, 4), kMostEmitters) : 0;
             for (uint32_t i = 0; i < count; i++) {
-                const uint32_t* number = Field<const uint32_t*>(emitters + i * kEmitterSize, kEmitterNumber);
-                if (number != nullptr && *number < kMostNumbers) {
-                    numbers.push_back(*number);
+                if (const auto* emitter = Field<const Emitter*>(emitters + i * kEmitterSize, kEmitterNumber); emitter != nullptr) {
+                    found.push_back(*emitter);
                 }
             }
         }
-        return numbers;
+        return found;
     }
 
     // The damage a soldier's and an animal's counters component takes, and the health left, a float in a counter.
@@ -749,15 +753,18 @@ namespace {
     Vec g_place = {};
     const uint8_t* g_transform = nullptr; // that provider, for as long as the draw lasts
 
-    // All of them, as a particle is told by the one that is its emitter's.
+    // All of them, as a particle is told by the one that is its emitter's, which is of this type.
     const uint8_t* g_providers[8] = {};
     uint32_t g_providerCount = 0;
-    // The emitters by their numbers, in a table that hangs from this; each begins with its materials, one for each of the engine's
-    // passes, of which it says here which it is at; and in a material what it gives a draw.
+    FCSE::Relocation<const uint32_t*> g_emitterType{FCSE::Uplay(0x01608104)};
+    // The emitters by their numbers, and whose turn each number is, in tables that hang from this; each begins with its materials, one
+    // for each of the engine's passes, of which it says here which it is at; and in a material what it gives a draw.
     FCSE::Relocation<uint8_t*> g_emitters{FCSE::Uplay(0x00F974F8)};
     FCSE::Relocation<uint32_t*> g_pass{FCSE::Uplay(0x016090EC)};
-    constexpr ptrdiff_t kEmitterTable = 0x0C, kMaterials = 0x04, kMaterialProvider = 0x10;
-    std::vector<const uint8_t*> g_smokes, g_sprays, g_bloods; // that, of this frame's
+    constexpr ptrdiff_t kEmitterTable = 0x0C, kNumbers = 0x04, kTurns = 0x0C, kMaterials = 0x04, kMaterialProvider = 0x10;
+    std::vector<const uint8_t*> g_smokes, g_waters, g_bloods; // that, of this frame's
+    // Whether they are an earlier frame's. Between two frames emitters come and go, and one has the memory of another.
+    bool g_emittersOld = true;
 
     // Registers every vertex shader has: the view and projection from the camera, by rows, the projection by itself, and the camera's
     // place in two parts.
@@ -848,6 +855,13 @@ namespace {
         return depth == nullptr ? nullptr : depth == g_main.depth ? &g_main : depth == g_around.depth ? &g_around : nullptr;
     }
 
+    // Whether this very draw is an emitter's. The engine tells each draw of its queue once what it is made of, and what it draws past
+    // that queue nothing: then the shader and all are still the last puff's.
+    bool IsPuff() {
+        return g_emitterType && std::any_of(g_providers, g_providers + g_providerCount,
+                                            [](const uint8_t* provider) { return Field<uint32_t>(provider, 0) == *g_emitterType; });
+    }
+
     // Whether the game shows what it draws. Flat sheets as big as a hill, which its own picture never has, covered the sky here: it also
     // draws only to learn what is in sight, or into pictures of its own. A puff is always drawn by index, in colour, into the scene.
     bool Shows(IDirect3DDevice9* device, const Canvas& canvas, bool indexed) {
@@ -856,13 +870,14 @@ namespace {
         D3DVIEWPORT9 viewport = {};
         device->GetRenderTarget(0, target.Out());
         device->GetViewport(&viewport);
-        const char* why = !indexed                                                  ? "it is not drawn as puffs are"
+        const char* why = !IsPuff()                                                 ? "no emitter gave it"
+                          : !indexed                                                ? "it is not drawn as puffs are"
                           : viewport.MinZ >= kSkyNearest                            ? "it is as far as the sky"
                           : (State(device, D3DRS_COLORWRITEENABLE) & 7) == 0        ? "it has no colour"
                           : target == nullptr || FAILED(target->GetDesc(&shape)) || shape.Width != canvas.shape.Width ||
                                   shape.Height != canvas.shape.Height || shape.Format != canvas.shape.Format ? "it goes into another picture"
                                                                                                              : nullptr;
-        static const char* said[4] = {};
+        static const char* said[5] = {};
         if (const auto free = std::find_if(std::begin(said), std::end(said), [&](const char* one) { return one == why || one == nullptr; });
             why != nullptr && free != std::end(said) && *free == nullptr) {
             *free = why;
@@ -871,23 +886,15 @@ namespace {
         return why == nullptr;
     }
 
-    bool IsFall(IDirect3DDevice9* device) {
-        for (DWORD i = 0; i < 8; i++) {
-            Ref<IDirect3DBaseTexture9> texture;
-            device->GetTexture(i, texture.Out());
-            if (texture != nullptr && std::find(g_seen.falls.begin(), g_seen.falls.end(), texture) != g_seen.falls.end()) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    std::vector<const uint8_t*> ProvidersOf(const std::vector<uint32_t>& numbers) {
+    std::vector<const uint8_t*> ProvidersOf(const std::vector<Emitter>& emitters) {
         std::vector<const uint8_t*> providers;
         const uint8_t* held = g_emitters && g_pass ? Field<const uint8_t*>(g_emitters.get(), kEmitterTable) : nullptr;
-        const auto* table = held != nullptr ? Field<const uint8_t* const*>(held, 0) : nullptr;
-        for (size_t i = 0; table != nullptr && *g_pass.get() < 8 && i < numbers.size(); i++) {
-            const uint8_t* emitter = table[numbers[i]];
+        for (size_t i = 0; held != nullptr && *g_pass.get() < 8 && i < emitters.size(); i++) {
+            const auto [number, turn] = emitters[i];
+            if (number >= Field<uint32_t>(held, kNumbers) || Field<const uint32_t*>(held, kTurns)[number] != turn) {
+                continue;
+            }
+            const uint8_t* emitter = Field<const uint8_t* const*>(held, 0)[number];
             const uint8_t* materials = emitter != nullptr ? Field<const uint8_t*>(emitter, 0) : nullptr;
             const uint8_t* material = materials != nullptr ? Field<const uint8_t*>(materials, kMaterials + 4 * static_cast<ptrdiff_t>(*g_pass.get())) : nullptr;
             if (material != nullptr) {
@@ -897,12 +904,20 @@ namespace {
         return providers;
     }
 
-    // Of a particle that covers what is behind it.
-    Cloud CloudOf(IDirect3DDevice9* device) {
+    // What a particle is. Dust is no warmer than the ground it is of, and left out; so is water that shines.
+    Cloud CloudOf(IDirect3DDevice9* device, bool adds) {
         const auto given = [](const std::vector<const uint8_t*>& ones) {
             return std::find_first_of(g_providers, g_providers + g_providerCount, ones.begin(), ones.end()) != g_providers + g_providerCount;
         };
-        return given(g_smokes) ? Cloud::Smoke : given(g_bloods) ? Cloud::Blood : given(g_sprays) || IsFall(device) ? Cloud::Water : Cloud::None;
+        const bool water = given(g_waters);
+        if (adds) {
+            return water ? Cloud::None : Cloud::Flame;
+        }
+        return State(device, D3DRS_DESTBLEND) != D3DBLEND_INVSRCALPHA ? Cloud::None
+               : water                                                ? Cloud::Water
+               : given(g_smokes)                                      ? Cloud::Smoke
+               : given(g_bloods)                                      ? Cloud::Blood
+                                                                      : Cloud::None;
     }
 
     void Render(IDirect3DDevice9* device, Canvas& canvas, IDirect3DSurface9* scene, bool whole);
@@ -1106,35 +1121,33 @@ namespace {
         if (shader == kParticle) {
             if ((g_main.depth != nullptr || g_around.depth != nullptr) && !g_ended && (permutation & kDistortion) == 0 &&
                 State(device, D3DRS_ALPHABLENDENABLE) != FALSE) {
-                // Dust is no warmer than the ground it is of, and left out.
-                const Cloud cloud = (permutation & kAdditive) != 0                           ? Cloud::Flame
-                                    : State(device, D3DRS_DESTBLEND) != D3DBLEND_INVSRCALPHA ? Cloud::None
-                                                                                             : CloudOf(device);
+                if (std::exchange(g_emittersOld, false)) {
+                    g_smokes = ProvidersOf(g_seen.smokes);
+                    g_waters = ProvidersOf(g_seen.waters);
+                    g_bloods = ProvidersOf(g_seen.bloods);
+                }
+                const Cloud cloud = CloudOf(device, (permutation & kAdditive) != 0);
                 Canvas* canvas = cloud != Cloud::None ? CanvasOf(WorldDepth(device)) : nullptr;
                 if (canvas != nullptr && Shows(device, *canvas, indexed) && g_glows++ < kMostGlows) {
                     AddParticle(device, *canvas, cloud, again);
                     // Should something still lie over the sky that is not there, this tells what.
-                    static uint64_t said[12] = {};
+                    static uint64_t said[24] = {};
                     const auto free = std::find_if(std::begin(said), std::end(said), [&](uint64_t one) { return one == permutation || one == 0; });
-                    if (cloud != Cloud::Flame && free != std::end(said) && *free == 0) {
+                    if (free != std::end(said) && *free == 0) {
                         *free = permutation;
                         FCSE::Logf("heat: %s by shader %08X%08X, %u triangles, blended %u to %u",
-                                   cloud == Cloud::Smoke ? "smoke" : cloud == Cloud::Blood ? "blood" : "falling water",
+                                   cloud == Cloud::Smoke ? "smoke" : cloud == Cloud::Blood ? "blood" : cloud == Cloud::Water ? "falling water" : "a flame",
                                    static_cast<unsigned>(permutation >> 32), static_cast<unsigned>(permutation), static_cast<unsigned>(count),
                                    static_cast<unsigned>(State(device, D3DRS_SRCBLEND)), static_cast<unsigned>(State(device, D3DRS_DESTBLEND)));
                     }
                 }
             }
+            g_providerCount = 0;
             return;
         }
         if (std::exchange(g_seenOld, false)) {
-            {
-                std::scoped_lock lock(g_mutex);
-                g_seen = g_world;
-            }
-            g_smokes = ProvidersOf(g_seen.smokes);
-            g_sprays = ProvidersOf(g_seen.sprays);
-            g_bloods = ProvidersOf(g_seen.bloods);
+            std::scoped_lock lock(g_mutex);
+            g_seen = g_world;
         }
         const bool onWatch = g_held && g_placed && (shader == kAaa || shader == kUnlit) && Distance(g_place, g_watch) < kWatchReach &&
                              State(device, D3DRS_ALPHABLENDENABLE) != FALSE;
@@ -1822,6 +1835,7 @@ namespace {
             canvas->covered = Cloud::None;
         }
         g_held = g_composed = false;
+        g_emittersOld = true;
         g_glows = 0;
     }
 
@@ -1882,16 +1896,9 @@ void NightVision::Heat::Want(bool on) {
             world.levels = LevelsAt(time / 3600.0f, world.weather);
         }
         uint8_t* resources = g_resources && g_loaded ? *g_resources.get() : nullptr;
-        for (size_t i = 0; i < std::size(kFalls); i++) {
-            const uint8_t* at = resources != nullptr ? g_loaded(resources, nullptr, &kFalls[i]) : nullptr;
-            for (const ptrdiff_t next : kTextureChain) {
-                at = at != nullptr ? Field<const uint8_t*>(at, next) : nullptr;
-            }
-            world.falls[i] = at;
-        }
         if (resources != nullptr) {
             world.smokes = EmittersOf(resources, kSmokes);
-            world.sprays = EmittersOf(resources, kSprays);
+            world.waters = EmittersOf(resources, kWaters);
             world.bloods = EmittersOf(resources, kBloods);
         }
         for (const Life& life : g_lives) {
