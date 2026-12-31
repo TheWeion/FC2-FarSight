@@ -2,8 +2,10 @@
 #include "../src/worn.cpp"
 
 #undef NDEBUG
+#include <windows.h>
 #include <cassert>
 #include <cstdio>
+#include <cstring>
 
 namespace {
     struct Slot {
@@ -27,6 +29,19 @@ namespace {
         return *std::find_if(std::begin(g_slots), std::end(g_slots), [&](const Slot& slot) { return slot.entity == entity; });
     }
     bool g_near = true;
+    // The player's camera, as his terminal has it; the engine's own functions stood in for by their addresses.
+    uint8_t g_terminal[0x10], g_implementation[0x100], g_proxy[0x10], g_camera[0x120];
+    uint8_t* __cdecl Terminal() { return g_terminal; }
+    uint8_t* __fastcall Camera(void* cameras, void*) { return cameras == g_implementation + 0xB8 ? g_camera : nullptr; }
+    void __fastcall Lock(void*) {}
+    uint8_t* __fastcall Component(void*, void*, const uint32_t*) { return nullptr; }
+    uintptr_t Resolve(FCSE_GameBuild, uint32_t at) {
+        return at == 0x831870   ? reinterpret_cast<uintptr_t>(&Terminal)
+               : at == 0x57C1B0 ? reinterpret_cast<uintptr_t>(&Camera)
+               : at == 0x4DD4F0 ? reinterpret_cast<uintptr_t>(&Lock)
+               : at == 0x4E2CC0 ? reinterpret_cast<uintptr_t>(&Component)
+                                : 0;
+    }
     void View(bool own) { Field<uint8_t>(g_data, Player::kEffectiveFlags) = own ? Player::kFirstPerson : 0; }
 }
 
@@ -54,7 +69,20 @@ uint8_t* Attachment::Show(uint8_t* parent, const char* archetype, uint32_t bone,
     return Entity();
 }
 
-int main() {
+int main(int, char** arguments) {
+    static FCSE_PluginAPI api = {};
+    api.apiVersion = FCSE_API_VERSION;
+    api.Log = [](const char*) {};
+    api.ResolveFrom = &Resolve;
+    api.FindPattern = [](const char*, uint32_t*) -> uintptr_t { return 0; };
+    assert(FCSE::Bind(&api));
+    Field<void*>(g_terminal, 4) = g_implementation;
+    Field<void*>(g_implementation, 8) = g_proxy;
+    Field<void*>(g_proxy, 0x0C) = g_playerEntity;
+    // The game's own camera hands on what the test's has, by its second base, 4 bytes in: fld [edi+104h], fstp [esi+28h].
+    const auto* game = reinterpret_cast<const uint8_t*>(LoadLibraryExA(arguments[1], nullptr, DONT_RESOLVE_DLL_REFERENCES));
+    const uint8_t handsOn[] = {0xD9, 0x87, static_cast<uint8_t>(kFieldOfView - 4), 0x01, 0, 0, 0xD9, 0x5E, 0x28};
+    assert(game != nullptr && kFieldOfView == 0x108 && std::memcmp(game + 0x694334, handsOn, sizeof(handsOn)) == 0);
     Field<void*>(g_pawn, Player::kData) = g_data;
     Field<void*>(g_data, Player::kGraphic) = g_graphic;
     Field<void*>(g_graphic, kModelList) = g_models;
@@ -169,7 +197,19 @@ int main() {
     update(Device::Fusion, 1.0f);
     assert(std::equal(std::begin(mount.place), std::end(mount.place), g_slots[3].place, [](float a, float b) { return std::fabs(a - b) < 0.001f; }) &&
            std::equal(std::begin(mount.ahead), std::end(mount.ahead), g_slots[3].ahead));
+    // At a mounted gun, with 92 degrees there and 100 on foot, on whatever screen.
     controls.part = kModes;
+    assert(Worn::Wide() == 0.0f);
+    g_near = false;
+    Field<float>(g_camera, 0x70) = 1.7453f;
+    Field<float>(g_camera, 0x108) = 1.6057f;
+    update(Device::Fusion, 1.0f);
+    assert(std::fabs(Worn::Wide() - 1.3495f) < 0.001f && g_slots[3].visible);
+    // Another camera has something else there.
+    Field<float>(g_camera, 0x108) = 40.0f;
+    update(Device::Fusion, 1.0f);
+    assert(Worn::Wide() == 0.0f);
+    g_near = true;
     controls.across = controls.press = 0.0f;
     update(Device::Gen3, 1.0f);
     // Off to the bag: made as his hand sets out, seen in it on the way and no longer in the bag, where they are changed.

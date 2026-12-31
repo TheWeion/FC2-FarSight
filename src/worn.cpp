@@ -60,7 +60,7 @@ namespace {
     Attachment g_heldBand, g_heldOptic; // on their way between the bag and his head, as he sees them
     float g_working = 0.0f, g_wide = 0.0f;
     bool g_told = false;
-    constexpr ptrdiff_t kFieldOfView = 0x28; // the scene camera's
+    constexpr ptrdiff_t kFieldOfView = 0x108; // of the first person's camera, as it is now: a seat's, or zoomed; in radians
     bool g_warned = false;
 
     // The graphic component's models and how many, and through a model its geometry's path, as its CRC-32.
@@ -105,10 +105,12 @@ namespace {
     }
 
     // Beside his picture, and as close to the eye as the hand that works it.
-    // With the world his arms are drawn in its view, as the camera has it now, in radians, against the 75 degrees of the other.
+    // With the world his arms are drawn in its view, against the 75 degrees of the other. A wide screen widens both alike, and the scene
+    // camera's is that already, so it must not be taken: that put the housing at the screen's edge.
     float WideOf(uint8_t* player) {
-        const uint8_t* camera = Attachment::Near(player) ? nullptr : Player::SceneCamera();
-        const float wide = camera != nullptr ? std::tan(0.5f * Field<float>(camera, kFieldOfView)) / 0.7673f : 0.0f;
+        const uint8_t* camera = Attachment::Near(player) ? nullptr : Player::Camera();
+        const float angle = camera != nullptr ? Field<float>(camera, kFieldOfView) : 0.0f;
+        const float wide = angle > 0.2f && angle < 2.8f ? std::tan(0.5f * angle) / 0.7673f : 0.0f; // else another camera, which has none there
         if (wide > 0.0f && !std::exchange(g_told, true)) {
             FCSE::Logf("goggles: his arms are drawn with the world, %.2f times as wide as with a gun in hand", static_cast<double>(wide));
         }

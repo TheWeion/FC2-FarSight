@@ -40,13 +40,16 @@ inline uint8_t* Entity() {
     return proxy != nullptr ? Field<uint8_t*>(proxy, 0x0C) : nullptr;
 }
 
-// The scene camera he looks through, or null outside a session: of the active one of the cameras his terminal's implementation has.
+// The camera he looks through, the active one of those his terminal's implementation has, and the scene camera of it; null outside a session.
 using CameraFn = uint8_t*(__fastcall*)(void* object, void* unused);
 inline FCSE::Relocation<CameraFn> g_activeCamera{FCSE::Uplay(0x0057C1B0)}, g_sceneCamera{FCSE::Uplay(0x00504CE0)};
 constexpr ptrdiff_t kCameras = 0xB8;
+inline uint8_t* Camera() {
+    uint8_t* implementation = Entity() != nullptr && g_activeCamera ? Field<uint8_t*>(g_terminal(), 4) : nullptr;
+    return implementation != nullptr ? g_activeCamera(implementation + kCameras, nullptr) : nullptr;
+}
 inline const uint8_t* SceneCamera() {
-    uint8_t* implementation = Entity() != nullptr && g_activeCamera && g_sceneCamera ? Field<uint8_t*>(g_terminal(), 4) : nullptr;
-    uint8_t* camera = implementation != nullptr ? g_activeCamera(implementation + kCameras, nullptr) : nullptr;
+    uint8_t* camera = g_sceneCamera ? Camera() : nullptr;
     return camera != nullptr ? g_sceneCamera(camera, nullptr) : nullptr;
 }
 
