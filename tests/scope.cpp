@@ -342,14 +342,17 @@ namespace {
     // The rifle's parts, a scope and its holographic sight, and whether each is drawn; and the same two as an M249's cover carries them.
     uint8_t g_parts[2][0x34];
     uint8_t* g_partList[2] = {g_parts[0], g_parts[1]};
-    bool g_shown[2] = {true, true}, g_carried[2] = {true, true};
+    bool g_shown[2] = {true, true}, g_carried[2] = {};
     // And a sight's: itself and its three feet in each of its states.
     uint8_t g_sightParts[16][0x34];
     uint8_t* g_sightPartList[16];
     bool g_sightShown[16];
     bool __fastcall FakeShowPart(uint8_t* graphic, void*, uint32_t index, bool visible) {
         assert(index < (graphic == g_model.graphic ? 16u : 2u) && (graphic == g_rifle.graphic || graphic == g_model.graphic || graphic == g_theirs.graphic));
-        (graphic == g_rifle.graphic ? g_shown : graphic == g_theirs.graphic ? g_carried : g_sightShown)[index] = visible;
+        // Weapon Customization has this call, and draws its parts on nothing but the player's own gun, whoever asks.
+        const uint32_t name = Field<uint32_t>(Field<uint8_t**>(graphic, 0x30)[index], 0x04);
+        const bool theirs = name == FCSE::Crc32("HOLO_LOD0") || name == FCSE::Crc32("SCOPE_AR16_LOD0");
+        (graphic == g_rifle.graphic ? g_shown : graphic == g_theirs.graphic ? g_carried : g_sightShown)[index] = visible && (graphic == g_rifle.graphic || !theirs);
         return true;
     }
     float g_left = 1000.0f;
@@ -953,7 +956,7 @@ int main(int argc, char** argv) {
     assert(g_spawned == "NightVision.ScopeModuleThermal" && !Scope::NeedsHeat());
     std::puts("sights: ok");
 
-    // The M249's rail is on its cover, and so what is on that goes with it, Weapon Customization's own too while it is open.
+    // The M249's rail is on its cover, and so what is on that goes with it, Weapon Customization's own dot too while it is open and its scope ever.
     {
         const auto posed = [](int bone) { return reinterpret_cast<float*>(g_bones[bone]) + 0x50 / 4; };
         const float shut[16] = {0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0.163633f, 0.144239f, 1};
@@ -992,19 +995,17 @@ int main(int argc, char** argv) {
         g_shown[0] = true;
         Scope::Tick();
         assert(Near(mount.at[1] * 100, (ocular - 0.06f + 0.0925f) * 100) && g_changed == 2 && !g_shown[0]);
-        // Without a module it is where it was, on the gun while the cover is shut and on that while it is open.
+        // It is there without a module too, shut and open.
         const float fitted = g_rifle.values["NightVision.ScopeModule"];
         g_rifle.values["NightVision.ScopeModule"] = 0;
         Scope::Tick();
-        assert(mount.module == Module::None && Near(g_rifle.values["AimingOverhaul.ScopeOcularY"] * 100, ocular * 100) && g_changed == 3 && on(g_theirs, {0, 0, 0}));
-        assert(g_shown[0] && !seen(g_theirs));
+        assert(mount.module == Module::None && Near(g_rifle.values["AimingOverhaul.ScopeOcularY"] * 100, (ocular - 0.06f) * 100) && on(g_theirs, {0, -0.06f, 0}));
+        assert(!g_shown[0] && seen(g_theirs) && g_carried[0]);
         std::copy_n(open, 16, posed(1));
-        Scope::Tick();
-        assert(!g_shown[0] && seen(g_theirs) && g_carried[0] && !g_carried[1] && Near(mount.space[0], open[4]) && !Near(mount.space[14], 0));
-        std::copy_n(shut, 16, posed(1));
-        Scope::Tick();
-        assert(g_shown[0] && !seen(g_theirs) && g_changed == 3);
         g_rifle.values["NightVision.ScopeModule"] = fitted;
+        Scope::Tick();
+        assert(!g_shown[0] && seen(g_theirs) && g_carried[0] && !g_carried[1] && Near(mount.space[0], open[4]) && !Near(mount.space[14], 0) && g_changed == 2);
+        std::copy_n(shut, 16, posed(1));
         // Its holographic sight likewise, but not one that ours stands in for.
         g_rifle.values["AimingOverhaul.Holo"] = 1;
         g_rifle.values["NightVision.ThermalSight"] = 0;
@@ -1018,7 +1019,7 @@ int main(int argc, char** argv) {
         std::copy_n(shut, 16, posed(1));
         Scope::Tick();
         Scope::Tick();
-        assert(g_spawned == "NightVision.ScopeModuleThermal" && g_rifle.Count() == 2 && seen(g_theirs) && g_changed == 4);
+        assert(g_spawned == "NightVision.ScopeModuleThermal" && g_rifle.Count() == 2 && seen(g_theirs) && g_carried[0] && g_changed == 2);
     }
     std::puts("on a cover: ok");
 

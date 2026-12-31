@@ -162,13 +162,16 @@ namespace {
                    : Module::None;
     }
 
-    // The engine leaves alone what is as it is to be.
-    void ShowPart(uint8_t* entity, uint32_t name, bool visible) {
+    // The engine leaves alone what is as it is to be. Weapon Customization has this call too, and keeps its own parts off all but the
+    // player's gun by their names, which the engine does not ask for here: so a `copy` of them goes without one meanwhile.
+    void ShowPart(uint8_t* entity, uint32_t name, bool visible, bool copy = false) {
         uint8_t* graphic = Player::Component(entity, FCSE::Crc32("CGraphicComponent"));
         for (uint32_t i = 0; graphic != nullptr && i < Field<uint32_t>(graphic, kPartCount); i++) {
-            const uint8_t* part = Field<uint8_t**>(graphic, kParts)[i];
+            uint8_t* part = Field<uint8_t**>(graphic, kParts)[i];
             if (part != nullptr && Field<uint32_t>(part, kPartName) == name) {
+                Field<uint32_t>(part, kPartName) = copy ? 0 : name;
                 g_showPart(graphic, nullptr, i, visible);
+                Field<uint32_t>(part, kPartName) = name;
             }
         }
     }
@@ -228,24 +231,26 @@ namespace {
 
     // Weapon Customization has its optics fast to the gun, where the M249's cover would open through them and a module has no rail: while
     // that is open, or they are to be farther back, the cover has them. `part` is the one on the gun now, 0 where that is ours or none.
-    void CarryTheirs(uint8_t* gun, uint32_t part, float back = 0.0f) {
+    // Whether the cover can have them yet.
+    bool CarryTheirs(uint8_t* gun, uint32_t part, float back = 0.0f) {
         const bool cover = gun != nullptr && FootOf(gun).cover;
         uint8_t* carried = Scope::ShowTheirs(cover ? gun : nullptr, back);
         float shut[16], now[16];
         if (carried == nullptr || !Scope::SpaceOf(gun, false, shut) || !Scope::SpaceOf(gun, true, now)) {
-            return;
+            return false;
         }
         const bool there = part != 0 && (back > 0.0f || !std::equal(shut, shut + 16, now, [](float a, float b) { return std::fabs(a - b) < 1e-3f; }));
         if (part != 0) {
             ShowPart(gun, part, !there);
         }
         for (const uint32_t one : {Scope::kTheirDot, Scope::kTheirScope}) {
-            ShowPart(carried, one, one == part);
+            ShowPart(carried, one, one == part, true);
         }
         Attachment::DrawAs(gun, carried);
         if (!there) {
             Attachment::SetVisible(carried, false);
         }
+        return true;
     }
 
     void OnInspect(const char*, const void* data, size_t size, void*) {
@@ -412,11 +417,11 @@ void NightVision::Scope::Tick() {
         Sound::Play(Sound::Cue::Fit, kLike[static_cast<size_t>(module)]);
     }
     g_prompt = owned && g_open ? PromptFor(module) : nullptr;
-    const float room = scoped ? FootOf(gun).back : 0.0f, back = module != Module::None ? room : 0.0f;
-    if (room > 0.0f) {
-        SetBack(gun, back, ocular);
+    const float back = scoped ? FootOf(gun).back : 0.0f;
+    const bool carried = CarryTheirs(gun, scoped ? kTheirScope : 0, back);
+    if (back > 0.0f) {
+        SetBack(gun, carried ? back : 0.0f, ocular);
     }
-    CarryTheirs(gun, scoped ? kTheirScope : 0, back);
     if (owned) {
         Show(gun, module, ocular);
     } else {

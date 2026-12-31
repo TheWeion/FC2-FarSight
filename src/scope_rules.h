@@ -79,7 +79,7 @@ constexpr int WearOf(float left) { return left >= 0.75f ? 0 : left >= 0.5f ? 1 :
 // What a NATO sight or a module stands on, by its gun's archetype: 0 the rail it brings along, or the gun's own, which lies 1 lower or
 // 2 higher under the holographic sight's window; or, a module alone, 3 astride the wood or 4 round the gas tube. How far on from
 // there a sight goes, metres, as the M16's is nearer to the eye than any other's. Whether that rail is on the gun's cover, which opens as
-// it is loaded. And how far back the scope goes to leave a module room on the rail, four of its slots.
+// it is loaded. And how far back the scope is, to leave a module room on the rail, four of its slots.
 struct Foot {
     int kind;
     float on = 0.0f;
