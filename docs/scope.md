@@ -152,7 +152,7 @@ has the finished frame, gun and all.
 The game's reloads and inspections know nothing of what is on the gun, and took the left hand through it. While one of ours is on the gun in hand
 the arm is led round it (`KeepClear` in `src/arm_pose.h`): what is on the gun is two bars, the arm balls along its bones, and the hand moves and turns by no more
 than it takes, over the top or underneath. Tried out on every first-person clip of all ten guns, it went 24 mm in at worst before; now it is under 7 but for a few
-frames of the M249's reload as the hand pushes the cover shut by the sight (20), the M1903 as it breaks (20) and the G3's bolt (16). The SPAS-12's inspection still takes the sleeve of the upper arm 20 mm in, which is
+frames of the M249's reload as the hand pushes the cover shut by what is on it (25), the M1903 as it breaks (22) and the G3's bolt (16). The SPAS-12's inspection still takes the sleeve of the upper arm 20 mm in, which is
 not led.
 
 ## The model
@@ -171,16 +171,26 @@ It sits at the front of the scope, on the ocular's axis. How far ahead that is g
 Weapon Customization's models: 92.5 mm for the AR-16's scope on all four guns, 267.4 mm for the M1903's, 327.2 mm for
 the Dragunov's. The two models need their origin in the middle of the end that meets the scope, not on the ground.
 
-A module is as thick as the scope's own front end and clamped round that by a ring, and what else holds it goes by the gun, as with the sights: on the
-AR-16 its own rail (`LOW`), on the FAL and the G3 the rail that the scope stands on (`RAIL`), on the M249 a bracket on the scope's mount (`HIGH`). The Dragunov
-and the M1903 have nothing there, and the ring does it alone.
+A module is as thick as the scope's own front end and closed round that by a ring, and what carries it goes by the gun, as with the sights:
+
+| Gun | Part | What it is |
+|---|---|---|
+| AR-16 | `LOW` | a clamp on the gun's own rail |
+| M249 | `HIGH` | a clamp on the rail of its cover, where the scope makes room: see below |
+| FAL, G3 | `RAIL` | the same clamp on a piece of rail of its own, screwed to the gun where the one that the scope came with ends |
+| M1903 | `WOOD` | a saddle astride the wood, clear of the fingers round it |
+| Dragunov | `TUBE` | a saddle with two bands round the cover of the gas tube |
 
 ## On the M249
 
 Its rail is on the feed cover, the bone `CASING`, which a reload throws open by some 105 degrees. What stands on the rail goes with it: ours is bound to that
 bone, by `kToCover` in `src/scope_model.cpp`, where that lies while shut. Weapon Customization's own holographic sight and scope are parts of the gun's
 model, rigid on its body, and stayed in the air. So while the cover is open they are hidden there and `NightVision.CoverOptics`, the same file with only
-those two parts shown, is drawn on the cover instead; Weapon Customization's file and its own state are left as they are. Aiming Overhaul's iron sights need nothing.
+those two parts shown, is drawn on the cover instead; Weapon Customization's file and its own state are left as they are.
+
+Its scope stands at the very front of that rail, which left a module ahead of it in the air. So while one is fitted the scope is 60 mm farther back, four of the
+rail's slots (`Foot::back`): it is the copy on the cover that is seen, shut or open, and `AimingOverhaul.ScopeOcularY` says where, on which Aiming Overhaul puts
+the eye as far behind it as ever. `WeaponCustomization.ScopeOcularY` keeps the scope's own place, and without a module it is back there. Aiming Overhaul's iron sights need nothing.
 
 ## Tests
 
