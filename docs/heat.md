@@ -19,8 +19,9 @@ Only while a thermal picture is wanted:
    in a frame, which an explosion near by would pass.
    **Falling water**, **smoke** and **blood** are particles too, blended by their alpha. Drawn again they only take from the heat's alpha, as
    much as they cover. At the pass's end, or when one follows the other, the water's or blood's level is laid over by that, or the smoke's added.
-   Only what the game shows counts: drawn by index, in colour, nearer than the sky and into the scene. In 0.2.0-test9 flat sheets whose
-   sides were upright in the world lay over the sky, which the game's own picture did not have. What drew them is not known.
+   Only what the game shows counts: drawn by index, in colour, nearer than the sky and into the scene. And only what an emitter gave: the
+   engine sets a shader's parameters once for each draw of its queue, and one of them is of the type of a particle's material
+   (`0x01608104`). What it draws past that queue still has the last particle's shader in place, and lay over the sky as flat sheets.
 5. **Put together.** `Heat::Texture()` lays the first person's arms and gun over the world's heat, and fits a scope's lens to it.
 
 | Kind | Known by | Level, night to day |
@@ -28,7 +29,7 @@ Only while a thermal picture is wanted:
 | Sky | nothing in the depth buffer | 0.02 to 0.07 (0.14 overcast or in rain) |
 | Ground, buildings, cold objects | anything else | 0.22 to 0.44, warmest at 14:30 |
 | Plants | `aaaleaf`, `mesh_bigleaf`, `mesh_grass`, `realtreetrunk` | 0.25 to 0.34 |
-| Water, falls, foam, wakes and spray | `water`, `waterriver`; `particle` with one of six textures, or of a fall's system | 0.34 to 0.26 |
+| Water, falls, foam, wakes and spray | `water`, `waterriver`; `particle` of one of 26 systems | 0.34 to 0.26 |
 | Smoke of engines, fires, explosions and rockets | `particle` of one of 75 systems | up to 0.42 over what is behind it |
 | Blood out of a wound | `particle` of one of six systems | 1, as it comes from within the body |
 | Syrettes, syringes, pills and their bottle, a shard of glass | see-through `aaa`, by their triangles | 0.05 over the ground's |
@@ -56,10 +57,13 @@ smokes glows too: the game says which of an engine's smokes is on (`0x00105D60`,
 or not. Water does not let long waves through and shows its own warmth
 ([FLIR](https://www.flir.com/discover/professional-tools/how-does-emissivity-affect-thermal-imaging/)), so a fall is as cool as the river.
 
-Smoke, dust and spray share their textures in the game, so smoke and spray go by the particle system they are of. A system's resource
-is looked up by its name (`0x00298DB0`); its parameters, at `+0x38`, list its emitters, each with a number. The engine keeps those by their
-numbers in a table (`0x00F974F8`, `+0x0C`), where each has a material for every pass (`0x016090EC` says which is on), and that material's
-parameters, at `+0x10`, are among those `SetParameters` gets for a draw of one of its particles.
+Smoke, dust and spray share their textures in the game, and a draw leaves its textures behind for the next, so all go by the particle
+system they are of. A system's resource is looked up by its name (`0x00298DB0`); its parameters, at `+0x38`, list its emitters, each with a
+number and whose turn that number is, as one is given again once its emitter is gone. The engine keeps those by their
+numbers in a table (`0x00F974F8`, `+0x0C`; the turns at `+0x0C` in that), where each has a material for every pass (`0x016090EC` says which
+is on), and that material's parameters, at `+0x10`, are among those `SetParameters` gets for a draw of one of its particles. Emitters come
+and go between two frames, and a new one may have the memory of an old: so they are looked up at a frame's first particle. Looked up at the
+end of the frame before, a fall's foam was now and then taken for smoke, and flashed.
 
 The engine's glow goes by how far each point of the car's surface is from the engine, so the bonnet and grille glow and what is behind or
 under them does not. The `EngineSmoke` bone sits where the bonnet meets the cabin, so the middle is taken 40 cm further out and 15 cm
@@ -152,6 +156,10 @@ are and how far one sees. Without it only the game's own rain is known.
 
 Night vision amplifies the finished frame, so fog, dark clouds, rain and lightning are in it already.
 
+As the player blacks out, before a buddy's rescue and between its scenes, the game lays black over its finished picture: the post effect
+`blackscreenfx`, by its colour mask (`0x003DEBC0`). A thermal picture has none of that, so all that the plugin draws is darkened by as much
+(`MaskDetour` in `screen.cpp`; `screen: the first blackout` in the log). A mask with a texture is left alone: the tunnel of death and malaria's haze are not seen in thermal.
+
 ## With other mods
 
 The hooks are at function entries and stack with those of Sky Overhaul, Aiming Overhaul and BulletTime. The scene's size and
@@ -183,9 +191,9 @@ Each has a line in `bin\fcse.log`, written once:
 |---|---|
 | `ready for a WxH picture, format F, multisampling M` | the sky's pass was found and the surfaces fit the scene |
 | `a frame of N skin, N clothing, ...; N know their place, N in first person, ...` | the permutations and transforms read right. No line with skin while a man is in sight refutes the first, `0 know their place` the second |
-| `the first falling water is drawn` | its textures are found in memory, and in a particle's draw |
+| `the first falling water is drawn` | as smoke, below |
 | `the first smoke is drawn` | a system's emitters are found by its name, and in a particle's draw |
-| `smoke by shader S, N triangles, blended A to B` | what else is taken for smoke, blood or falling water, each kind of draw once |
+| `smoke by shader S, N triangles, blended A to B` | what is taken for smoke, blood, falling water or a flame, each kind of draw once |
 | `the first blood is drawn` | a wound's particles are found |
 | `the first see-through thing in the player's hand is drawn` / `in the world` | syrettes and the like are found by their triangles |
 | `the first flame or blood before the player's own hands is drawn on them` | the game draws some of it with the first person's projection |
