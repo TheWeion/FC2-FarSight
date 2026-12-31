@@ -1,8 +1,17 @@
+![Far Cry 2 Night Vision](media/header.png)
+
 # FC2 Night Vision
 
 An [FCSE](https://github.com/jbebe/farcry-sdk/tree/main/tools/FCSE) plugin for Far Cry 2 v1.03: night vision and thermal goggles to buy from the arms dealer, wear, drop and pick up, and modules and sights that put the same picture on a rifle. For single player.
 
+| | |
+|---|---|
+| ![Night vision, AN/PVS-7D](media/screenshots/1-night-vision-pvs7d.jpg) | ![Thermal, white hot](media/screenshots/3-thermal-white-hot.jpg) |
+| ![The goggles coming down](media/screenshots/2-goggles-coming-down.jpg) | ![The Katran-2 thermal sight, black hot](media/screenshots/4-thermal-sight-black-hot.jpg) |
+
 ## The goggles
+
+![All seven goggles](media/models/all.jpg)
 
 | Goggles | Diamonds | Sees | Seen by soldiers at night, from the front |
 |---|---|---|---|
@@ -17,7 +26,7 @@ An [FCSE](https://github.com/jbebe/farcry-sdk/tree/main/tools/FCSE) plugin for F
 The better ones go on sale later in the story. Where the figures come from is in [docs/devices.md](docs/devices.md).
 
 - **Night vision** (`screen.cpp`) is a tube, not a tint: it gathers light over time, blooms round lamps, drowns in noise when it is dark, and is seen through that model's eyepieces. Daylight washes it out, and so does your own flashlight, the older the tube the more.
-- **Thermal** (`heat.cpp`) draws the game's people, animals, engines, barrels and fires again by how warm they are, behind whatever hides them. The dead cool, and so do engines and barrels. A smoking engine glows and its smoke shows warm, as does that of fires and explosions, but dust does not; falling water is as cool as the river. Rain, fog and cloud, Sky Overhaul's too, cost it contrast and reach. See [docs/heat.md](docs/heat.md).
+- **Thermal** (`heat.cpp`) draws the game's people, animals, engines, barrels and fires again by how warm they are, behind whatever hides them. The dead cool, and so do engines and barrels. A smoking engine glows and its smoke shows warm, as does that of fires and explosions. What a shot or a blast throws up shows a little warmer than what is behind it, dust from wheels and wind not at all; falling water is as cool as the river. Rain, fog and cloud, Sky Overhaul's too, cost it contrast and reach. See [docs/heat.md](docs/heat.md).
 - **The hands**: the left one reaches up, swings them down, each pair in its own way, and presses the button or turns the knob that changes the picture, while the right one lowers the gun, or holds on to the map, the notebook or a wheel (`arm.cpp`). At a wheel or a mounted gun the right one works what is on the right. Changing to another pair puts the first in a bag at the hip and takes the next one out of it. Nothing else can be done with the hands meanwhile. The brightness has a button or knob of its own where the real one has. They move with the hands, on the goggles and on what is on the gun. From outside, as with Third Person, the goggles are seen on the head (`worn.cpp`), and the hand goes to them there. See [docs/worn.md](docs/worn.md).
 - **Soldiers notice** night vision by its type (`detect.cpp`), with or without Combat Overhaul. Thermals give off nothing. See [docs/detection.md](docs/detection.md).
 - **Scope modules** (`scope.cpp`), night vision for 30 diamonds and thermal for 55, need Aiming Overhaul and Weapon Customization. Hold reload for the selector and press 4. Their picture is seen through goggles too. See [docs/scope.md](docs/scope.md).
@@ -26,6 +35,10 @@ The better ones go on sale later in the story. Where the figures come from is in
 - **The shop's computer** has messages about all of it, and Inventory Overhaul's note a picture of each pair (`pages.cpp`).
 - **What you buy** waits in an open weapon crate in the armoury, until you pick it up there (`crate.cpp`). See [docs/items.md](docs/items.md).
 - **Inventory Overhaul** lists the goggles, and drops them from there. See [docs/items.md](docs/items.md).
+
+![The four sights and the two scope modules](media/models/sights.jpg)
+
+Pictures of each are in [media/models](media/models).
 
 ## Controls and settings
 
@@ -60,7 +73,7 @@ ninja -C build
 
 - `tests/run.sh` runs the logic tests, then each module on the real `Dunia.dll` (Steam) under wine with the engine's functions faked. Set `FC2_DUNIA` to that file's path, or the second part is skipped.
 - `tools/compile_shaders.sh` rebuilds the shaders' `.h` files with Microsoft's compiler: set `FC2_D3DX` to the `d3dx9_36.dll` that came with the game. It refuses Wine's.
-- `tools/make_sounds.py` makes the sounds, `art/` the models and icons ([docs/models.md](docs/models.md)), `tools/make_layer.py` the game data.
+- `tools/make_sounds.py` makes the sounds, `art/promo.py` and `tools/make_trailer.py` the pictures of the models and the trailer, `art/` the models and icons ([docs/models.md](docs/models.md)), `tools/make_layer.py` the game data.
 
 ## Releases
 
