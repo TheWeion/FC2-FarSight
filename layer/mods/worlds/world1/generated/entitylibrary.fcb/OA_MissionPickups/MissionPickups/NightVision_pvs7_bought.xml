@@ -67,8 +67,8 @@
             <value name="hidDescriptor" type="Rml">
               <hidDescriptor>
                 <component class="GraphicComponent" version="2" detail="1">
-                  <object index="0" boneName="BODY_LOD0" bboxMin="-0.086734,-0.158544,0" bboxMax="0.086734,0.158544,0.132389" />
-                  <resource fileName="graphics\objects\nightvision\pvs7\pvs7.xbg" bboxMin="-0.086734,-0.158544,0" bboxMax="0.086734,0.158544,0.132389" />
+                  <object index="0" boneName="BODY_LOD0" bboxMin="-0.086734,-0.158544,9.2e-05" bboxMax="0.086734,0.158544,0.132084" />
+                  <resource fileName="graphics\objects\nightvision\pvs7\pvs7.xbg" bboxMin="-0.086734,-0.158544,9.2e-05" bboxMax="0.086734,0.158544,0.132084" />
                   <skeleton name="BODY" pos="0,0,0" rot="1,-0,-0,-0" />
                 </component>
                 <component class="StaticPhysComponent">

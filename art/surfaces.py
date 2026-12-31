@@ -122,7 +122,12 @@ def build(material, name, seed, labels, low, age=0.0, soiled=1.0):
     mid = g.noise(where, 0.14, 6, 0.62, 9.0)
     small = g.noise(where, 0.9, 5, 0.65, 23.0)
     # Edges are where a short ray into the solid comes out again; corners where one out of it is caught.
-    edge = g.math("SUBTRACT", 1.0, g.node("AmbientOcclusion", {"Distance": 0.0014}, inside=True, samples=16).outputs[1])
+    if plate:
+        # A sheet has what it is stuck on right behind it all over: its own outline is its edge.
+        split = g.node("SeparateXYZ", {0: g.node("UVMap", uv_map="Grain").outputs[0]}).outputs
+        edge = g.step(g.math("MAXIMUM", *(g.math("ABSOLUTE", g.math("SUBTRACT", split[i], 0.5)) for i in (0, 1))), 0.46, 0.51)
+    else:
+        edge = g.math("SUBTRACT", 1.0, g.node("AmbientOcclusion", {"Distance": 0.0014}, inside=True, samples=16).outputs[1])
     gap = g.math("SUBTRACT", 1.0, g.node("AmbientOcclusion", {"Distance": 0.006}, samples=16).outputs[1])
     room = g.node("AmbientOcclusion", {"Distance": 0.05}, samples=24).outputs[1]
 

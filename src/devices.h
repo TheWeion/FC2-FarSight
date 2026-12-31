@@ -137,8 +137,8 @@ struct SightSpec {
     float noise;          // 0 to 1
     uint32_t body, glass; // how many triangles its model has of each, by which its draw is known
 };
-inline constexpr SightSpec kSights[] = {{"4  Sight: AN/PAS-23 thermal", 240, 30, 0.25f, 3414, 116}, {"4  Sight: Katran-2 thermal", 120, 25, 0.4f, 4895, 96},
-                                       {"4  Sight: AN/PVS-17B night vision", 0, 0, 0, 6379, 96}, {"4  Sight: 1PN93-1 night vision", 0, 0, 0, 5706, 96}};
+inline constexpr SightSpec kSights[] = {{"4  Sight: AN/PAS-23 thermal", 240, 30, 0.25f, 3445, 116}, {"4  Sight: Katran-2 thermal", 120, 25, 0.4f, 4897, 96},
+                                       {"4  Sight: AN/PVS-17B night vision", 0, 0, 0, 6385, 96}, {"4  Sight: 1PN93-1 night vision", 0, 0, 0, 5712, 96}};
 constexpr const SightSpec& SightOf(Module module) { return kSights[static_cast<size_t>(module) - static_cast<size_t>(Module::NatoSight)]; }
 
 }

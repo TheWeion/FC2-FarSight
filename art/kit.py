@@ -7,6 +7,8 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 TAU = 2 * math.pi
+# How thick a data plate is, in millimetres.
+PROUD = 0.15
 # What works the picture's mode is SWITCH, or that is the next one and BACK the one before, and its brightness UP and DOWN, or UP alone
 # where one thing does both.
 OPTIC, BAND, SWITCH, RAIL, UP, DOWN, BACK, LOW, HIGH, WOOD, TUBE = range(11)
@@ -227,19 +229,39 @@ class Kit:
         return new
 
     def plate(self, at, out, up, size, cell):
-        """A data plate: a quad of the label texture's `cell`, just proud of the surface."""
-        out, up = Vector(out).normalized(), Vector(up).normalized()
-        right = up.cross(out).normalized()
+        """A data plate showing the label texture's `cell`: cut out of what its part already has under it, so that it lies on that all over."""
+        turn = self.at.to_3x3()
+        at, out, up = self.at @ Vector(at), (turn @ Vector(out)).normalized(), (turn @ Vector(up)).normalized()
         w, h = size[0] / 2, size[1] / 2
-        corners = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
-        verts = [tuple(Vector(at) + out * 0.25 + right * a * w + up * b * h) for a, b in corners]
-        new = self._finish(verts, [[0, 1, 2, 3]], "label%d" % cell, None, recalc=False)
-        for face in new:
-            for loop, uv in zip(face.loops, ((0, 0), (1, 0), (1, 1), (0, 1))):
-                loop[self.grain].uv = uv
-            face.normal_update()
-            if face.normal.dot((self.at.to_3x3() @ out)) < 0:
-                face.normal_flip()
+        patch = self.bm.copy()
+        bmesh.ops.delete(patch, geom=[f for f in patch.faces if f[patch.faces.layers.int["part"]] != self.part], context="FACES")
+        patch.normal_update()
+        tree = BVHTree.FromBMesh(patch)
+        # Squarely onto the surface where it is stuck, whichever way that turns out to face there.
+        spots = [tree.ray_cast(at + out * 3 + up.cross(out) * w * a + up * h * b, -out, 15)[:2] for a in (-0.6, 0, 0.6) for b in (-0.6, 0, 0.6)]
+        at, out = spots[4][0], sum((normal for _, normal in spots), Vector()).normalized()
+        right = up.cross(out).normalized()
+        up = out.cross(right)
+        bmesh.ops.delete(patch, geom=[f for f in patch.faces if f.normal.dot(out) < 0.2 or any(
+            min(side * ((v.co - at).dot(way)) for v in f.verts) > reach for way, reach in ((right, w), (up, h), (out, 10)) for side in (-1, 1))],
+            context="FACES")
+        bmesh.ops.triangulate(patch, faces=patch.faces)
+        for way, reach in ((right, w), (up, h), (-right, w), (-up, h)):
+            bmesh.ops.bisect_plane(patch, geom=[*patch.verts, *patch.edges, *patch.faces], plane_co=at + way * reach, plane_no=way, clear_outer=True)
+        # Only what is uppermost: a strap well over it hides nothing.
+        hidden = [f for f in patch.faces if tree.ray_cast(f.calc_center_median() + out * PROUD, out, 3)[0]]
+        bmesh.ops.delete(patch, geom=hidden, context="FACES")
+        backed = sum(f.calc_area() * f.normal.dot(out) for f in patch.faces) / (4 * w * h)
+        assert backed > 0.99, f"{self.name}: only {backed:.0%} of label{cell} has something under it"
+        patch.verts.index_update()
+        back = self.at.inverted()
+        faces = self._finish([tuple(back @ (v.co + out * PROUD)) for v in patch.verts], [[v.index for v in f.verts] for f in patch.faces],
+                             "label%d" % cell, None, recalc=False)
+        patch.free()
+        for face in faces:
+            for loop in face.loops:
+                off = loop.vert.co - at
+                loop[self.grain].uv = (off.dot(right) / w / 2 + 0.5, off.dot(up) / h / 2 + 0.5)
 
     def cull(self):
         """Drops the faces buried in other pieces: those from which nothing outside can be seen."""
