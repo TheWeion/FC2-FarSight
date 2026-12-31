@@ -339,7 +339,16 @@ namespace {
         return g_inHand;
     }
     uint8_t* __fastcall ItemWeapon(uint8_t* item) { return Field<uint8_t*>(item, 4); }
-    void* g_itemTable[6] = {nullptr, nullptr, nullptr, nullptr, nullptr, reinterpret_cast<void*>(&ItemWeapon)};
+    // An item tells its classes. Ammunition's has no more to its table than five, and what comes after them is anything.
+    constexpr uint32_t kWeaponItem = 0xBEEF;
+    uint32_t g_weaponClasses[] = {0, 2, 1, kWeaponItem}, g_ammoClasses[] = {0, 2, 1, 2};
+    uint8_t* __fastcall WeaponClasses(uint8_t*) { return reinterpret_cast<uint8_t*>(g_weaponClasses); }
+    uint8_t* __fastcall AmmoClasses(uint8_t*) { return reinterpret_cast<uint8_t*>(g_ammoClasses); }
+    uint8_t* __fastcall NotAFunction(uint8_t*) { assert(!"ammunition was asked for its weapon"); return nullptr; }
+    void __cdecl FakeWeaponItem() { Field<uint32_t>(g_base, 0xFE46EC) = kWeaponItem; }
+    void* g_itemTable[6] = {nullptr, reinterpret_cast<void*>(&WeaponClasses), nullptr, nullptr, nullptr, reinterpret_cast<void*>(&ItemWeapon)};
+    void* g_ammoTable[6] = {nullptr, reinterpret_cast<void*>(&AmmoClasses), nullptr, nullptr, nullptr, reinterpret_cast<void*>(&NotAFunction)};
+    void* g_ammo[] = {g_ammoTable};
     void Give(Thing& gun) {
         gun.item[0] = reinterpret_cast<uint8_t*>(g_itemTable);
         gun.item[1] = gun.component;
@@ -554,6 +563,8 @@ int main(int argc, char** argv) {
     Fake(0x4E2CC0, &FakeComponent);
     Fake(0x40A80, &FakeClasses);
     Fake(0x127DA0, &FakeInHand);
+    Fake(0x126210, &FakeWeaponItem);
+    g_itemList.push_back(reinterpret_cast<uint8_t*>(g_ammo));
     Fake(0x4EAA80, &FakeSpawn);
     Fake(0x4EA390, &FakeRemove);
     Fake(0x51A440, &FakeShowPart);
@@ -572,6 +583,7 @@ int main(int argc, char** argv) {
     DWORD was;
     VirtualProtect(g_base + 0x1644E80, 4, PAGE_READWRITE, &was);
     Field<void*>(g_base, 0x1644E80) = g_entitySystem;
+    VirtualProtect(g_base + 0xFE46EC, 4, PAGE_READWRITE, &was);
     Field<void*>(g_terminal, 4) = g_implementation;
     Field<void*>(g_implementation, 8) = g_player.proxy;
     Field<uint32_t>(g_classes, 0x14) = 0xCAFE;

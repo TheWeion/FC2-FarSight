@@ -45,7 +45,8 @@ namespace {
     FCSE::Relocation<HierarchyFn> g_pawnClasses{FCSE::Uplay(0x00040A80)};
     constexpr ptrdiff_t kPawnClass = 0x08 + 3 * 4;
     // The pawn's data, the inventory view in it and the view's inventory: the list of its items, of which one that
-    // is a weapon gives it. And the weapon in the view's hands.
+    // is a weapon gives it. And the weapon in the view's hands. Ammunition and gadgets have no such entry in their
+    // tables, so an item is asked for its classes first: how many, and their ids. A weapon item's is made on first use.
     using WeaponInHandFn = uint8_t*(__fastcall*)(uint8_t* view, void* unused);
     using ItemWeaponFn = uint8_t*(__fastcall*)(uint8_t* item);
     FCSE::Relocation<WeaponInHandFn> g_weaponInHand{FCSE::Uplay(0x00127DA0)};
@@ -53,7 +54,11 @@ namespace {
     constexpr ptrdiff_t kInventoryView = 0x4F0;
     constexpr ptrdiff_t kInventory = 0x04;
     constexpr ptrdiff_t kItems = 0x04;
-    constexpr size_t kItemWeaponSlot = 0x14 / sizeof(uint32_t);
+    using ItemClassesFn = const uint8_t*(__fastcall*)(uint8_t* item);
+    FCSE::Relocation<void(__cdecl*)()> g_makeWeaponItemClass{FCSE::Uplay(0x00126210)};
+    FCSE::Relocation<const uint32_t*> g_weaponItemClass{FCSE::Uplay(0x00FE46EC)};
+    constexpr size_t kItemClassesSlot = 0x04 / sizeof(uint32_t), kItemWeaponSlot = 0x14 / sizeof(uint32_t);
+    constexpr ptrdiff_t kClassCount = 0x04, kClassIds = 0x08;
     // Whether a weapon's sights are a scope's, which Weapon Customization keeps to the sight it is on.
     constexpr ptrdiff_t kHasScope = 0x85;
 
@@ -224,14 +229,25 @@ namespace {
         Scope::ShowModel(gun, g_mount.module, g_mount.at);
     }
 
+    bool IsWeapon(uint8_t* item) {
+        const uint8_t* classes = Field<ItemClassesFn*>(item, 0)[kItemClassesSlot](item);
+        const uint32_t* ids = &Field<uint32_t>(classes, kClassIds);
+        const uint32_t* end = ids + Field<uint32_t>(classes, kClassCount);
+        return std::find(ids, end, *g_weaponItemClass.get()) != end;
+    }
+
     std::vector<uint8_t*> Weapons() {
         std::vector<uint8_t*> weapons;
+        if (!g_makeWeaponItemClass || !g_weaponItemClass) {
+            return weapons;
+        }
+        g_makeWeaponItemClass();
         uint8_t* view = View();
         const uint8_t* inventory = view != nullptr ? Field<const uint8_t*>(view, kInventory) : nullptr;
         const uint8_t* list = inventory != nullptr ? Field<const uint8_t*>(inventory, kItems) : nullptr;
         for (uint32_t i = 0; list != nullptr && i < Field<uint32_t>(list, 4); i++) {
             uint8_t* item = Field<uint8_t**>(list, 0)[i];
-            uint8_t* weapon = item != nullptr ? Field<ItemWeaponFn*>(item, 0)[kItemWeaponSlot](item) : nullptr;
+            uint8_t* weapon = item != nullptr && IsWeapon(item) ? Field<ItemWeaponFn*>(item, 0)[kItemWeaponSlot](item) : nullptr;
             if (weapon != nullptr) {
                 weapons.push_back(weapon);
             }
