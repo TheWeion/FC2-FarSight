@@ -44,13 +44,15 @@ either end (`SightControls` in `src/controls.h`). It is `Brightness` in `src/scr
   key beside them opens the menu with the two pictures, and `UP` and `DOWN` of the [SU-232/PAS](https://manualsdir.com/manuals/402178/eotech-cnvd-t-su-232_pas-clip-on-night-vision-device-thermal.html?page=25).
   The Katran-2's two are part of the same guess, and so far apart that a finger on one leaves the other bare.
 - **night vision**: no other mode, so one control. The module's knob says how far the tube is turned up, as on the
-  [AN/PVS-22](https://www.knightarmco.com/wp-content/uploads/2018/04/AN-PVS-22-A1-4-12-18.pdf); a sight's how bright its red mark is, as on the
-  [AN/PVS-17](https://www.junpin360.com/html/2013-07-08/2110.html). Its tube sees to itself.
+  [AN/PVS-22](https://www.knightarmco.com/wp-content/uploads/2018/04/AN-PVS-22-A1-4-12-18.pdf); a sight's how far both its tube and its red mark are. The
+  [AN/PVS-17](https://www.junpin360.com/html/2013-07-08/2110.html)'s own is known to do the mark; the army's standard for
+  [sights of that class](https://nightvisionequipmentemittedreflec.emilspec.com/MIL-PRF-49064/page4.html) asks for both, and here one knob has to do.
 
 The left hand goes there off the gun (0.4 s), slides a finger from one key to another if need be (0.16 s), works it as it does the goggles' (0.36 s) and goes back, by the same rules (see
 [worn.md](worn.md)), but the right one keeps the gun where it is and the sights stay up, so that the change is seen. With the gun at the
-hip a long one's module is out of the arm's reach: then the gun comes in by what is missing, for a Dragunov's 5 cm to the night vision module and 7 to the thermal one (`Goal::brought`). The way is worked out
-in the gun's own axes, from the bone it hangs from, `R Hand` or, down the sights, `Camera`, and its own first bone, so it is the same in both
+hip a long one's module is out of the arm's reach: then the gun comes in by what is missing, for a Dragunov's 5 cm to the night vision module and 7 to the thermal one (`Goal::brought`). Thumb and first
+finger close on a knob from both sides (`kPinch`, and `kPinchSmall` for these). The way is worked out
+in the gun's own axes, from the bone it hangs from, `R Hand` or, down the sights, `Camera`, and its own first bone or its cover (`Mount::space`), so it is the same in both
 views. The place is `ControlOf` in `src/devices.h`; each key and the knob is a model of its own there (`_switch`, `_up`, `_down`), as the goggles' are. The modes are
 not saved.
 
@@ -102,8 +104,8 @@ The model has its housing four times, `BODY` and `BODY1` to `BODY3`, each more w
 of the gun's reliability (`0x0012E9F0`, over its most at `+0x24`, `+0x10`), from three quarters, half and a quarter down. Scratches and
 chips come first, then dents and rust, on steel alone: the castings are aluminium and take a pale bloom instead, and rubber neither. With
 `Thermal sights wear with the gun` off it is always the first. NATO's two clamp onto a Picatinny rail. The AR-16 and the M249 have
-their own, one lower under the holographic sight's window and one higher: there it is `LOW` or `HIGH`, and on the AR-16 the sight goes 35 mm back, or its
-clamp would hold on to the rail's last tooth. The others get `RAIL`, which brings a rail along, where Weapon Customization's red dot had its own.
+their own, one lower under the holographic sight's window and one higher: there it is `LOW` or `HIGH`. Weapon Customization's window is nearer the eye on the AR-16
+than on any other gun, so there the sight goes 25 mm farther on, which leaves it 19 cm from the eye. The others get `RAIL`, which brings a rail along, where Weapon Customization's red dot had its own.
 All are there in the same states, and `FootOn` in `src/scope_rules.h` says which is for what gun. The engine hides and
 shows the entries of an archetype's graphic component, not a model's parts, so each part has an entry (`parted` in `tools/make_layer.py`).
 
@@ -113,6 +115,10 @@ triangles (`kSights` in `src/devices.h`, which `tests/scope.cpp` holds against t
 screen exactly, at the hip as well. Aiming Overhaul's window does not do for this: it is worked out with the world's field of view, while
 the gun is drawn with the viewmodel's, and the dot is only drawn while aiming. The dot's draw is dropped, and only says where the gun
 points; without one that is the middle of the view.
+
+That is so while the gun points where the shots go, within a degree or two. Held low after a sprint, or aside, it does not: from 3 degrees off
+the screen turns to what lies along the gun, wholly at 7 (`PointWithGun` in `src/scope_rules.h`). There is no second view of the world behind it, only
+the frame's own heat and light, so where the gun points out of the frame the screen stays at its edge.
 
 On the screen is the heat of the world without the gun, as much of it as the screen covers, round that point: it does not magnify, and
 takes the red dot's place at short range. With the depth not to be read (see [heat.md](heat.md)) it guesses from the frame, where its own
@@ -146,13 +152,13 @@ has the finished frame, gun and all.
 The game's reloads and inspections know nothing of what is on the gun, and took the left hand through it. While one of ours is on the gun in hand
 the arm is led round it (`KeepClear` in `src/arm_pose.h`): what is on the gun is two bars, the arm balls along its bones, and the hand moves and turns by no more
 than it takes, over the top or underneath. Tried out on every first-person clip of all ten guns, it went 24 mm in at worst before; now it is under 7 but for a few
-frames of the M249's reload (15), the M1903 as it breaks (18) and the G3's bolt (19). The SPAS-12's inspection still takes the sleeve of the upper arm 20 mm in, which is
+frames of the M249's reload as the hand pushes the cover shut by the sight (20), the M1903 as it breaks (20) and the G3's bolt (16). The SPAS-12's inspection still takes the sleeve of the upper arm 20 mm in, which is
 not led.
 
 ## The model
 
 The module is an entity of its own, made from `NightVision.ScopeModuleNV` or `NightVision.ScopeModuleThermal` in the
-world's entity library and bound to the gun's root bone while the gun is in hand, as Wristwatch binds its watch. No file
+world's entity library and bound to the gun's root bone, or its cover's, while the gun is in hand, as Wristwatch binds its watch. No file
 of Weapon Customization's is touched. It is hidden and drawn close to the eye when the gun is, and left out of the
 hierarchy a save or a change of world notes, so that no save holds one.
 
@@ -164,6 +170,17 @@ to 0.28 mm, some two pixels.
 It sits at the front of the scope, on the ocular's axis. How far ahead that is goes by the ocular's radius, measured on
 Weapon Customization's models: 92.5 mm for the AR-16's scope on all four guns, 267.4 mm for the M1903's, 327.2 mm for
 the Dragunov's. The two models need their origin in the middle of the end that meets the scope, not on the ground.
+
+A module is as thick as the scope's own front end and clamped round that by a ring, and what else holds it goes by the gun, as with the sights: on the
+AR-16 its own rail (`LOW`), on the FAL and the G3 the rail that the scope stands on (`RAIL`), on the M249 a bracket on the scope's mount (`HIGH`). The Dragunov
+and the M1903 have nothing there, and the ring does it alone.
+
+## On the M249
+
+Its rail is on the feed cover, the bone `CASING`, which a reload throws open by some 105 degrees. What stands on the rail goes with it: ours is bound to that
+bone, by `kToCover` in `src/scope_model.cpp`, where that lies while shut. Weapon Customization's own holographic sight and scope are parts of the gun's
+model, rigid on its body, and stayed in the air. So while the cover is open they are hidden there and `NightVision.CoverOptics`, the same file with only
+those two parts shown, is drawn on the cover instead; Weapon Customization's file and its own state are left as they are. Aiming Overhaul's iron sights need nothing.
 
 ## Tests
 

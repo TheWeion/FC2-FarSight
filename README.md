@@ -37,7 +37,7 @@ The better ones go on sale later in the story. Where the figures come from is in
 | [ | the previous mode, the same way |
 | Shift + ] or [ | the goggles brighter or darker: low, normal, high |
 | . and , | next and previous mode of the thermal module or sight on the gun, goggles or none: white hot or black hot; the night vision ones have only the one |
-| Shift + . or , | what is on the gun brighter or darker; of a night vision sight its red mark |
+| Shift + . or , | what is on the gun brighter or darker; of a night vision sight its red mark too |
 
 They count while playing, not in the pause menu, the main menu, a message or the shop's computer.
 

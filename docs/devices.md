@@ -186,6 +186,7 @@ And the night vision ones:
 | Price | [about $7,000 in 2007](https://www.strategypage.com/htmw/htweap/articles/20070722.aspx) | [45,000 roubles](https://opticstrade.com/pricely_nochnogo_videniya/pricel_nochnogo_videniya_pn_6k_1pn93) and more, used |
 
 - Both are 116 mm long here, to stand where the red dot did. Those of the Soviet army itself, the 1PN34, 1PN51 and 1PN58, are [around 2 kg](https://gunrf.ru/rg_pricel_magnus_eng.html) and up to half a metre long.
+- One knob does tube and mark together. On the AN/PVS-17 it is [known to do the mark](https://www.junpin360.com/html/2013-07-08/2110.html); nothing found says how either one's tube is turned up.
 - The 1PN93-1's marks are twice as far apart as in life, for the smaller screen, and without their numbers.
 
 ## What gives the wearer away
