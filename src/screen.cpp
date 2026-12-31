@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <mutex>
 #include <numbers>
@@ -47,6 +48,31 @@ namespace {
     constexpr ptrdiff_t kDevice = 0x38;
     EndSceneFn g_originalEndScene = nullptr;
     ResetFn g_originalReset = nullptr;
+
+    // The game's own colour over its finished picture, black as he blacks out and again until he opens his eyes. The thermal picture has
+    // nothing of that, and a tube makes the best of what is left. How it is drawn is kept by a number: its colour, how it goes on, and
+    // its texture, as a tunnel's, which leaves a way to see and is not meant here.
+    using MaskFn = bool(__fastcall*)(void* self, void* unused, void* pass, const uint8_t* settings, void* source, void* spare);
+    using SettingsFn = const uint8_t*(__fastcall*)(void* all, void* unused, const void* number);
+    FCSE::Relocation<MaskFn> g_mask{FCSE::Uplay(0x003DEBC0)};
+    FCSE::Relocation<SettingsFn> g_settings{FCSE::Uplay(0x00449550)};
+    FCSE::Relocation<void*> g_allSettings{FCSE::Uplay(0x00F97C00)};
+    constexpr ptrdiff_t kNumber = 0x08, kMaskColour = 0x20, kMaskBlend = 0x48, kMaskTexture = 0x50;
+    constexpr uint32_t kCovers = 1, kMultiplies = 4;
+    MaskFn g_originalMask = nullptr;
+    std::atomic<float> g_masked = -1.0f; // how much of the picture that takes away, once it is drawn; below 0 until then
+    float g_closed = 0.0f;               // his eyes, as the last frames had it
+    int g_closedFor = 0;                 // frames since it was drawn
+
+    bool __fastcall MaskDetour(void* self, void* unused, void* pass, const uint8_t* settings, void* source, void* spare) {
+        const uint8_t* mask = g_settings(g_allSettings.get(), nullptr, settings + kNumber);
+        const uint32_t blend = Field<uint32_t>(mask, kMaskBlend);
+        if ((blend == kCovers || blend == kMultiplies) && Field<const void*>(mask, kMaskTexture) == nullptr) {
+            const auto* colour = &Field<float>(mask, kMaskColour);
+            g_masked = std::clamp(colour[3] * (1.0f - *std::max_element(colour, colour + 3)), 0.0f, 1.0f);
+        }
+        return g_originalMask(self, unused, pass, settings, source, spare);
+    }
 
     // Between the game's thread and the render thread.
     std::mutex g_lock;
@@ -1142,6 +1168,28 @@ namespace {
         });
     }
 
+    // What the plugin has drawn goes dark with his eyes, as all of the game's did before.
+    void DrawClosed(IDirect3DDevice9* device, IDirect3DSurface9* frame, const Shown& shown) {
+        const float now = g_masked.exchange(-1.0f);
+        g_closedFor = now >= 0.0f ? 0 : g_closedFor + 1;
+        // The engine draws ahead, so a frame may be without it in between.
+        g_closed = now >= 0.0f ? now : g_closedFor > 2 ? 0.0f : g_closed;
+        if (g_closed <= 0.0f || (!shown.worn && !Through() && g_window == nullptr)) {
+            return;
+        }
+        if (static bool said = false; !std::exchange(said, true)) {
+            FCSE::Logf("screen: the first blackout, which the goggles go dark with");
+        }
+        Apart(device, frame, [&](const D3DSURFACE_DESC& desc) {
+            const int left = static_cast<int>(255.0f * (1.0f - g_closed) + 0.5f);
+            device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+            device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ZERO);
+            device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_BLENDFACTOR);
+            device->SetRenderState(D3DRS_BLENDFACTOR, D3DCOLOR_ARGB(255, left, left, left));
+            DrawQuad(device, kPlate, {0, 0, static_cast<float>(desc.Width), static_cast<float>(desc.Height)}, {0, 0, 1, 1});
+        });
+    }
+
     // Where the sight's marks are to go instead of the frame: in thermal alone, once the goggles are down. Null for nowhere.
     IDirect3DSurface9* Marks(IDirect3DDevice9* device, IDirect3DSurface9* frame, const Shown& shown) {
         const bool goggles = shown.worn && shown.look.mode == Mode::Thermal && shown.look.lowered >= 1.0f;
@@ -1202,6 +1250,7 @@ namespace {
         Release(marks);
         if (SUCCEEDED(device->BeginScene())) {
             DrawOver(device, frame, shown);
+            DrawClosed(device, frame, shown);
             device->EndScene();
         }
         Release(frame);
@@ -1221,6 +1270,9 @@ bool NightVision::Screen::Install() {
     if (!Hook(g_reset, &ResetDetour, &g_originalReset) || !Hook(g_endScene, &EndSceneDetour, &g_originalEndScene)) {
         FCSE::Logf("screen: the frame cannot be hooked, so the goggles show nothing");
         return false;
+    }
+    if (!g_settings || !g_allSettings || !Hook(g_mask, &MaskDetour, &g_originalMask)) {
+        FCSE::Logf("screen: the game's colour mask cannot be hooked, so the goggles stay bright as he blacks out");
     }
     return true;
 }

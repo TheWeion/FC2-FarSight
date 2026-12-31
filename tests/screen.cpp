@@ -210,7 +210,30 @@ namespace {
 
     // The engine's two functions, by the addresses the plugin asks for.
     constexpr uintptr_t kResetAt = 0x10422630, kEndSceneAt = 0x10422510;
-    uintptr_t Resolve(FCSE_GameBuild, uint32_t rva) { return 0x10000000 + rva; }
+    // The colour mask, and where the engine keeps how it is to be drawn: by its number.
+    constexpr uintptr_t kMaskAt = 0x103DEBC0;
+    using MaskFn = bool(__fastcall*)(void*, void*, void*, const uint8_t*, void*, void*);
+    MaskFn g_mask = nullptr;
+    int g_masks = 0;
+    bool __fastcall EngineMask(void*, void*, void*, const uint8_t*, void*, void*) { return ++g_masks > 0; }
+    alignas(16) uint8_t g_maskSettings[0x60];
+    const uint8_t* __fastcall EngineSettings(void*, void*, const uint32_t* number) {
+        assert(*number == 7);
+        return g_maskSettings;
+    }
+    void Mask(float red, float green, float blue, float share, uint32_t blend, const void* texture = nullptr) {
+        const uint32_t settings[] = {0, 0, 7};
+        const float colour[] = {red, green, blue, share};
+        std::copy_n(colour, 4, &Field<float>(g_maskSettings, 0x20));
+        Field<uint32_t>(g_maskSettings, 0x48) = blend;
+        Field<const void*>(g_maskSettings, 0x50) = texture;
+        const int before = g_masks;
+        assert(g_mask(nullptr, nullptr, nullptr, reinterpret_cast<const uint8_t*>(settings), nullptr, nullptr) && g_masks == before + 1);
+    }
+
+    uintptr_t Resolve(FCSE_GameBuild, uint32_t rva) {
+        return rva == 0x449550 ? reinterpret_cast<uintptr_t>(&EngineSettings) : 0x10000000 + rva;
+    }
     uintptr_t FindPattern(const char*, uint32_t* count) {
         if (count != nullptr) {
             *count = 1;
@@ -219,7 +242,12 @@ namespace {
     }
     bool HookFn(void* target, void* detour, void** original) {
         const auto at = reinterpret_cast<uintptr_t>(target);
-        assert(at == kResetAt || at == kEndSceneAt);
+        assert(at == kResetAt || at == kEndSceneAt || at == kMaskAt);
+        if (at == kMaskAt) {
+            g_mask = reinterpret_cast<MaskFn>(detour);
+            *original = reinterpret_cast<void*>(&EngineMask);
+            return true;
+        }
         if (at == kResetAt) {
             g_reset = reinterpret_cast<ResetFn>(detour);
             *original = reinterpret_cast<void*>(&EngineReset);
@@ -231,7 +259,7 @@ namespace {
     }
     void Log(const char* line) {
         std::printf("log: %s\n", line);
-        assert(!"the plugin logs only what went wrong");
+        assert(std::strstr(line, "the first blackout") != nullptr && "but for that, the plugin logs only what went wrong");
     }
 
     template <class T>
@@ -593,7 +621,7 @@ int main(int argc, char** argv) {
     api.ResolveFrom = &Resolve;
     api.FindPattern = &FindPattern;
     api.Hook = &HookFn;
-    assert(FCSE::Bind(&api) && Screen::Install() && g_endScene != nullptr && g_reset != nullptr);
+    assert(FCSE::Bind(&api) && Screen::Install() && g_endScene != nullptr && g_reset != nullptr && g_mask != nullptr);
 
     IDirect3D9* direct3d = Direct3DCreate9(D3D_SDK_VERSION);
     const HWND window = CreateWindowA("STATIC", "", WS_POPUP, 0, 0, 64, 64, nullptr, nullptr, nullptr, nullptr);
@@ -1044,6 +1072,25 @@ int main(int argc, char** argv) {
                 }
                 std::printf("  %s turned up: %d, %d, %d\n", SpecOf(device).id, lit[0], lit[1], lit[2]);
                 assert(lit[1] > lit[0] * 5 / 4 && lit[2] > lit[1] * 9 / 8);
+            }
+            // As he blacks out they go dark with the game's picture, though that is drawn ahead now and then, and light again with it.
+            for (const Device device : {Device::Gen3, Device::ThermalHigh}) {
+                const auto mean = [&](const char* name, float share, uint32_t blend, const void* texture = nullptr, bool last = true) {
+                    Run(to + "eyes-" + name + "-" + SpecOf(device).id + size + ".png", scene, 1.0f, wear(device), [&](Screen::Look&, float at) {
+                        if (share > 0.0f && at < 0.8f && static_cast<int>(at * 60.0f + 0.5f) % 7 != 0) {
+                            Mask(0, 0, 0, share, blend, texture);
+                        } else if (share > 0.0f && last) {
+                            Mask(0, 0, 0, at < 0.8f ? 0.0f : share, at < 0.8f ? 2 : blend, texture);
+                        }
+                    });
+                    const std::vector<int> all = row();
+                    return std::accumulate(all.begin(), all.end(), 0) / static_cast<int>(all.size());
+                };
+                const int open = mean("open", 0.0f, 0), half = mean("half", 0.5f, 4), shut = mean("shut", 1.0f, 1);
+                const uint32_t rim = PixelAt(width / 2 + height * 45 / 100, height / 2);
+                const int tunnel = mean("tunnel", 1.0f, 1, scene.picture), again = mean("again", 1.0f, 1, nullptr, false);
+                std::printf("  %s as his eyes close: %d, %d, %d; %d in a tunnel, and %d once he is back\n", SpecOf(device).id, open, half, shut, tunnel, again);
+                assert(std::abs(2 * half - open) < 12 && shut == 0 && (rim & 0xFFFFFF) == 0 && std::abs(tunnel - open) < 6 && std::abs(again - open) < 6);
             }
             Screen::Look dark = wear(Device::ThermalHigh);
             Run(to + "start" + size + ".png", scene, 0.5f, dark, [](Screen::Look& look, float at) { look.on = (std::max)(at - 0.44f, 0.0f); });
