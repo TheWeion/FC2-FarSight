@@ -76,6 +76,14 @@ namespace {
     FCSE::Relocation<ReliabilityFn> g_reliability{FCSE::Uplay(0x0012E9F0)};
     constexpr ptrdiff_t kWeaponState = 0x24;
     constexpr ptrdiff_t kMostReliability = 0x10;
+    // How clean or rusty an entity's parts are is in its materials' own component, which it is given on first use: how many it has.
+    // Setting them all by the share left is a pickup's, which goes by nothing of itself but its entity's proxy.
+    using MakeMaterialsFn = uint8_t*(__fastcall*)(uint8_t* entity);
+    using SetRustFn = void(__fastcall*)(const void* pickup, void* unused, float left);
+    FCSE::Relocation<MakeMaterialsFn> g_makeMaterials{FCSE::Uplay(0x00098710)};
+    FCSE::Relocation<SetRustFn> g_setRust{FCSE::Uplay(0x00098CD0)};
+    constexpr ptrdiff_t kMaterialCount = 0x24;
+    constexpr ptrdiff_t kProxy = 0x2C;
 
     // CPickupWeapon::Pick, by the picker's proxy, and the inventory's drop, which gives the pickup it made.
     using PickFn = bool(__fastcall*)(uint8_t* pickup, void* unused, uint8_t* picker, uint32_t addOnly);
@@ -195,11 +203,28 @@ namespace {
         return length < 16 ? Scope::FootOn({}) : Scope::FootOn({Field<const char*>(gun, kNameText), length});
     }
 
-    // How worn a sight looks with its gun.
-    int WearOf(uint8_t* weapon) {
+    // The share of a gun's reliability that is left.
+    float LeftOf(uint8_t* weapon) {
         const uint8_t* state = Field<const uint8_t*>(weapon, kWeaponState);
         const float most = state != nullptr ? Field<float>(state, kMostReliability) : 0.0f;
-        return g_wears && g_reliability && most > 0.0f ? Scope::WearOf(g_reliability(weapon, nullptr) / most) : 0;
+        return g_reliability && most > 0.0f ? g_reliability(weapon, nullptr) / most : 1.0f;
+    }
+
+    // Gives a copy of a gun's parts the gun's rust. The engine sees to the gun's own alone, and what nobody tells is all rust.
+    void RustAs(uint8_t* copy, float left) {
+        static uint8_t* done = nullptr;
+        static float was = 0.0f;
+        if (copy == nullptr) {
+            done = nullptr;
+        } else if ((copy != done || left != was) && g_makeMaterials && g_setRust) {
+            uint8_t* materials = Player::Component(copy, FCSE::Crc32("CCustomMaterialComponent"));
+            materials = materials != nullptr ? materials : g_makeMaterials(copy);
+            const void* const pickup[] = {nullptr, nullptr, Field<const void*>(copy, kProxy)};
+            g_setRust(pickup, nullptr, left);
+            // It has none until the copy's model is in.
+            done = materials != nullptr && Field<uint32_t>(materials, kMaterialCount) != 0 ? copy : nullptr;
+            was = left;
+        }
     }
 
     // What there is now on the gun, on the foot that fits that, or none.
@@ -232,9 +257,10 @@ namespace {
     // Weapon Customization has its optics fast to the gun, where the M249's cover would open through them and a module has no rail: while
     // that is open, or they are to be farther back, the cover has them. `part` is the one on the gun now, 0 where that is ours or none.
     // Whether the cover can have them yet.
-    bool CarryTheirs(uint8_t* gun, uint32_t part, float back = 0.0f) {
+    bool CarryTheirs(uint8_t* weapon, uint8_t* gun, uint32_t part, float back = 0.0f) {
         const bool cover = gun != nullptr && FootOf(gun).cover;
         uint8_t* carried = Scope::ShowTheirs(cover ? gun : nullptr, back);
+        RustAs(carried, cover ? LeftOf(weapon) : 0.0f);
         float shut[16], now[16];
         if (carried == nullptr || !Scope::SpaceOf(gun, false, shut) || !Scope::SpaceOf(gun, true, now)) {
             return false;
@@ -367,7 +393,7 @@ namespace {
             TakeOff();
         } else {
             const Scope::Foot foot = FootOf(gun);
-            const int wear = WearOf(weapon);
+            const int wear = g_wears ? Scope::WearOf(LeftOf(weapon)) : 0;
             Put({sight, gun, {at[0], at[1] + foot.on, at[2]}}, wear, foot.kind);
             Scope::SetFitted(sight);
             Scope::SetWorn(wear);
@@ -402,7 +428,7 @@ void NightVision::Scope::Tick() {
     const bool thermal = Gear::Owns(Module::Thermal);
     if (const Module sight = gun != nullptr ? SideOf(gun) : Module::None; sight != Module::None) {
         TickSight(weapon, gun, sight, pressed);
-        CarryTheirs(gun, g_mount.gun == nullptr ? kTheirDot : 0);
+        CarryTheirs(weapon, gun, g_mount.gun == nullptr ? kTheirDot : 0);
         return;
     }
     Ocular ocular;
@@ -418,7 +444,7 @@ void NightVision::Scope::Tick() {
     }
     g_prompt = owned && g_open ? PromptFor(module) : nullptr;
     const float back = scoped ? FootOf(gun).back : 0.0f;
-    const bool carried = CarryTheirs(gun, scoped ? kTheirScope : 0, back);
+    const bool carried = CarryTheirs(weapon, gun, scoped ? kTheirScope : 0, back);
     if (back > 0.0f) {
         SetBack(gun, carried ? back : 0.0f, ocular);
     }

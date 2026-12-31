@@ -287,6 +287,7 @@ namespace {
             Field<void*>(proxy, 0xC) = entity;
             Field<int32_t>(proxy, 8) = 1;
             Field<void*>(entity, 0x78) = binding;
+            Field<void*>(entity, 0x2C) = proxy;
             Field<void*>(binding, 0x2C) = children;
             Field<void*>(binding, 8) = proxy;
             Field<void*>(component, 8) = proxy;
@@ -382,7 +383,24 @@ namespace {
     uint8_t* __cdecl FakeTerminal() { return g_terminal; }
     const uint8_t* __cdecl FakeClasses() { return g_classes; }
     void __fastcall FakeWait(uint8_t* entity) { Of(entity); }
+    // The materials of what the M249's cover carries, made when asked for, and what rust they were last given and how often.
+    uint8_t g_materials[0x2C];
+    bool g_made = false;
+    float g_rust = -1.0f;
+    int g_rusted = 0;
+    uint8_t* __fastcall FakeMakeMaterials(uint8_t* entity) {
+        assert(entity == g_theirs.entity && !std::exchange(g_made, true));
+        return g_materials;
+    }
+    void __fastcall FakeSetRust(const void* pickup, void*, float left) {
+        assert(Field<const void*>(pickup, 8) == g_theirs.proxy && g_made);
+        g_rust = Field<uint32_t>(g_materials, 0x24) != 0 ? left : g_rust;
+        g_rusted++;
+    }
     uint8_t* __fastcall FakeComponent(uint8_t* entity, void*, const uint32_t* type) {
+        if (*type == FCSE::Crc32("CCustomMaterialComponent")) {
+            return entity == g_theirs.entity && g_made ? g_materials : nullptr;
+        }
         if (*type == 0xCAFE) {
             return entity == g_player.entity ? g_pawn : nullptr;
         }
@@ -626,6 +644,8 @@ int main(int argc, char** argv) {
     Fake(0x4EA390, &FakeRemove);
     Fake(0x51A440, &FakeShowPart);
     Fake(0x12E9F0, &FakeReliability);
+    Fake(0x98710, &FakeMakeMaterials);
+    Fake(0x98CD0, &FakeSetRust);
     Fake(0x580A60, &FakeLayer);
     Fake(0x4E11B0, &FakeBind);
     Fake(0x4E01D0, &FakeUnbind);
@@ -990,6 +1010,17 @@ int main(int argc, char** argv) {
         // The scope has gone back on the cover for the module to have the rail, and Aiming Overhaul is told, once.
         assert(Near(mount.at[1] * 100, (ocular - 0.06f + 0.0925f) * 100) && Near(g_rifle.values["AimingOverhaul.ScopeOcularY"] * 100, (ocular - 0.06f) * 100) && g_changed == 1);
         assert(Shown(foot) == 0 && foot == 2 && !g_shown[0] && seen(g_theirs) && g_carried[0] && !g_carried[1] && g_rifle.Count() == 2);
+        // It has the gun's rust as soon as its model is in, and again only as the gun gets worse.
+        assert(g_rust < 0);
+        Field<uint32_t>(g_materials, 0x24) = 2;
+        g_left = 900.0f;
+        Scope::Tick();
+        const int rusted = g_rusted;
+        Scope::Tick();
+        assert(Near(g_rust * 100, 90) && g_rusted == rusted);
+        g_left = 750.0f;
+        Scope::Tick();
+        assert(Near(g_rust * 100, 75) && g_rusted == rusted + 1);
         // Set up anew, it goes back again.
         g_rifle.values["AimingOverhaul.ScopeOcularY"] = ocular;
         g_shown[0] = true;
